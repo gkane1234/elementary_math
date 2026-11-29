@@ -351,6 +351,78 @@ def assign_slot_seeds(sections: list[dict[str, Any]]) -> None:
         cursor += count
 
 
+# Extra draws when a slot repeats an earlier question. Kept off the 1009 batch stride.
+DISTINCT_RETRY_CAP = 8
+DISTINCT_SEED_STEP = 10007
+
+
+def problem_signature(question: Any) -> tuple:
+    """Identity of a worksheet item: topic, prompt, answer, and diagram.
+
+    Two items are the same problem when this tuple matches. ``diagram_svg`` is
+    included because a shared sentence can still be a different figure.
+    """
+    if isinstance(question, dict):
+        meta = question.get("metadata") or {}
+        prompt_latex = question.get("prompt_latex") or ""
+        prompt_text = question.get("prompt_text") or ""
+        topic = question.get("topic")
+        answer = question.get("answer_latex") or ""
+    else:
+        meta = getattr(question, "metadata", None) or {}
+        prompt_latex = getattr(question, "prompt_latex", None) or ""
+        prompt_text = getattr(question, "prompt_text", None) or ""
+        topic = getattr(question, "topic", None)
+        answer = getattr(question, "answer_latex", None) or ""
+    if not isinstance(meta, dict):
+        meta = {}
+    prompt = str(prompt_latex or prompt_text).strip()
+    return (
+        topic,
+        prompt,
+        str(answer),
+        meta.get("diagram_svg") or "",
+        str(prompt_text).strip(),
+    )
+
+
+def distinct_retry_seed(base: Any, attempt: int, index: int) -> int:
+    """A seed that is not the slot's original draw."""
+    try:
+        start = int(base)
+    except (TypeError, ValueError):
+        start = 0
+    return start + int(attempt) * DISTINCT_SEED_STEP + int(index)
+
+
+def ensure_distinct_slots(
+    questions: list[Any],
+    redraw,
+    *,
+    retry_cap: int = DISTINCT_RETRY_CAP,
+) -> list[Any]:
+    """Keep every slot. Redraw a repeat with ``redraw(index, attempt)`` until it differs.
+
+    ``redraw`` returns a replacement question, or None to skip that attempt.
+    After ``retry_cap`` attempts the last draw is kept, so the sheet is not shortened.
+    """
+    seen: set[tuple] = set()
+    kept: list[Any] = []
+    for index, question in enumerate(questions):
+        chosen = question
+        if problem_signature(question) in seen:
+            for attempt in range(1, int(retry_cap) + 1):
+                candidate = redraw(index, attempt)
+                if candidate is None:
+                    continue
+                chosen = candidate
+                if problem_signature(candidate) not in seen:
+                    break
+        seen.add(problem_signature(chosen))
+        kept.append(chosen)
+    return kept
+
+
 def _checked_topics(topics: Any) -> list[str] | None:
     """``None`` when the caller did not send a topic list. Empty stays empty."""
     if topics is None:

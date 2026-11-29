@@ -35,11 +35,15 @@ export async function generateWorksheet(payload: {
   return response.json();
 }
 
+export type SectionGenerateResult = QuestionSet & {
+  sections?: GenerateSection[];
+};
+
 export async function generateFromSections(payload: {
   title: string;
   worksheet_settings: Record<string, unknown>;
   sections: GenerateSection[];
-}): Promise<QuestionSet> {
+}): Promise<SectionGenerateResult> {
   const response = await fetch("/api/generate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

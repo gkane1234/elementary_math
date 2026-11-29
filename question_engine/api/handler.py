@@ -143,6 +143,49 @@ def _annotate_questions(
     return questions
 
 
+def _assemble_distinct_questions(
+    batches: list[tuple[str, dict[str, Any], dict[str, Any] | None, list[Question]]],
+) -> list[Question]:
+    """Drop exact copies by redrawing the later slot with a new seed.
+
+    ``batches`` are ``(type_id, settings, section or None, questions)`` in sheet
+    order. A count=1 section that is redrawn stores the seed that produced the
+    kept question so a later replay does not return the copy.
+    """
+    from question_engine.progressive import distinct_retry_seed, ensure_distinct_slots
+
+    flat: list[Question] = []
+    origins: list[tuple[str, dict[str, Any], dict[str, Any] | None, int]] = []
+    for type_id, settings, section, questions in batches:
+        produced = len(questions)
+        for question in questions:
+            flat.append(question)
+            origins.append((type_id, settings, section, produced))
+
+    def redraw(index: int, attempt: int) -> Question | None:
+        type_id, settings, _section, _produced = origins[index]
+        retry = dict(settings)
+        retry["count"] = 1
+        retry["seed"] = distinct_retry_seed(settings.get("seed"), attempt, index)
+        drawn = _generate_for_type(type_id, retry)
+        return drawn[0] if drawn else None
+
+    unique = ensure_distinct_slots(flat, redraw)
+    for index, question in enumerate(unique):
+        if question is flat[index]:
+            continue
+        _type_id, _settings, section, produced = origins[index]
+        if produced != 1 or not isinstance(section, dict):
+            continue
+        stored = section.get("settings")
+        if not isinstance(stored, dict):
+            continue
+        seed = (question.metadata or {}).get("generation_settings", {}).get("seed")
+        if seed is not None:
+            stored["seed"] = seed
+    return unique
+
+
 def _generate_for_type(type_id: str, settings: dict[str, Any]) -> list[Question]:
     question_type = QUESTION_TYPES.get(type_id)
     if question_type is None:
@@ -224,8 +267,10 @@ def _handle_generate_body(
             from question_engine.progressive import assign_slot_seeds
 
             assign_slot_seeds(sections)
-        all_questions: list[Question] = []
+        batches: list[tuple[str, dict[str, Any], dict[str, Any] | None, list[Question]]] = []
         for section in sections:
+            if not isinstance(section, dict):
+                return _json_response(400, {"error": "Each section requires type_id"})
             type_id = section.get("type_id")
             if not type_id:
                 return _json_response(400, {"error": "Each section requires type_id"})
@@ -234,9 +279,11 @@ def _handle_generate_body(
             section_settings["count"] = int(section.get("count", section_settings.get("count", 1)))
 
             try:
-                all_questions.extend(_generate_for_type(type_id, section_settings))
+                produced = _generate_for_type(type_id, section_settings)
             except ValueError as error:
                 return _json_response(404, {"error": str(error)})
+            batches.append((str(type_id), section_settings, section, produced))
+        all_questions = _assemble_distinct_questions(batches)
 
         columns = resolve_column_count(
             len(all_questions),
@@ -249,11 +296,12 @@ def _handle_generate_body(
             columns=columns,
         )
         payload = question_set.to_dict()
+        if isinstance(sections, list):
+            # Echo sections, including any seed changed to escape a duplicate.
+            payload["sections"] = sections
         progressive_plan = worksheet_settings.get("progressive")
         if progressive_plan:
             payload["progressive"] = progressive_plan
-            # Echo the expanded count=1 sections so clients can mirror the plan.
-            payload["sections"] = sections
         return _json_response(200, payload)
 
     type_id = body.get("type_id")
@@ -265,7 +313,11 @@ def _handle_generate_body(
         return _json_response(404, {"error": f"Unknown question type: {type_id}"})
 
     settings = body.get("settings", {})
-    questions = _generate_for_type(type_id, settings)
+    if not isinstance(settings, dict):
+        settings = {}
+    questions = _assemble_distinct_questions(
+        [(str(type_id), settings, None, _generate_for_type(type_id, settings))]
+    )
     columns = resolve_column_count(len(questions), settings.get("max_columns", "auto"))
     question_set = QuestionSet(
         title=title,

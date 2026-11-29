@@ -1,74 +1,60 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  DEMO_QUESTION_COUNT,
-  DEMO_TYPES,
-  DEMO_WORKSHEET_TITLE,
-  defaultDemoDifficulties,
   demoGeneratorHref,
   demoSectionsRequest,
-  demoSlotSeed,
   demoSlotsToSections,
   parseDemoGeneratorSearch,
-  pickDemoSheet,
+  pickDifferentGalleryEntry,
+  slotsFromGeneratedSections,
 } from "./landing-demo";
+import { galleryProgressiveRequest, getGalleryEntry, listGalleryEntries } from "./worksheet-gallery";
 
-describe("landing demo sheet", () => {
-  it("sends five distinct types, one question each, with that question's difficulty", () => {
-    const sheet = pickDemoSheet();
-    assert.equal(sheet.length, DEMO_QUESTION_COUNT);
-    assert.equal(DEMO_QUESTION_COUNT, 5);
-    assert.equal(new Set(sheet.map((slot) => slot.type.id)).size, sheet.length);
-    for (const slot of sheet) {
-      assert.ok(DEMO_TYPES.some((type) => type.id === slot.type.id));
-    }
-    assert.deepEqual(
-      sheet.map((slot) => slot.difficulty),
-      defaultDemoDifficulties(),
-    );
-    assert.deepEqual(defaultDemoDifficulties(), [0, 5, 10, 15, 20]);
-
-    const body = demoSectionsRequest(sheet, 99);
-    assert.equal("progressive" in body, false);
-    assert.equal(body.sections.length, 5);
-    for (const [index, section] of body.sections.entries()) {
-      assert.equal(section.count, 1);
-      assert.equal(section.type_id, sheet[index].type.id);
-      assert.equal(section.settings.difficulty, sheet[index].difficulty);
-      assert.equal(section.settings.count, 1);
-      assert.equal(section.settings.seed, demoSlotSeed(99, index));
-      if (index > 0) assert.notEqual(section.settings.seed, 99);
-      assert.equal("include_related" in section.settings, false);
-      assert.equal("max_topics" in section.settings, false);
-    }
-
-    const next = pickDemoSheet(sheet.map((slot) => slot.type.id));
-    const overlap = next.filter((slot) =>
-      sheet.some((current) => current.type.id === slot.type.id),
-    );
-    assert.equal(overlap.length, 0);
-    assert.deepEqual(
-      next.map((slot) => slot.difficulty),
-      [0, 5, 10, 15, 20],
-    );
+describe("landing worksheet templates", () => {
+  it("picks a different saved template, and the pool includes Geometry", () => {
+    const entries = listGalleryEntries();
+    assert.ok(entries.some((entry) => entry.id === "geo-basics-unit-lesson"));
+    assert.ok(entries.some((entry) => entry.id === "g6-ratios-level-1"));
+    const current = entries[0];
+    const next = pickDifferentGalleryEntry(entries, current.id, () => 0);
+    assert.notEqual(next.id, current.id);
+    assert.ok(entries.some((entry) => entry.id === next.id));
+    assert.equal(pickDifferentGalleryEntry([current], current.id, () => 0).id, current.id);
   });
 
-  it("keeps five types and their difficulties in the generator link", () => {
-    const sheet = pickDemoSheet();
-    sheet[0] = { ...sheet[0], difficulty: 0 };
-    sheet[2] = { ...sheet[2], difficulty: 12 };
-    const href = demoGeneratorHref(sheet, 12345);
+  it("generates a gallery template instead of a five-type mix", () => {
+    const entry = getGalleryEntry("g6-ratios-unit-lesson");
+    assert.ok(entry);
+    const request = galleryProgressiveRequest(entry, 1012);
+    assert.deepEqual(request.seeds, entry.seeds);
+    assert.equal(request.count, entry.count);
+    assert.equal(request.worksheet_difficulty, entry.worksheetDifficulty);
+    assert.equal(request.pairing, entry.pairing);
+    assert.equal(request.scope, entry.scope);
+    assert.deepEqual(request.topics, entry.topics);
+    assert.equal(request.style, entry.style);
+    assert.equal("sections" in request, false);
+  });
+
+  it("keeps repeated topics and their difficulties in the generator link", () => {
+    const slots = [
+      { typeId: "g6_introduction_to_ratios", difficulty: 0, seed: 1001 },
+      { typeId: "g6_introduction_to_ratios", difficulty: 0.8889, seed: 2010 },
+      { typeId: "g6_equivalent_ratios", difficulty: 4, seed: 3019 },
+    ];
+    const href = demoGeneratorHref("Grade 6: Introduction to Ratios", 1001, slots);
     const params = new URLSearchParams(href.slice(href.indexOf("?") + 1));
     assert.equal(params.get("mode"), "manual");
     const parsed = parseDemoGeneratorSearch(params);
     assert.ok(parsed);
-    assert.equal(parsed.title, DEMO_WORKSHEET_TITLE);
-    assert.equal(parsed.rngSeed, 12345);
+    assert.equal(parsed.title, "Grade 6: Introduction to Ratios");
+    assert.equal(parsed.rngSeed, 1001);
     assert.deepEqual(
-      parsed.slots.map((slot) => [slot.typeId, slot.difficulty]),
-      sheet.map((slot) => [slot.type.id, slot.difficulty]),
+      parsed.slots.map((slot) => [slot.typeId, slot.difficulty, slot.seed]),
+      slots.map((slot) => [slot.typeId, slot.difficulty, slot.seed]),
     );
     const sections = demoSlotsToSections(parsed.slots, parsed.rngSeed);
+    assert.equal(new Set(sections.map((section) => section.id)).size, 3);
     assert.deepEqual(
       sections.map((section) => [
         section.type_id,
@@ -76,18 +62,22 @@ describe("landing demo sheet", () => {
         section.settings.difficulty,
         section.settings.seed,
       ]),
-      sheet.map((slot, index) => [slot.type.id, 1, slot.difficulty, demoSlotSeed(12345, index)]),
+      slots.map((slot) => [slot.typeId, 1, slot.difficulty, slot.seed]),
     );
+    const body = demoSectionsRequest(parsed.title, parsed.slots);
+    assert.equal(body.sections[1].settings.difficulty, 0.8889);
+    assert.equal(body.sections[0].type_id, body.sections[1].type_id);
+    assert.equal("progressive" in body, false);
   });
 
-  it("does not treat a one-topic progressive link as this sheet", () => {
-    const params = new URLSearchParams({
-      mode: "progressive",
-      seed: "g6_introduction_to_ratios",
-      count: "5",
-      include_related: "0",
-      max_topics: "1",
-    });
-    assert.equal(parseDemoGeneratorSearch(params), null);
+  it("reads difficulties back from generated sections", () => {
+    const slots = slotsFromGeneratedSections([
+      { type_id: "calc_limits_by_direct_evaluation", count: 1, settings: { difficulty: 8, seed: 50 } },
+      { type_id: "calc_limits_by_direct_evaluation", count: 1, settings: { difficulty: 12.5, seed: 1059 } },
+    ]);
+    assert.deepEqual(slots, [
+      { typeId: "calc_limits_by_direct_evaluation", difficulty: 8, seed: 50 },
+      { typeId: "calc_limits_by_direct_evaluation", difficulty: 12.5, seed: 1059 },
+    ]);
   });
 });

@@ -7,12 +7,15 @@ import json
 import question_engine.types  # noqa: F401 — register catalog types
 from question_engine.api.handler import handle_generate
 from question_engine.diagrams.figure_families import mix_batch_seed
+from question_engine.core.models import Question
 from question_engine.progressive import (
     assign_progressive_slots,
     assign_slot_seeds,
     build_progressive_sections,
     difficulty_ramp,
+    ensure_distinct_slots,
     has_continuous_difficulty,
+    problem_signature,
     select_coherent_topics,
 )
 
@@ -345,3 +348,86 @@ def test_plan_only_returns_sections_without_questions():
     assert data["questions"] == []
     assert len(data["sections"]) == 4
     assert data["progressive"]["topics"]
+
+
+def _copy(prompt: str, seed: int = 1) -> Question:
+    return Question(
+        id=f"q-{seed}-{prompt}",
+        topic="t",
+        prompt_latex=prompt,
+        prompt_text=prompt,
+        answer_latex="1",
+        metadata={"generation_settings": {"seed": seed, "difficulty": 1}},
+    )
+
+
+def test_ensure_distinct_slots_redraws_a_repeated_question():
+    first = _copy("same", 1)
+    second = _copy("same", 1)
+    replacement = _copy("other", 99)
+
+    def redraw(index: int, attempt: int) -> Question:
+        assert index == 1
+        assert attempt == 1
+        return replacement
+
+    kept = ensure_distinct_slots([first, second], redraw, retry_cap=3)
+    assert len(kept) == 2
+    assert kept[0] is first
+    assert kept[1] is replacement
+    assert problem_signature(kept[0]) != problem_signature(kept[1])
+
+
+def test_ensure_distinct_slots_keeps_the_slot_when_redraws_still_match():
+    original = [_copy("same", 1), _copy("same", 2)]
+
+    def redraw(index: int, attempt: int) -> Question:
+        return _copy("same", 100 + attempt)
+
+    kept = ensure_distinct_slots(original, redraw, retry_cap=2)
+    assert len(kept) == 2
+    assert problem_signature(kept[0]) == problem_signature(kept[1])
+
+
+def test_handler_redraws_a_duplicate_without_shortening_the_sheet(monkeypatch):
+    calls: list[dict] = []
+
+    def fake(type_id: str, settings: dict):
+        calls.append(dict(settings))
+        prompt = "same" if len(calls) <= 2 else f"unique-{settings.get('seed')}"
+        return [
+            Question(
+                id=f"q-{len(calls)}",
+                topic=type_id,
+                prompt_latex=prompt,
+                prompt_text=prompt,
+                answer_latex="1",
+                metadata={"generation_settings": dict(settings)},
+            )
+        ]
+
+    monkeypatch.setattr("question_engine.api.handler._generate_for_type", fake)
+    data = _generate(
+        {
+            "title": "Copies",
+            "sections": [
+                {
+                    "type_id": "demo_topic",
+                    "count": 1,
+                    "settings": {"difficulty": 4, "count": 1, "seed": 10},
+                },
+                {
+                    "type_id": "demo_topic",
+                    "count": 1,
+                    "settings": {"difficulty": 4, "count": 1, "seed": 10},
+                },
+            ],
+        }
+    )
+    assert len(data["questions"]) == 2
+    assert _prompt(data["questions"][0]) == "same"
+    assert _prompt(data["questions"][1]).startswith("unique-")
+    assert all(call.get("difficulty") == 4 for call in calls)
+    assert data["sections"][0]["settings"]["seed"] == 10
+    assert data["sections"][1]["settings"]["seed"] == calls[-1]["seed"]
+    assert data["sections"][1]["settings"]["seed"] != 10

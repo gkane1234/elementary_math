@@ -14,7 +14,7 @@ import {
   formatDifficulty,
 } from "@/lib/landing";
 import { collapseRedundantLeftGroups } from "@/lib/latex";
-import { listGalleryEntries } from "@/lib/worksheet-gallery";
+import { galleryOpenInGeneratorHref, listGalleryEntries } from "@/lib/worksheet-gallery";
 import { formatTopicLabel } from "@/lib/topic-labels";
 import {
   WORKSHEET_DIFFICULTY_PRESETS,
@@ -22,7 +22,8 @@ import {
 } from "@/lib/worksheet-difficulty";
 
 const derivativeHref = `/gallery/${DERIVATIVE_SHEET.id}`;
-const exampleCount = listGalleryEntries().length;
+const galleryEntries = listGalleryEntries();
+const exampleCount = galleryEntries.length;
 const heroRamp = worksheetDifficultyToRamp(DERIVATIVE_SHEET.level);
 
 function scheduleName(schedule: string): string {
@@ -45,8 +46,8 @@ export function LandingPage() {
           <p className="landing-kicker">Grade 6 through Calculus</p>
           <h1 className="landing-title">A worksheet generator that knows how hard the question is.</h1>
           <p className="landing-lede">
-            {CATALOG_TYPES_SCORED} question types, a continuous difficulty scale, and sheets that
-            start at one topic and walk into the next.
+            {CATALOG_TYPES_SCORED} question types and a continuous difficulty scale. This sheet is
+            five different types, each with its own difficulty.
           </p>
           <div className="landing-actions">
             <Link className="landing-button" href={GENERATOR_PATH}>
@@ -59,6 +60,39 @@ export function LandingPage() {
         </div>
 
         <LandingDemo />
+      </section>
+
+      <section className="landing-section" aria-labelledby="landing-presets-heading">
+        <h2 id="landing-presets-heading">Worksheet presets</h2>
+        <p>Saved worksheets from the gallery. View opens that preset.</p>
+        <div className="landing-table-wrap">
+          <table className="landing-table">
+            <caption>{exampleCount} saved worksheets</caption>
+            <thead>
+              <tr>
+                <th scope="col">Worksheet</th>
+                <th scope="col">Course</th>
+                <th scope="col">Lesson</th>
+                <th scope="col">Open</th>
+              </tr>
+            </thead>
+            <tbody>
+              {galleryEntries.map((entry) => (
+                <tr key={entry.id} data-preset-id={entry.id}>
+                  <td>{entry.title}</td>
+                  <td>{entry.course}</td>
+                  <td>{entry.lesson}</td>
+                  <td>
+                    <span className="landing-preset-actions">
+                      <Link href={`/gallery/${entry.id}`}>View</Link>
+                      <Link href={galleryOpenInGeneratorHref(entry)}>Open in generator</Link>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section className="landing-spine" aria-label="Courses">

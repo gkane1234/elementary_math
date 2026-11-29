@@ -2860,9 +2860,29 @@ button:disabled {
 }
 
 .landing-question-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.55rem;
   margin: 0.2rem 0 0;
   color: #6b7280;
   font-size: 0.78rem;
+}
+
+.landing-difficulty {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.landing-difficulty select {
+  font: inherit;
+  font-size: 0.78rem;
+  color: #1f2937;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  padding: 0.05rem 0.2rem;
 }
 
 .landing-questions.is-loading {
@@ -2903,6 +2923,22 @@ button:disabled {
 
 .landing-sheet .error {
   margin: 0.6rem 0;
+}
+
+.landing-preset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.85rem;
+}
+
+.landing-table a {
+  color: #1d4ed8;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.landing-table a:hover {
+  text-decoration: underline;
 }
 
 .landing-spine {

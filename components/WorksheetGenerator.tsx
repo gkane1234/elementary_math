@@ -48,6 +48,7 @@ import {
   syncWorksheetFromSections,
 } from "@/lib/worksheet-sync";
 import { formatTopicLabel } from "@/lib/topic-labels";
+import { demoSlotsToSections, parseDemoGeneratorSearch } from "@/lib/landing-demo";
 import {
   defaultGalleryEntry,
   galleryEntryRamp,
@@ -107,10 +108,14 @@ export function WorksheetGenerator() {
   const searchParams = useSearchParams();
   const restoredUnlock = useMemo(() => readRestoredUnlock(), []);
   const opensFromLink = searchParams.get("mode") === "progressive";
+  const manualLink = useMemo(() => parseDemoGeneratorSearch(searchParams), [searchParams]);
   const [types, setTypes] = useState<QuestionTypeInfo[]>([]);
-  const [sections, setSections] = useState<TopicSection[]>([]);
+  const [sections, setSections] = useState<TopicSection[]>(() =>
+    manualLink ? demoSlotsToSections(manualLink.slots, manualLink.rngSeed) : [],
+  );
   const [title, setTitle] = useState(
     restoredUnlock?.worksheet.title ??
+      manualLink?.title ??
       (opensFromLink ? searchParams.get("title") : null) ??
       openingEntry?.title ??
       "Math Practice",
@@ -136,7 +141,7 @@ export function WorksheetGenerator() {
   const [pageFit, setPageFit] = useState<FitScales | null>(null);
 
   const [mode, setMode] = useState<WorksheetMode>(
-    restoredUnlock || opensFromLink ? "manual" : "progressive",
+    restoredUnlock || opensFromLink || manualLink ? "manual" : "progressive",
   );
   const [progressiveSeed, setProgressiveSeed] = useState(
     opensFromLink ? (searchParams.get("seed") ?? "") : (openingEntry?.seeds[0] ?? ""),
@@ -148,7 +153,7 @@ export function WorksheetGenerator() {
     WorksheetDifficultyPreset | "custom"
   >(openingRamp?.level ?? "custom");
   const [selectedGalleryId, setSelectedGalleryId] = useState(
-    restoredUnlock || opensFromLink ? "" : (openingEntry?.id ?? ""),
+    restoredUnlock || opensFromLink || manualLink ? "" : (openingEntry?.id ?? ""),
   );
   const [browsedTypeId, setBrowsedTypeId] = useState("");
   const [galleryTopics, setGalleryTopics] = useState<Record<string, string[]>>({});
@@ -156,7 +161,7 @@ export function WorksheetGenerator() {
   const [includeRelated, setIncludeRelated] = useState(true);
   const [progressiveTopics, setProgressiveTopics] = useState<string[]>([]);
   const [progressivePlan, setProgressivePlan] = useState<ProgressivePlan | null>(null);
-  const [rngSeed, setRngSeed] = useState<number | null>(null);
+  const [rngSeed, setRngSeed] = useState<number | null>(manualLink?.rngSeed ?? null);
   const [pairing, setPairing] = useState<ProgressivePairing>(openingEntry?.pairing ?? "lesson");
   const [scope, setScope] = useState<ProgressiveScope>(openingEntry?.scope ?? "topic");
   const [difficultyStyle, setDifficultyStyle] = useState<ProgressiveStyle>(
@@ -173,6 +178,7 @@ export function WorksheetGenerator() {
   const deepLinkAppliedRef = useRef(false);
   const autoGenerateRef = useRef(false);
   const openedDefaultRef = useRef(false);
+  const appliedManualKeyRef = useRef("");
   const galleryRequestRef = useRef(0);
 
   const contentKey = useMemo(() => sectionContentKey(sections), [sections]);
@@ -612,8 +618,31 @@ export function WorksheetGenerator() {
   };
 
   useEffect(() => {
+    if (!manualLink) return;
+    const key = JSON.stringify({
+      title: manualLink.title,
+      rngSeed: manualLink.rngSeed,
+      slots: manualLink.slots,
+    });
+    if (appliedManualKeyRef.current === key) return;
+    appliedManualKeyRef.current = key;
+    // Drop an in-flight default gallery open. These sections are the landing sheet.
+    galleryRequestRef.current += 1;
+    openedDefaultRef.current = true;
+    setMode("manual");
+    setTitle(manualLink.title);
+    setSelectedGalleryId("");
+    if (manualLink.rngSeed != null) setRngSeed(manualLink.rngSeed);
+    setSections(demoSlotsToSections(manualLink.slots, manualLink.rngSeed));
+  }, [manualLink]);
+
+  useEffect(() => {
     if (openedDefaultRef.current || restoredUnlock) return;
     if (searchParams.get("mode") === "progressive") return;
+    if (parseDemoGeneratorSearch(searchParams)) {
+      openedDefaultRef.current = true;
+      return;
+    }
     const entry = defaultGalleryEntry();
     if (!entry) return;
     openedDefaultRef.current = true;
@@ -731,7 +760,16 @@ export function WorksheetGenerator() {
 
   return (
     <>
-      <div className="worksheet-workspace">
+      <div
+        className="worksheet-workspace"
+        data-worksheet-mode={mode}
+        data-section-types={sections.map((section) => section.type_id).join(",")}
+        data-section-difficulties={sections
+          .map((section) =>
+            typeof section.settings.difficulty === "number" ? String(section.settings.difficulty) : "",
+          )
+          .join(",")}
+      >
         <aside className="left-rail">
           <section className="panel">
             <h2>Worksheet settings</h2>

@@ -114,6 +114,19 @@ export function TopicSectionList({
                   })}
                 </strong>
               </button>
+              {typeof section.settings.difficulty === "number" &&
+              Number.isFinite(section.settings.difficulty) ? (
+                <span
+                  className="topic-section-count"
+                  title="Difficulty"
+                  aria-label={`Difficulty ${section.settings.difficulty}`}
+                >
+                  D{" "}
+                  {Number.isInteger(section.settings.difficulty)
+                    ? section.settings.difficulty
+                    : section.settings.difficulty.toFixed(1)}
+                </span>
+              ) : null}
               <span className="topic-section-count" title="Question count">
                 {section.count}
               </span>

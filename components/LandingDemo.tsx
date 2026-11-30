@@ -1,99 +1,238 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { QuestionDiagramFromMetadata } from "@/components/QuestionDiagram";
 import { QuestionGraphFromMetadata } from "@/components/QuestionGraph";
 import { QuestionPrompt } from "@/components/QuestionPrompt";
-import { generateProgressive, type ProgressivePlan } from "@/lib/api";
+import {
+  generateFromSections,
+  generateProgressive,
+  type ProgressiveGenerateResult,
+  type SectionGenerateResult,
+} from "@/lib/api";
 import { collapseRedundantLeftGroups } from "@/lib/latex";
 import { formatDifficulty } from "@/lib/landing";
 import {
-  DEMO_BANDS,
-  DEMO_QUESTION_COUNT,
-  DEMO_START_BAND,
-  demoBandLabel,
-  demoBandSchedule,
+  DEMO_DIFFICULTY_MAX,
+  DEMO_DIFFICULTY_MIN,
+  clampDemoDifficulty,
   demoGeneratorHref,
-  demoProgressiveRequest,
+  demoSectionsRequest,
   freshDemoRngSeed,
-  pickDemoType,
-  type DemoType,
+  pickDifferentGalleryEntry,
+  slotsFromGeneratedSections,
+  type SheetSlot,
 } from "@/lib/landing-demo";
 import { formatTopicLabel } from "@/lib/topic-labels";
 import type { Question } from "@/lib/types";
+import {
+  galleryEntryRamp,
+  galleryProgressiveRequest,
+  listGalleryEntries,
+  type GalleryEntry,
+} from "@/lib/worksheet-gallery";
 
-type LoadSpec = {
-  type: DemoType;
-  band: number;
-  rngSeed: number;
+type LandingWorksheetValue = {
+  entries: GalleryEntry[];
+  entry: GalleryEntry | null;
+  questions: Question[];
+  slots: SheetSlot[];
+  rngSeed: number | null;
+  busy: boolean;
+  error: string | null;
+  status: string;
+  typeNames: Record<string, string>;
+  generatorHref: string | null;
+  loadEntry: (id: string) => void;
+  newWorksheet: () => void;
+  newQuestions: () => void;
+  setDifficulty: (index: number, difficulty: number) => void;
 };
 
-function questionDifficulty(
-  question: Question,
-  index: number,
-  plan: ProgressivePlan | null,
-): number | null {
+const LandingWorksheetContext = createContext<LandingWorksheetValue | null>(null);
+
+function useLandingWorksheet(): LandingWorksheetValue {
+  const value = useContext(LandingWorksheetContext);
+  if (!value) {
+    throw new Error("Landing worksheet is unavailable");
+  }
+  return value;
+}
+
+const DIFFICULTY_OPTIONS = Array.from(
+  { length: DEMO_DIFFICULTY_MAX - DEMO_DIFFICULTY_MIN + 1 },
+  (_, index) => DEMO_DIFFICULTY_MIN + index,
+);
+
+function sentDifficulty(question: Question): number | null {
   const settings = question.metadata?.generation_settings;
   if (settings && typeof settings === "object" && "difficulty" in settings) {
     const value = (settings as { difficulty?: unknown }).difficulty;
-    if (typeof value === "number") return value;
+    if (typeof value === "number" && Number.isFinite(value)) return value;
   }
-  const effective = question.metadata?.effective_d;
-  if (typeof effective === "number") return effective;
-  const planned = plan?.difficulties?.[index];
-  return typeof planned === "number" ? planned : null;
+  return null;
 }
 
-export function LandingDemo() {
-  const [spec, setSpec] = useState<LoadSpec | null>(null);
+function difficultyChoices(current: number): number[] {
+  const choices = new Set<number>(DIFFICULTY_OPTIONS);
+  if (Number.isFinite(current)) choices.add(current);
+  return [...choices].sort((left, right) => left - right);
+}
+
+function difficultyValue(value: number): string {
+  const rounded = Math.round(value * 10000) / 10000;
+  return String(rounded);
+}
+
+function diagramKey(metadata: Question["metadata"]): string {
+  const svg =
+    metadata && typeof metadata.diagram_svg === "string" ? metadata.diagram_svg : "";
+  let hash = 0;
+  for (let index = 0; index < svg.length; index += 1) {
+    hash = (hash * 31 + svg.charCodeAt(index)) >>> 0;
+  }
+  return hash.toString(16);
+}
+
+function slotsFromResult(result: ProgressiveGenerateResult | SectionGenerateResult): SheetSlot[] {
+  if (result.sections?.length) return slotsFromGeneratedSections(result.sections);
+  return (result.questions ?? []).map((question, index) => ({
+    typeId: question.topic,
+    difficulty:
+      sentDifficulty(question) ??
+      (result as ProgressiveGenerateResult).progressive?.difficulties?.[index] ??
+      0,
+    seed: null,
+  }));
+}
+
+export function LandingWorksheetProvider({ children }: { children: ReactNode }) {
+  const entries = useMemo(() => listGalleryEntries(), []);
+  const [entry, setEntry] = useState<GalleryEntry | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
-  const [plan, setPlan] = useState<ProgressivePlan | null>(null);
+  const [slots, setSlots] = useState<SheetSlot[]>([]);
+  const [rngSeed, setRngSeed] = useState<number | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState("Picking a worksheet…");
+  const [status, setStatus] = useState("Opening a worksheet…");
   const [typeNames, setTypeNames] = useState<Record<string, string>>({});
   const requestId = useRef(0);
-  const specRef = useRef<LoadSpec | null>(null);
+  const entryRef = useRef<GalleryEntry | null>(null);
+  const slotsRef = useRef<SheetSlot[]>([]);
+  const questionsRef = useRef<Question[]>([]);
+  const rngRef = useRef<number | null>(null);
 
-  const load = useCallback(async (next: LoadSpec, message: string) => {
-    const previous = specRef.current;
-    const id = ++requestId.current;
-    setStatus(message);
-    setBusy(true);
-    setError(null);
-    setSpec(next);
-    specRef.current = next;
-    try {
-      const result = await generateProgressive(
-        demoProgressiveRequest(next.type, next.band, next.rngSeed),
-      );
-      if (id !== requestId.current) return;
-      setQuestions((result.questions ?? []).slice(0, DEMO_QUESTION_COUNT));
-      setPlan(result.progressive ?? null);
-      const band = DEMO_BANDS[next.band];
-      setStatus(
-        `${demoBandLabel(band)}. Five questions, generated now.`,
-      );
-    } catch (err) {
-      if (id !== requestId.current) return;
-      if (previous) {
-        setSpec(previous);
-        specRef.current = previous;
+  const apply = useCallback(
+    (nextEntry: GalleryEntry, nextSeed: number, nextQuestions: Question[], nextSlots: SheetSlot[]) => {
+      entryRef.current = nextEntry;
+      slotsRef.current = nextSlots;
+      questionsRef.current = nextQuestions;
+      rngRef.current = nextSeed;
+      setEntry(nextEntry);
+      setRngSeed(nextSeed);
+      setQuestions(nextQuestions);
+      setSlots(nextSlots);
+    },
+    [],
+  );
+
+  const loadTemplate = useCallback(
+    async (nextEntry: GalleryEntry, nextSeed: number, message: string) => {
+      const previous = {
+        entry: entryRef.current,
+        seed: rngRef.current,
+        questions: questionsRef.current,
+        slots: slotsRef.current,
+      };
+      const id = ++requestId.current;
+      setStatus(message);
+      setBusy(true);
+      setError(null);
+      if (previous.entry?.id !== nextEntry.id) setQuestions([]);
+      setEntry(nextEntry);
+      entryRef.current = nextEntry;
+      setRngSeed(nextSeed);
+      rngRef.current = nextSeed;
+      try {
+        const result = await generateProgressive(galleryProgressiveRequest(nextEntry, nextSeed));
+        if (id !== requestId.current) return;
+        const nextSlots = slotsFromResult(result);
+        apply(nextEntry, nextSeed, result.questions ?? [], nextSlots);
+        setStatus(`${nextEntry.course} · ${nextEntry.lesson}`);
+      } catch (err) {
+        if (id !== requestId.current) return;
+        if (previous.entry) {
+          apply(previous.entry, previous.seed ?? nextSeed, previous.questions, previous.slots);
+        }
+        setError(err instanceof Error ? err.message : "Generation failed");
+        setStatus("Could not generate this sheet.");
+      } finally {
+        if (id === requestId.current) setBusy(false);
       }
-      setError(err instanceof Error ? err.message : "Generation failed");
-      setStatus("Could not generate this sheet.");
-    } finally {
-      if (id === requestId.current) setBusy(false);
-    }
-  }, []);
+    },
+    [apply],
+  );
+
+  const setDifficulty = useCallback(
+    async (index: number, difficulty: number) => {
+      const currentEntry = entryRef.current;
+      const currentSlots = slotsRef.current;
+      const currentSeed = rngRef.current;
+      const slot = currentSlots[index];
+      if (!currentEntry || !slot || busy) return;
+      if (Math.abs(slot.difficulty - difficulty) < 1e-4) return;
+      const nextSlots = currentSlots.map((item, slotIndex) =>
+        slotIndex === index ? { ...item, difficulty } : item,
+      );
+      const previousSlots = currentSlots;
+      const previousQuestions = questionsRef.current;
+      const id = ++requestId.current;
+      slotsRef.current = nextSlots;
+      setSlots(nextSlots);
+      setStatus(`Updating question ${index + 1} to D ${formatDifficulty(difficulty)}…`);
+      setBusy(true);
+      setError(null);
+      try {
+        const result = await generateFromSections(
+          demoSectionsRequest(currentEntry.title, nextSlots),
+        );
+        if (id !== requestId.current) return;
+        const echoed = result.sections?.length ? slotsFromGeneratedSections(result.sections) : nextSlots;
+        apply(currentEntry, currentSeed ?? 0, result.questions ?? [], echoed);
+        setStatus(`${currentEntry.course} · ${currentEntry.lesson}`);
+      } catch (err) {
+        if (id !== requestId.current) return;
+        slotsRef.current = previousSlots;
+        questionsRef.current = previousQuestions;
+        setSlots(previousSlots);
+        setQuestions(previousQuestions);
+        setError(err instanceof Error ? err.message : "Generation failed");
+        setStatus("Could not update that difficulty.");
+      } finally {
+        if (id === requestId.current) setBusy(false);
+      }
+    },
+    [apply, busy],
+  );
 
   useEffect(() => {
-    void load(
-      { type: pickDemoType(), band: DEMO_START_BAND, rngSeed: freshDemoRngSeed() },
-      "Picking a worksheet…",
-    );
-  }, [load]);
+    if (entries.length === 0) {
+      setBusy(false);
+      setStatus("No saved worksheets.");
+      return;
+    }
+    void loadTemplate(pickDifferentGalleryEntry(entries), freshDemoRngSeed(), "Opening a worksheet…");
+  }, [entries, loadTemplate]);
 
   useEffect(() => {
     let cancelled = false;
@@ -115,61 +254,139 @@ export function LandingDemo() {
     };
   }, []);
 
-  const band = spec ? DEMO_BANDS[spec.band] : null;
+  const generatorHref =
+    entry && rngSeed != null && slots.length > 0
+      ? demoGeneratorHref(entry.title, rngSeed, slots)
+      : null;
 
-  function stepBand(delta: number, message: string) {
-    if (!spec || busy) return;
-    const nextBand = spec.band + delta;
-    if (nextBand < 0 || nextBand >= DEMO_BANDS.length) return;
-    void load({ ...spec, band: nextBand }, message);
-  }
+  const value: LandingWorksheetValue = {
+    entries,
+    entry,
+    questions,
+    slots,
+    rngSeed,
+    busy,
+    error,
+    status,
+    typeNames,
+    generatorHref,
+    loadEntry: (id: string) => {
+      if (busy) return;
+      const next = entries.find((item) => item.id === id);
+      if (!next || next.id === entry?.id) return;
+      document.querySelector(".landing-sheet")?.scrollIntoView({ block: "start" });
+      void loadTemplate(next, freshDemoRngSeed(), `Opening ${next.title}…`);
+    },
+    newWorksheet: () => {
+      if (busy || entries.length === 0) return;
+      const next = pickDifferentGalleryEntry(entries, entry?.id);
+      void loadTemplate(next, freshDemoRngSeed(), "Picking a new worksheet…");
+    },
+    newQuestions: () => {
+      if (busy || !entry) return;
+      void loadTemplate(entry, freshDemoRngSeed(), "Generating new questions…");
+    },
+    setDifficulty: (index, difficulty) => {
+      void setDifficulty(index, difficulty);
+    },
+  };
 
   return (
-    <figure
+    <LandingWorksheetContext.Provider value={value}>{children}</LandingWorksheetContext.Provider>
+  );
+}
+
+export function LandingSheet() {
+  const {
+    entry,
+    questions,
+    slots,
+    rngSeed,
+    busy,
+    error,
+    status,
+    typeNames,
+    generatorHref,
+    newWorksheet,
+    newQuestions,
+    setDifficulty,
+  } = useLandingWorksheet();
+  const ramp = entry ? galleryEntryRamp(entry) : null;
+
+  return (
+    <section
       className="landing-sheet"
-      data-demo-type={spec?.type.id ?? ""}
-      data-demo-band={band ? `${band.d_min}-${band.d_max}` : ""}
-      data-demo-seed={spec ? String(spec.rngSeed) : ""}
+      data-preset-id={entry?.id ?? ""}
+      data-demo-difficulties={slots.map((slot) => slot.difficulty).join(",")}
+      data-demo-seed={rngSeed != null ? String(rngSeed) : ""}
       data-demo-busy={busy ? "1" : "0"}
       aria-busy={busy}
     >
-      <figcaption className="landing-sheet-top">
-        <div>
-          <p className="landing-sheet-title">{spec?.type.name ?? "Worksheet"}</p>
-          <p className="landing-sheet-note" aria-live="polite">
-            {status}
-          </p>
-        </div>
-        {band && spec ? (
-          <span className={`gallery-badge gallery-badge--${demoBandSchedule(spec.band)}`}>
-            {demoBandLabel(band)}
+      <header className="worksheet-header">
+        <h2>{entry?.title ?? "Worksheet"}</h2>
+        <p className="worksheet-meta">
+          <span>Name: ________________________</span>
+          <span>Date: ______________</span>
+        </p>
+      </header>
+      <div className="landing-sheet-top">
+        <p className="landing-sheet-note" aria-live="polite">
+          {status}
+        </p>
+        {ramp ? (
+          <span className={`gallery-badge gallery-badge--${ramp.schedule}`}>
+            {ramp.label}
+            <span className="gallery-badge-range">
+              D {ramp.d_min}–{ramp.d_max}
+            </span>
           </span>
         ) : null}
-      </figcaption>
+      </div>
 
       {error ? <p className="error">{error}</p> : null}
 
-      <ol className={busy && questions.length > 0 ? "landing-questions is-loading" : "landing-questions"}>
+      <ol className={busy && questions.length > 0 ? "question-list landing-questions is-loading" : "question-list landing-questions"}>
         {questions.map((question, index) => {
-          const difficulty = questionDifficulty(question, index, plan);
+          const slot = slots[index];
+          const difficulty = sentDifficulty(question);
           const prompt = collapseRedundantLeftGroups(question.prompt_latex || question.prompt_text);
-          const topicName =
-            typeNames[question.topic] ??
-            (spec && question.topic === spec.type.id ? spec.type.name : undefined);
+          const topicName = typeNames[question.topic];
+          const choices = slot ? difficultyChoices(slot.difficulty) : DIFFICULTY_OPTIONS;
           return (
-            <li key={question.id || index} className="landing-question" data-latex={prompt}>
+            <li
+              key={question.id || index}
+              className="landing-question"
+              data-latex={prompt}
+              data-answer={question.answer_latex || ""}
+              data-diagram={diagramKey(question.metadata)}
+              data-question-topic={question.topic}
+              data-generated-difficulty={difficulty ?? ""}
+            >
               <div className="landing-question-prompt">
                 <QuestionPrompt content={prompt} />
                 <QuestionGraphFromMetadata metadata={question.metadata} />
                 <QuestionDiagramFromMetadata metadata={question.metadata} />
               </div>
               <p className="landing-question-meta">
-                {formatTopicLabel(question.topic, topicName)}
-                {difficulty != null ? (
-                  <>
-                    <span aria-hidden="true"> · </span>
-                    D {formatDifficulty(difficulty)}
-                  </>
+                <span>{formatTopicLabel(question.topic, topicName)}</span>
+                {slot ? (
+                  <label className="landing-difficulty">
+                    <span>D</span>
+                    <select
+                      aria-label={`Difficulty for question ${index + 1}`}
+                      value={difficultyValue(slot.difficulty)}
+                      disabled={busy}
+                      onChange={(event) => {
+                        setDifficulty(index, clampDemoDifficulty(Number(event.target.value)));
+                      }}
+                    >
+                      {choices.map((option) => (
+                        <option key={difficultyValue(option)} value={difficultyValue(option)}>
+                          {difficultyValue(option)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 ) : null}
               </p>
             </li>
@@ -178,56 +395,70 @@ export function LandingDemo() {
       </ol>
 
       <div className="landing-demo-controls">
-        <button
-          type="button"
-          onClick={() => {
-            if (busy) return;
-            const type = pickDemoType(spec?.type.id);
-            void load(
-              { type, band: DEMO_START_BAND, rngSeed: freshDemoRngSeed() },
-              "Picking a new worksheet…",
-            );
-          }}
-          disabled={busy}
-        >
+        <button type="button" onClick={newWorksheet} disabled={busy}>
           New worksheet
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            if (!spec || busy) return;
-            void load(
-              { ...spec, rngSeed: freshDemoRngSeed() },
-              "Generating new questions…",
-            );
-          }}
-          disabled={busy || !spec}
-        >
+        <button type="button" onClick={newQuestions} disabled={busy || !entry}>
           New questions
-        </button>
-        <button
-          type="button"
-          onClick={() => stepBand(-1, "Making an easier sheet…")}
-          disabled={busy || !spec || spec.band <= 0}
-        >
-          Easier
-        </button>
-        <button
-          type="button"
-          onClick={() => stepBand(1, "Making a harder sheet…")}
-          disabled={busy || !spec || spec.band >= DEMO_BANDS.length - 1}
-        >
-          Harder
         </button>
       </div>
 
-      {spec ? (
+      {generatorHref ? (
         <p className="landing-sheet-link">
-          <Link href={demoGeneratorHref(spec.type, spec.band, spec.rngSeed)}>
-            Open in the generator
-          </Link>
+          <Link href={generatorHref}>Open in the generator</Link>
         </p>
       ) : null}
-    </figure>
+    </section>
+  );
+}
+
+export function LandingPresetList() {
+  const { entries, entry, busy, loadEntry } = useLandingWorksheet();
+
+  return (
+    <section className="landing-section" aria-labelledby="landing-presets-heading">
+      <h2 id="landing-presets-heading">Worksheet presets</h2>
+      <p>Saved worksheets. View shows that worksheet in the preview.</p>
+      <div className="landing-table-wrap">
+        <table className="landing-table">
+          <caption>{entries.length} saved worksheets</caption>
+          <thead>
+            <tr>
+              <th scope="col">Worksheet</th>
+              <th scope="col">Course</th>
+              <th scope="col">Lesson</th>
+              <th scope="col">Open</th>
+            </tr>
+          </thead>
+          <tbody>
+            {entries.map((item) => {
+              const selected = item.id === entry?.id;
+              return (
+                <tr
+                  key={item.id}
+                  data-preset-id={item.id}
+                  className={selected ? "landing-preset-row is-active" : "landing-preset-row"}
+                >
+                  <td>{item.title}</td>
+                  <td>{item.course}</td>
+                  <td>{item.lesson}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="landing-preset-view"
+                      aria-pressed={selected}
+                      disabled={busy || selected}
+                      onClick={() => loadEntry(item.id)}
+                    >
+                      {selected ? "Showing" : "View"}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

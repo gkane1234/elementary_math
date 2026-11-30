@@ -2860,9 +2860,57 @@ button:disabled {
 }
 
 .landing-question-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.55rem;
   margin: 0.2rem 0 0;
   color: #6b7280;
   font-size: 0.78rem;
+}
+
+.landing-difficulty {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.landing-difficulty select {
+  font: inherit;
+  font-size: 0.78rem;
+  color: #1f2937;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  padding: 0.05rem 0.2rem;
+}
+
+.landing-sheet .worksheet-header h2 {
+  font-size: 1.2rem;
+}
+
+.landing-sheet .worksheet-meta {
+  font-size: 0.85rem;
+  color: #4b5563;
+}
+
+.landing-preset-row.is-active td {
+  background: #eff6ff;
+}
+
+.landing-preset-view {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #1d4ed8;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.landing-preset-view:hover:not(:disabled) {
+  text-decoration: underline;
 }
 
 .landing-questions.is-loading {
@@ -2903,6 +2951,22 @@ button:disabled {
 
 .landing-sheet .error {
   margin: 0.6rem 0;
+}
+
+.landing-preset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.85rem;
+}
+
+.landing-table a {
+  color: #1d4ed8;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.landing-table a:hover {
+  text-decoration: underline;
 }
 
 .landing-spine {

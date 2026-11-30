@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { worksheetsIncludingTopic } from "./worksheet-gallery";
+import { listGalleryEntries, worksheetsIncludingTopic } from "./worksheet-gallery";
 
 describe("worksheetsIncludingTopic", () => {
   it("matches a catalog sheet by its seed", () => {
@@ -20,5 +20,20 @@ describe("worksheetsIncludingTopic", () => {
 
   it("returns nothing when no sheet uses the topic", () => {
     assert.deepEqual(worksheetsIncludingTopic("not_a_real_topic"), []);
+  });
+
+  it("lists every saved preset, including the geometry gallery", () => {
+    const ids = listGalleryEntries().map((entry) => entry.id);
+    assert.equal(new Set(ids).size, ids.length);
+    for (const id of [
+      "g6-ratios-level-1",
+      "calc-derivatives-level-3",
+      "geo-basics-unit-lesson",
+      "geo-angle-relationships-lesson",
+      "geo-basics-adjacent-lesson",
+      "geo-congruent-triangles-spiral",
+    ]) {
+      assert.ok(ids.includes(id), id);
+    }
   });
 });

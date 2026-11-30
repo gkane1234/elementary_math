@@ -11,6 +11,7 @@ import {
   QuestionPrompt,
 } from "@/components/QuestionPrompt";
 import { QuestionContextMenu } from "@/components/QuestionContextMenu";
+import { QuestionDifficultyBadge } from "@/components/QuestionDifficultyBadge";
 import { QuestionSettingsModal } from "@/components/QuestionSettingsModal";
 import { WorksheetWatermark } from "@/components/WorksheetWatermark";
 import {
@@ -24,6 +25,13 @@ import {
   parseQuestionScale,
 } from "@/lib/worksheet-page-layout";
 import { regenerateQuestion } from "@/lib/api";
+import {
+  adjustQuestionDifficulty,
+  canStepQuestionDifficulty,
+  readQuestionDifficulty,
+  withQuestionDifficulty,
+  type DifficultyDirection,
+} from "@/lib/question-difficulty";
 import {
   correctChoiceLabel,
   getMultipleChoiceChoices,
@@ -187,6 +195,7 @@ function WorksheetPrintMeasure({
                   {row.map((question) => {
                     const index = worksheet.questions.findIndex((entry) => entry.id === question.id);
                     const choices = getMultipleChoiceChoices(question.metadata);
+                    const difficulty = readQuestionDifficulty(question);
                     const selected = edit?.selectedId === question.id;
                     const dragging = edit?.dragIndex === index;
                     const dropBefore = edit?.dropIndex === index;
@@ -199,7 +208,8 @@ function WorksheetPrintMeasure({
                       >
                         <li
                           value={index + 1}
-                          className={`${selected ? " is-selected" : ""}${dragging ? " is-dragging" : ""}${dropBefore ? " drop-before" : ""}${dropAfter ? " drop-after" : ""}`}
+                          className={`worksheet-question${selected ? " is-selected" : ""}${dragging ? " is-dragging" : ""}${dropBefore ? " drop-before" : ""}${dropAfter ? " drop-after" : ""}`}
+                          data-question-difficulty={difficulty == null ? "" : String(difficulty)}
                           style={{
                             marginBottom: `calc(${question.spacing * 2.25}rem * var(--ws-space-scale, 1))`,
                           }}
@@ -226,15 +236,21 @@ function WorksheetPrintMeasure({
                           onDragOver={edit ? (event) => edit.onDragOver(event, index) : undefined}
                           onDrop={edit ? (event) => edit.onDrop(event) : undefined}
                         >
-                          <QuestionPrompt content={question.prompt_latex} />
-                          <QuestionGraphFromMetadata metadata={question.metadata} />
-                          <QuestionDiagramFromMetadata metadata={question.metadata} />
-                          {choices ? (
-                            <MultipleChoiceOptions
-                              choices={choices}
-                              questionId={question.id}
-                            />
-                          ) : null}
+                          <div className="question-prompt-row">
+                            <QuestionDifficultyBadge difficulty={difficulty} />
+                            <span className="question-number">{index + 1}.</span>
+                            <div className="question-print-body">
+                              <QuestionPrompt content={question.prompt_latex} />
+                              <QuestionGraphFromMetadata metadata={question.metadata} />
+                              <QuestionDiagramFromMetadata metadata={question.metadata} />
+                              {choices ? (
+                                <MultipleChoiceOptions
+                                  choices={choices}
+                                  questionId={question.id}
+                                />
+                              ) : null}
+                            </div>
+                          </div>
                         </li>
                       </ol>
                     );
@@ -301,6 +317,48 @@ export function InteractiveWorksheet({
     [worksheet, onChange, onError],
   );
 
+  const handleAdjustDifficulty = useCallback(
+    async (questionId: string, direction: DifficultyDirection) => {
+      if (!worksheet || busyId === questionId) return;
+      const question = worksheet.questions.find((entry) => entry.id === questionId);
+      if (!question) return;
+      const adjusted = adjustQuestionDifficulty(question.generation_settings, direction);
+      if (!adjusted) return;
+
+      setBusyId(questionId);
+      setContextMenu(null);
+      try {
+        const regenerated = await regenerateQuestion({
+          type_id: question.topic,
+          settings: adjusted.settings,
+        });
+        const next = toWorksheetQuestion(regenerated);
+        onChange({
+          ...worksheet,
+          questions: updateQuestion(worksheet.questions, questionId, (current) => ({
+            ...next,
+            id: current.id,
+            spacing: current.spacing,
+            sectionId: current.sectionId,
+            instruction_latex: current.instruction_latex ?? next.instruction_latex,
+            generation_settings: withQuestionDifficulty(
+              {
+                ...current.generation_settings,
+                ...next.generation_settings,
+              },
+              adjusted.difficulty,
+            ),
+          })),
+        });
+      } catch (err) {
+        onError?.(err instanceof Error ? err.message : "Failed to regenerate question");
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [worksheet, busyId, onChange, onError],
+  );
+
   useEffect(() => {
     if (!selectedId || settingsQuestionId !== null) return;
 
@@ -354,6 +412,12 @@ export function InteractiveWorksheet({
     );
   const selectedQuestion = worksheet.questions.find((question) => question.id === selectedId) ?? null;
   const settingsQuestion = worksheet.questions.find((question) => question.id === settingsQuestionId) ?? null;
+  const menuQuestion =
+    contextMenu == null
+      ? null
+      : (worksheet.questions.find((question) => question.id === contextMenu.questionId) ?? null);
+  const menuDifficulty = readQuestionDifficulty(menuQuestion ?? { generation_settings: {} }) ?? 0;
+  const menuBusy = contextMenu != null && busyId === contextMenu.questionId;
 
   const patchWorksheet = (questions: WorksheetQuestion[]) => {
     onChange({ ...worksheet, questions });
@@ -457,6 +521,30 @@ export function InteractiveWorksheet({
           </button>
           <button
             type="button"
+            onClick={() =>
+              void handleAdjustDifficulty(selectedQuestion.id, "easier")
+            }
+            disabled={
+              busyId === selectedQuestion.id ||
+              !canStepQuestionDifficulty(readQuestionDifficulty(selectedQuestion) ?? 0, "easier")
+            }
+          >
+            Make easier
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              void handleAdjustDifficulty(selectedQuestion.id, "harder")
+            }
+            disabled={
+              busyId === selectedQuestion.id ||
+              !canStepQuestionDifficulty(readQuestionDifficulty(selectedQuestion) ?? 0, "harder")
+            }
+          >
+            Make harder
+          </button>
+          <button
+            type="button"
             onClick={() => handleRegenerate(selectedQuestion.id)}
             disabled={busyId === selectedQuestion.id}
             title="Regenerate (R)"
@@ -525,7 +613,11 @@ export function InteractiveWorksheet({
         <QuestionContextMenu
           x={contextMenu.x}
           y={contextMenu.y}
+          canMakeEasier={!menuBusy && canStepQuestionDifficulty(menuDifficulty, "easier")}
+          canMakeHarder={!menuBusy && canStepQuestionDifficulty(menuDifficulty, "harder")}
           onClose={() => setContextMenu(null)}
+          onMakeEasier={() => void handleAdjustDifficulty(contextMenu.questionId, "easier")}
+          onMakeHarder={() => void handleAdjustDifficulty(contextMenu.questionId, "harder")}
           onEditSettings={() => {
             setSettingsQuestionId(contextMenu.questionId);
             setContextMenu(null);

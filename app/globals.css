@@ -878,6 +878,36 @@ button:disabled {
   font-weight: 600;
 }
 
+/* On-screen difficulty marker. Print CSS hides this class; the question number stays. */
+.question-difficulty-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.12rem;
+  padding: 0.05rem 0.38rem;
+  border-radius: 999px;
+  border: 1px solid hsl(var(--difficulty-hue, 205) 45% 74%);
+  background: hsl(var(--difficulty-hue, 205) 62% 93%);
+  color: hsl(var(--difficulty-hue, 205) 48% 26%);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.question-list li.worksheet-question {
+  list-style: none;
+  margin-left: -1.4rem;
+}
+
+.question-print-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .question-prompt-row {
   display: flex;
   align-items: flex-start;
@@ -2103,7 +2133,8 @@ button:disabled {
   .context-backdrop,
   .debug-fab,
   .modal-root,
-  .worksheet-page-break-overlay {
+  .worksheet-page-break-overlay,
+  .question-difficulty-badge {
     display: none !important;
   }
 

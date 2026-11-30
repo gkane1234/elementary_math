@@ -8,6 +8,20 @@ export function clampSpacing(value: number): number {
   return Math.min(MAX_SPACING, Math.max(MIN_SPACING, value));
 }
 
+/**
+ * Settings for one new draw of the same question.
+ * The opened sheet stores the seed that produced the prompt. Sending that
+ * seed again is the same question, so a redraw replaces it.
+ */
+export function settingsForRedraw(
+  settings: Record<string, unknown>,
+  seed: number,
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...settings, count: 1, seed };
+  delete next._batch_index;
+  return next;
+}
+
 export function toWorksheetQuestion(question: Question): WorksheetQuestion {
   const metadata = question.metadata ?? {};
   return {

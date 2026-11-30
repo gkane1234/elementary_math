@@ -6,6 +6,8 @@ import {
   type ProgressiveTemplateFields,
 } from "./progressive";
 import type { GenerateSection, Question, QuestionSet, QuestionTypeInfo } from "./types";
+import { freshGalleryRngSeed } from "./worksheet-gallery";
+import { settingsForRedraw } from "./worksheet";
 
 export async function fetchQuestionTypes(): Promise<QuestionTypeInfo[]> {
   const response = await fetch("/api/question-types", { cache: "no-store" });
@@ -151,7 +153,7 @@ export async function regenerateQuestion(payload: {
 }): Promise<Question> {
   const result = await generateWorksheet({
     type_id: payload.type_id,
-    settings: { ...payload.settings, count: 1 },
+    settings: settingsForRedraw(payload.settings, freshGalleryRngSeed()),
   });
 
   if (!result.questions.length) {

@@ -27,11 +27,13 @@ import {
   DEMO_DIFFICULTY_MAX,
   DEMO_DIFFICULTY_MIN,
   OPEN_WORKSHEET_IN_EDITOR_LABEL,
+  canShiftSheetDifficulties,
   clampDemoDifficulty,
   demoGeneratorHref,
   demoSectionsRequest,
   freshDemoRngSeed,
   pickDifferentGalleryEntry,
+  shiftSheetDifficulties,
   slotsFromGeneratedSections,
   type SheetSlot,
 } from "@/lib/landing-demo";
@@ -60,6 +62,7 @@ type LandingWorksheetValue = {
   loadEntry: (id: string) => void;
   newWorksheet: () => void;
   newQuestions: () => void;
+  shiftDifficulties: (direction: -1 | 1) => void;
   setDifficulty: (index: number, difficulty: number) => void;
 };
 
@@ -144,6 +147,7 @@ export function LandingWorksheetProvider({ children }: { children: ReactNode }) 
   const slotsRef = useRef<SheetSlot[]>([]);
   const questionsRef = useRef<Question[]>([]);
   const rngRef = useRef<number | null>(null);
+  const busyRef = useRef(false);
 
   const apply = useCallback(
     (nextEntry: GalleryEntry, nextSeed: number, nextQuestions: Question[], nextSlots: SheetSlot[]) => {
@@ -168,6 +172,7 @@ export function LandingWorksheetProvider({ children }: { children: ReactNode }) 
         slots: slotsRef.current,
       };
       const id = ++requestId.current;
+      busyRef.current = true;
       setStatus(message);
       setBusy(true);
       setError(null);
@@ -190,29 +195,27 @@ export function LandingWorksheetProvider({ children }: { children: ReactNode }) 
         setError(err instanceof Error ? err.message : "Generation failed");
         setStatus("Could not generate this sheet.");
       } finally {
-        if (id === requestId.current) setBusy(false);
+        if (id === requestId.current) {
+          busyRef.current = false;
+          setBusy(false);
+        }
       }
     },
     [apply],
   );
 
-  const setDifficulty = useCallback(
-    async (index: number, difficulty: number) => {
+  const applySlots = useCallback(
+    async (nextSlots: SheetSlot[], message: string, failure: string) => {
       const currentEntry = entryRef.current;
-      const currentSlots = slotsRef.current;
       const currentSeed = rngRef.current;
-      const slot = currentSlots[index];
-      if (!currentEntry || !slot || busy) return;
-      if (Math.abs(slot.difficulty - difficulty) < 1e-4) return;
-      const nextSlots = currentSlots.map((item, slotIndex) =>
-        slotIndex === index ? { ...item, difficulty } : item,
-      );
-      const previousSlots = currentSlots;
+      if (!currentEntry || busyRef.current) return;
+      const previousSlots = slotsRef.current;
       const previousQuestions = questionsRef.current;
       const id = ++requestId.current;
+      busyRef.current = true;
       slotsRef.current = nextSlots;
       setSlots(nextSlots);
-      setStatus(`Updating question ${index + 1} to D ${formatDifficulty(difficulty)}…`);
+      setStatus(message);
       setBusy(true);
       setError(null);
       try {
@@ -230,12 +233,48 @@ export function LandingWorksheetProvider({ children }: { children: ReactNode }) 
         setSlots(previousSlots);
         setQuestions(previousQuestions);
         setError(err instanceof Error ? err.message : "Generation failed");
-        setStatus("Could not update that difficulty.");
+        setStatus(failure);
       } finally {
-        if (id === requestId.current) setBusy(false);
+        if (id === requestId.current) {
+          busyRef.current = false;
+          setBusy(false);
+        }
       }
     },
-    [apply, busy],
+    [apply],
+  );
+
+  const setDifficulty = useCallback(
+    async (index: number, difficulty: number) => {
+      const currentSlots = slotsRef.current;
+      const slot = currentSlots[index];
+      if (!entryRef.current || !slot || busyRef.current) return;
+      if (Math.abs(slot.difficulty - difficulty) < 1e-4) return;
+      const nextSlots = currentSlots.map((item, slotIndex) =>
+        slotIndex === index ? { ...item, difficulty } : item,
+      );
+      await applySlots(
+        nextSlots,
+        `Updating question ${index + 1} to D ${formatDifficulty(difficulty)}…`,
+        "Could not update that difficulty.",
+      );
+    },
+    [applySlots],
+  );
+
+  const shiftDifficulties = useCallback(
+    async (direction: -1 | 1) => {
+      const currentSlots = slotsRef.current;
+      if (!entryRef.current || busyRef.current) return;
+      if (!canShiftSheetDifficulties(currentSlots, direction)) return;
+      const nextSlots = shiftSheetDifficulties(currentSlots, direction);
+      await applySlots(
+        nextSlots,
+        direction < 0 ? "Making an easier sheet…" : "Making a harder sheet…",
+        direction < 0 ? "Could not make an easier sheet." : "Could not make a harder sheet.",
+      );
+    },
+    [applySlots],
   );
 
   useEffect(() => {
@@ -302,6 +341,9 @@ export function LandingWorksheetProvider({ children }: { children: ReactNode }) 
     newQuestions: () => {
       if (busy || !entry) return;
       void loadTemplate(entry, freshDemoRngSeed(), "Generating new questions…");
+    },
+    shiftDifficulties: (direction) => {
+      void shiftDifficulties(direction);
     },
     setDifficulty: (index, difficulty) => {
       void setDifficulty(index, difficulty);
@@ -394,9 +436,22 @@ export function LandingSheet() {
     generatorHref,
     newWorksheet,
     newQuestions,
+    shiftDifficulties,
     setDifficulty,
   } = useLandingWorksheet();
   const ramp = entry ? galleryEntryRamp(entry) : null;
+  const liveRange = (() => {
+    if (slots.length === 0) {
+      return ramp ? `D ${ramp.d_min}\u2013${ramp.d_max}` : "";
+    }
+    const values = slots.map((slot) => slot.difficulty);
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    if (Math.abs(min - max) < 1e-6) return `D ${formatDifficulty(min)}`;
+    return `D ${formatDifficulty(min)}\u2013${formatDifficulty(max)}`;
+  })();
+  const canEasier = canShiftSheetDifficulties(slots, -1);
+  const canHarder = canShiftSheetDifficulties(slots, 1);
   const columnCount = resolveColumnCount(questions.length, "auto");
   const worksheet = useMemo(
     () =>
@@ -436,9 +491,7 @@ export function LandingSheet() {
         {ramp ? (
           <span className={`gallery-badge gallery-badge--${ramp.schedule}`}>
             {ramp.label}
-            <span className="gallery-badge-range">
-              D {ramp.d_min}–{ramp.d_max}
-            </span>
+            <span className="gallery-badge-range">{liveRange}</span>
           </span>
         ) : null}
       </div>
@@ -513,6 +566,20 @@ export function LandingSheet() {
         </button>
         <button type="button" onClick={newQuestions} disabled={busy || !entry}>
           New questions
+        </button>
+        <button
+          type="button"
+          onClick={() => shiftDifficulties(-1)}
+          disabled={busy || !canEasier}
+        >
+          Easier
+        </button>
+        <button
+          type="button"
+          onClick={() => shiftDifficulties(1)}
+          disabled={busy || !canHarder}
+        >
+          Harder
         </button>
         {generatorHref ? (
           <Link className="landing-open-editor" href={generatorHref}>

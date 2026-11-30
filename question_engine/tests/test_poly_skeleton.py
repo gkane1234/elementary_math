@@ -47,15 +47,24 @@ def test_factor_sampler_kind_diff_squares_degree_two():
     assert poly_degree(draw.product) == 2
 
 
-def test_factor_sampler_grouping_is_always_cubic():
+def test_factor_sampler_grouping_degree_follows_difficulty():
+    """Cubic grouping is the high-D form. D 0 and D 8 stay degree ≤ 2."""
     cons = FactorConstraints(
         factor_kind="grouping",
-        max_product_degree=2,
+        max_product_degree=3,
         allow_nonmonic=False,
     ).clamped()
-    ctx = _ctx(0.0, max_degree=3, leaf="polynomial_factoring_grouping")
-    draw = sample_factor_product(ctx, constraints=cons, factor_kind="grouping")
-    assert draw.factor_kind == "grouping"
+    for d in (0.0, 8.0):
+        ctx = _ctx(d, max_degree=3, leaf="polynomial_factoring_grouping")
+        draw = sample_factor_product(
+            ctx, d=d, constraints=cons, factor_kind="grouping"
+        )
+        assert draw.factor_kind == "grouping"
+        assert poly_degree(draw.product) <= 2
+    ctx = _ctx(16.0, max_degree=3, leaf="polynomial_factoring_grouping")
+    draw = sample_factor_product(
+        ctx, d=16.0, constraints=cons, factor_kind="grouping"
+    )
     assert poly_degree(draw.product) == 3
     nz = [p for p, c in draw.product.items() if c != 0]
     assert len(nz) == 4
@@ -171,11 +180,12 @@ def test_a2_all_techniques_mixer_includes_cubes():
 def test_live_generate_smoke():
     qs = _generate_for_type(
         "a2_polynomial_functions_factoring_by_grouping",
-        {"difficulty": 6, "count": 1, "seed": 42, "include_answer_key": True},
+        {"difficulty": 16, "count": 1, "seed": 42, "include_answer_key": True},
     )
     meta = qs[0].metadata or {}
     assert meta.get("skeleton_pattern") == "FactorProduct"
     assert meta.get("form_id") == "factor_by_grouping"
+    assert int(meta.get("degree") or 0) == 3
 
 
 def test_demo_api():

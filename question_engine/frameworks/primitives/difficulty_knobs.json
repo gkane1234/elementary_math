@@ -95,9 +95,10 @@
     "more_like_extra": 1
   },
   "quadratic_factoring": {
-    "_description": "Factors-first quadratic factoring. Low D: monic (x+a)(x+b) with small positive a,b. Non-monic from nonmonic_from_d. Unsimplify expanded prompt when D > unsimplify_from_d via construct_poly. Also hosts cubes / quadratic-form / special knobs shared by factor_poly leaves.",
+    "_description": "Factors-first quadratic factoring. Low D: monic (x+a)(x+b) with small positive a,b. Non-monic from nonmonic_from_d. Unsimplify expanded prompt when D > unsimplify_from_d via construct_poly. Cubic grouping (px+q)(rx^2+s) only when D > cubic_from_d (level-0/level-1 stay at degree ≤2). Also hosts cubes / quadratic-form / special knobs shared by factor_poly leaves.",
     "unsimplify_from_d": 10.0,
     "nonmonic_from_d": 8.0,
+    "cubic_from_d": 8.0,
     "gcf_from_d": 12.0,
     "gcf_chance": 0.3,
     "special_nonmonic_from_d": 6.0,

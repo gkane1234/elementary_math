@@ -125,6 +125,15 @@ def sample_factoring_all_techniques(ctx: PrimitiveContext) -> FactorPolyItem:
     return _all_techniques(ctx, eff)
 
 
+def _form_is_cubic_grouping(form: dict[str, Any]) -> bool:
+    """True for the existing four-term cubic grouping catalog form."""
+    fid = str(form.get("form_id") or "")
+    if fid == "factor_by_grouping":
+        return True
+    cons = form.get("constraints") if isinstance(form.get("constraints"), dict) else {}
+    return str(cons.get("kind") or "") == "grouping"
+
+
 def _with_form_id(item: FactorPolyItem, form_id: str | None) -> FactorPolyItem:
     if not form_id or item.form_id == form_id:
         return item
@@ -150,6 +159,9 @@ def sample_factoring_from_catalog(
     leaf_id: str | None = None,
 ) -> FactorPolyItem:
     """D-weighted OpenStax form selection → dispatch to an existing factor sampler."""
+    from question_engine.frameworks.primitives.factor_sampler import (
+        cubic_factoring_allowed,
+    )
     from question_engine.frameworks.primitives.openstax_form_catalogs import (
         forms_for_leaf,
         load_form_catalog,
@@ -162,6 +174,10 @@ def sample_factoring_from_catalog(
     if not forms:
         forms = forms_for_leaf(catalog, "")
     d = _topic_d(ctx, ctx.effective_d(PRIM_FACTOR_POLY))
+    if not cubic_factoring_allowed(d):
+        quadratic = [f for f in forms if not _form_is_cubic_grouping(f)]
+        if quadratic:
+            forms = quadratic
     form = select_form_id(forms, d=d, rng=ctx.rng)
     form_id = str(form["form_id"])
     return _dispatch_factoring_form(ctx, form_id)
@@ -514,11 +530,20 @@ def _special(
 
 
 def _grouping(ctx: PrimitiveContext, eff: float) -> FactorPolyItem:
-    """Four-term grouping from factors-first ``(px+q)(r x^2 + s)`` when cubic."""
+    """Four-term grouping from factors-first ``(px+q)(r x^2 + s)`` when cubic.
+
+    On the low worksheet band (D ≤ ``cubic_from_d``) this is the existing
+    quadratic trinomial, not a third-degree polynomial.
+    """
+    from question_engine.frameworks.primitives.factor_sampler import (
+        cubic_factoring_allowed,
+    )
+
+    d = _topic_d(ctx, eff)
+    if not cubic_factoring_allowed(d):
+        return _quadratic(ctx, eff, leading="auto")
     if ctx.policy.max_degree < 3:
         raise ValueError("grouping requires poly policy max_degree≥3")
-    d = _topic_d(ctx, eff)
-    # Four-term cubic at every D — OpenStax §7.1, not a quadratic trinomial.
     ctx.policy.assert_degree(3, where="factoring_grouping")
     var = ctx.sample_variable()
 

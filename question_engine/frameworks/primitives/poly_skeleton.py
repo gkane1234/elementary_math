@@ -35,6 +35,7 @@ from question_engine.frameworks.primitives.factor_sampler import (
     FactorKind,
     PolyFactor,
     constraints_from_settings,
+    cubic_factoring_allowed,
     render_factor_product,
     sample_factor_product,
 )
@@ -454,8 +455,21 @@ def _select_form(
     if not mappable:
         return None, {}
     d = float(getattr(ctx, "topic_d", 0.0) or 0.0)
+    if not cubic_factoring_allowed(d):
+        quadratic = [f for f in mappable if not _form_is_cubic_grouping(f)]
+        if quadratic:
+            mappable = quadratic
     form = select_form_id(mappable, d=d, rng=ctx.rng)
     return form, catalog_form_meta(form, catalog)
+
+
+def _form_is_cubic_grouping(form: dict[str, Any]) -> bool:
+    """True for the existing four-term cubic grouping form."""
+    fid = str(form.get("form_id") or "")
+    if fid == "factor_by_grouping":
+        return True
+    cons = form.get("constraints") if isinstance(form.get("constraints"), dict) else {}
+    return str(cons.get("kind") or "") == "grouping"
 
 
 def _constraints_from_knobs(
@@ -491,7 +505,10 @@ def _constraints_from_knobs(
         knobs.get("max_product_degree", DEFAULT_MAX_PRODUCT_DEGREE)
     )
     if kind == "grouping":
-        merged["max_product_degree"] = max(3, int(merged["max_product_degree"]))
+        if cubic_factoring_allowed(d):
+            merged["max_product_degree"] = max(3, int(merged["max_product_degree"]))
+        else:
+            merged["max_product_degree"] = min(2, int(merged["max_product_degree"]))
     dens = knobs.get("dens_style")
     if dens in {"factored", "expanded", "auto"}:
         merged["dens_style"] = dens
@@ -727,12 +744,18 @@ def sample_factor_product_item(
             "construction": "forward_form_catalog",
         }
     elif _is_grouping_leaf(leaf_l):
-        knobs = dict(_FORM_KNOBS["factor_by_grouping"])
+        # Low band: same monic quadratic the factoring lesson already uses.
+        # Above cubic_from_d: existing four-term cubic grouping.
+        if cubic_factoring_allowed(d):
+            fid = "factor_by_grouping"
+        else:
+            fid = "trinomial_x2_bx_c"
+        knobs = dict(_FORM_KNOBS[fid])
         form_meta = {
             **form_meta,
-            "form_id": "factor_by_grouping",
-            "openstax_form": "factor_by_grouping",
-            "shape_id": "factor_by_grouping",
+            "form_id": fid,
+            "openstax_form": fid,
+            "shape_id": fid,
             "construction": "forward_form_catalog",
         }
 
@@ -796,6 +819,8 @@ def sample_factor_product_mixer(
     pool = list(_MIXER_FORMS_A2 if include_cubes else _MIXER_FORMS_A1)
     if include_cubes and d < 6:
         pool = [f for f in pool if f != "sum_diff_cubes"]
+    if not cubic_factoring_allowed(d):
+        pool = [f for f in pool if f != "factor_by_grouping"]
     weights = []
     for fid in pool:
         kn = _FORM_KNOBS[fid]

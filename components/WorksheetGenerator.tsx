@@ -22,7 +22,6 @@ import { resolveColumnCount } from "@/lib/columns";
 import { fetchEntitlement } from "@/lib/payment";
 import {
   continuousReadyTypes,
-  progressiveApiSectionsToTopicSections,
   summarizePhaseOrder,
   type ProgressivePairing,
   type ProgressiveScope,
@@ -30,6 +29,14 @@ import {
 } from "@/lib/progressive";
 import type { QuestionTypeInfo, TopicSection, WorksheetDraft } from "@/lib/types";
 import { questionSetToDraft } from "@/lib/worksheet";
+import {
+  openGeneratedSheet,
+  sheetFromSavedPreset,
+  toSavedPreset,
+  withQuestionList,
+  withSectionPlan,
+  type EditableSheet,
+} from "@/lib/editable-worksheet";
 import {
   DEFAULT_PAGE_LAYOUT,
   type FitScales,
@@ -67,7 +74,6 @@ import {
   presetsIncludingTopic,
   readSavedPresets,
   removePreset,
-  topicsOnWorksheet,
   upsertPreset,
   writeSavedPresets,
   type SavedWorksheetPreset,
@@ -155,6 +161,8 @@ export function WorksheetGenerator() {
   const [selectedGalleryId, setSelectedGalleryId] = useState(
     restoredUnlock || opensFromLink || manualLink ? "" : (openingEntry?.id ?? ""),
   );
+  const [sourceGalleryId, setSourceGalleryId] = useState("");
+  const [userPresetId, setUserPresetId] = useState<string | null>(null);
   const [browsedTypeId, setBrowsedTypeId] = useState("");
   const [galleryTopics, setGalleryTopics] = useState<Record<string, string[]>>({});
   const [savedPresets, setSavedPresets] = useState<SavedWorksheetPreset[]>([]);
@@ -172,6 +180,10 @@ export function WorksheetGenerator() {
   const [topicPin, setTopicPin] = useState<string[] | null>(null);
 
   const worksheetRef = useRef<WorksheetDraft | null>(null);
+  const sectionsRef = useRef<TopicSection[]>([]);
+  const sourceGalleryIdRef = useRef("");
+  const userPresetIdRef = useRef<string | null>(null);
+  const openNonceRef = useRef(0);
   const lastContentKeyRef = useRef<string>("");
   const lastSectionsRef = useRef<TopicSection[]>([]);
   const skipNextSectionSyncRef = useRef(false);
@@ -211,6 +223,9 @@ export function WorksheetGenerator() {
   }, [templateCourse, progressiveSeed, scope, checklistKey, topicPin, checklist]);
 
   worksheetRef.current = worksheet;
+  sectionsRef.current = sections;
+  sourceGalleryIdRef.current = sourceGalleryId;
+  userPresetIdRef.current = userPresetId;
 
   useEffect(() => {
     if (restoredUnlock) {
@@ -315,6 +330,10 @@ export function WorksheetGenerator() {
     );
     if (matchedGallery) {
       setSelectedGalleryId(matchedGallery.id);
+      sourceGalleryIdRef.current = matchedGallery.id;
+      setSourceGalleryId(matchedGallery.id);
+      userPresetIdRef.current = null;
+      setUserPresetId(null);
     }
     const relatedParam = searchParams.get("include_related");
     if (relatedParam === "0" || relatedParam === "false") {
@@ -507,21 +526,94 @@ export function WorksheetGenerator() {
     setTopicModalOpen(true);
   };
 
+  const readSheet = (): EditableSheet => ({
+    sourceGalleryId: sourceGalleryIdRef.current,
+    presetId: userPresetIdRef.current,
+    title: worksheetRef.current?.title || title,
+    sections: sectionsRef.current,
+    worksheet: worksheetRef.current ?? {
+      title: title || "Worksheet",
+      columns: resolveColumnCount(0, maxColumns),
+      questions: [],
+    },
+  });
+
+  const rememberUserPreset = (presetId: string | null) => {
+    userPresetIdRef.current = presetId;
+    setUserPresetId(presetId);
+    setSelectedGalleryId((current) => {
+      if (!current) return "";
+      if (current.startsWith("saved_")) return current;
+      if (getGalleryEntry(current) || current === sourceGalleryIdRef.current) return "";
+      return current;
+    });
+  };
+
+  const handleSectionsChange = (next: TopicSection[]) => {
+    const edited = withSectionPlan(readSheet(), next, newPresetId());
+    rememberUserPreset(edited.presetId);
+    setSections(edited.sections);
+    setWorksheet((current) =>
+      current
+        ? applyColumns({ ...current, questions: edited.worksheet.questions })
+        : current,
+    );
+  };
+
+  const handleWorksheetChange = (next: WorksheetDraft) => {
+    const edited = withQuestionList(readSheet(), next.questions, newPresetId());
+    rememberUserPreset(edited.sheet.presetId);
+    const nextKey = sectionContentKey(edited.sheet.sections);
+    const nextOrder = sectionOrderKey(edited.sheet.sections);
+    const planChanged =
+      nextKey !== sectionContentKey(sectionsRef.current) ||
+      nextOrder !== sectionOrderKey(sectionsRef.current);
+    if (planChanged) {
+      // The question list is already the edited sheet. Skip the section sync
+      // so it does not regenerate or reshuffle those questions.
+      skipNextSectionSyncRef.current = true;
+      lastContentKeyRef.current = nextKey;
+      lastSectionsRef.current = edited.sheet.sections;
+      setSections(edited.sheet.sections);
+    }
+    setWorksheet(
+      applyColumns({
+        ...next,
+        questions: edited.sheet.worksheet.questions,
+      }),
+    );
+  };
+
   const applyProgressiveResult = (result: ProgressiveGenerateResult) => {
     const draft = applyColumns(questionSetToDraft(result));
-    setWorksheet(draft);
     setProgressivePlan(result.progressive ?? null);
     setProgressiveTopics(result.progressive?.topics ?? []);
+    const sheetTitle = result.title?.trim() || title;
     if (result.title) {
       setTitle(result.title);
     }
-    if (result.sections?.length) {
-      skipNextSectionSyncRef.current = true;
-      const nextSections = progressiveApiSectionsToTopicSections(result.sections);
-      lastContentKeyRef.current = sectionContentKey(nextSections);
-      lastSectionsRef.current = nextSections;
-      setSections(nextSections);
+    if (draft.questions.length === 0) {
+      setWorksheet({ ...draft, title: sheetTitle });
+      return;
     }
+    openNonceRef.current += 1;
+    const nonce = openNonceRef.current;
+    const editable = openGeneratedSheet({
+      sourceGalleryId: sourceGalleryIdRef.current,
+      title: sheetTitle,
+      worksheet: { ...draft, title: sheetTitle },
+      apiSections: result.sections,
+      idAt: (index, typeId) => `opened-${nonce}-${index + 1}-${typeId}`,
+    });
+    skipNextSectionSyncRef.current = true;
+    lastContentKeyRef.current = sectionContentKey(editable.sections);
+    lastSectionsRef.current = editable.sections;
+    userPresetIdRef.current = null;
+    setUserPresetId(null);
+    setSourceGalleryId(editable.sourceGalleryId);
+    setMode("manual");
+    setSections(editable.sections);
+    setWorksheet(applyColumns(editable.worksheet));
   };
 
   const loadGalleryEntry = async (entryId: string) => {
@@ -531,6 +623,10 @@ export function WorksheetGenerator() {
     const requestId = galleryRequestRef.current + 1;
     galleryRequestRef.current = requestId;
     setSelectedGalleryId(entry.id);
+    sourceGalleryIdRef.current = entry.id;
+    setSourceGalleryId(entry.id);
+    userPresetIdRef.current = null;
+    setUserPresetId(null);
     setMode("progressive");
     setProgressiveSeed(entry.seeds[0] ?? "");
     setProgressiveCount(entry.count);
@@ -576,7 +672,14 @@ export function WorksheetGenerator() {
     const named = getGalleryEntry(selectedGalleryId);
     if (!named || named.seeds[0] !== progressiveSeed || named.title !== title) {
       setSelectedGalleryId("");
+      sourceGalleryIdRef.current = "";
+      setSourceGalleryId("");
+    } else {
+      sourceGalleryIdRef.current = named.id;
+      setSourceGalleryId(named.id);
     }
+    userPresetIdRef.current = null;
+    setUserPresetId(null);
     const requestId = galleryRequestRef.current + 1;
     galleryRequestRef.current = requestId;
     setLoading(true);
@@ -632,6 +735,10 @@ export function WorksheetGenerator() {
     setMode("manual");
     setTitle(manualLink.title);
     setSelectedGalleryId("");
+    sourceGalleryIdRef.current = "";
+    setSourceGalleryId("");
+    userPresetIdRef.current = null;
+    setUserPresetId(null);
     if (manualLink.rngSeed != null) setRngSeed(manualLink.rngSeed);
     setSections(demoSlotsToSections(manualLink.slots, manualLink.rngSeed));
   }, [manualLink]);
@@ -681,15 +788,20 @@ export function WorksheetGenerator() {
   const loadSavedPreset = (presetId: string) => {
     const preset = savedPresets.find((entry) => entry.id === presetId);
     if (!preset) return;
+    const sheet = sheetFromSavedPreset(preset);
     galleryRequestRef.current += 1;
     skipNextSectionSyncRef.current = true;
-    lastContentKeyRef.current = sectionContentKey(preset.sections);
-    lastSectionsRef.current = preset.sections;
+    lastContentKeyRef.current = sectionContentKey(sheet.sections);
+    lastSectionsRef.current = sheet.sections;
+    sourceGalleryIdRef.current = "";
+    setSourceGalleryId("");
+    userPresetIdRef.current = sheet.presetId;
+    setUserPresetId(sheet.presetId);
     setSelectedGalleryId(preset.id);
     setMode("manual");
-    setTitle(preset.worksheet.title || preset.title);
-    setSections(preset.sections);
-    setWorksheet(applyColumns({ ...preset.worksheet, title: preset.worksheet.title || preset.title }));
+    setTitle(sheet.title);
+    setSections(sheet.sections);
+    setWorksheet(applyColumns(sheet.worksheet));
     setProgressiveTopics(preset.topics);
     setLoading(false);
     setError(null);
@@ -700,16 +812,20 @@ export function WorksheetGenerator() {
   };
 
   const saveCurrentPreset = () => {
-    if (!worksheet || worksheet.questions.length === 0) return;
-    const current = savedPresets.find((entry) => entry.id === selectedGalleryId);
-    const preset: SavedWorksheetPreset = {
-      id: current?.id ?? newPresetId(),
-      title: worksheet.title || title || "Saved worksheet",
-      savedAt: new Date().toISOString(),
-      worksheet: { ...worksheet, title: worksheet.title || title || "Saved worksheet" },
-      sections,
-      topics: topicsOnWorksheet(worksheet, sections),
+    const current = worksheetRef.current;
+    if (!current || current.questions.length === 0) return;
+    const sheet: EditableSheet = {
+      sourceGalleryId: sourceGalleryIdRef.current,
+      presetId: userPresetIdRef.current,
+      title: current.title || title || "Saved worksheet",
+      sections: sectionsRef.current,
+      worksheet: { ...current, title: current.title || title || "Saved worksheet" },
     };
+    const preset = toSavedPreset(sheet, new Date().toISOString(), newPresetId());
+    userPresetIdRef.current = preset.id;
+    setUserPresetId(preset.id);
+    sourceGalleryIdRef.current = "";
+    setSourceGalleryId("");
     persistPresets(upsertPreset(savedPresets, preset));
     setSelectedGalleryId(preset.id);
   };
@@ -717,6 +833,10 @@ export function WorksheetGenerator() {
   const deleteSavedPreset = (presetId: string) => {
     persistPresets(removePreset(savedPresets, presetId));
     if (selectedGalleryId === presetId) setSelectedGalleryId("");
+    if (userPresetIdRef.current === presetId) {
+      userPresetIdRef.current = null;
+      setUserPresetId(null);
+    }
   };
 
   const handleBrowseType = useCallback((typeId: string | null) => {
@@ -763,6 +883,8 @@ export function WorksheetGenerator() {
       <div
         className="worksheet-workspace"
         data-worksheet-mode={mode}
+        data-source-gallery-id={sourceGalleryId}
+        data-user-preset-id={userPresetId ?? ""}
         data-section-types={sections.map((section) => section.type_id).join(",")}
         data-section-difficulties={sections
           .map((section) =>
@@ -792,7 +914,13 @@ export function WorksheetGenerator() {
                   const next = event.target.value;
                   setTitle(next);
                   const named = getGalleryEntry(selectedGalleryId);
-                  if (named && named.title !== next) setSelectedGalleryId("");
+                  if (named && named.title !== next) {
+                    rememberUserPreset(
+                      userPresetIdRef.current && userPresetIdRef.current !== sourceGalleryIdRef.current
+                        ? userPresetIdRef.current
+                        : newPresetId(),
+                    );
+                  }
                 }}
               />
             </label>
@@ -1049,19 +1177,24 @@ export function WorksheetGenerator() {
                 Planned questions: <strong>{totalPlanned}</strong>
                 {mode === "progressive" ? " (progressive ramp)" : ""}
               </p>
+              {mode === "manual" && sourceGalleryId ? (
+                <p className="hint">
+                  {userPresetId
+                    ? "Edited copy. Save preset to keep this worksheet."
+                    : "Included worksheet. Change or reorder questions, then save your own preset."}
+                </p>
+              ) : null}
 
               {mode === "manual" ? (
                 <TopicSectionList
                   sections={sections}
                   types={types}
-                  onSectionsChange={(next) => {
-                    setSelectedGalleryId("");
-                    setSections(next);
-                  }}
+                  onSectionsChange={handleSectionsChange}
                   onEditSection={openTopicEditor}
                   onRemoveSection={(sectionId) => {
-                    setSelectedGalleryId("");
-                    setSections((current) => current.filter((section) => section.id !== sectionId));
+                    handleSectionsChange(
+                      sectionsRef.current.filter((section) => section.id !== sectionId),
+                    );
                   }}
                   compact
                 />
@@ -1197,9 +1330,7 @@ export function WorksheetGenerator() {
               pageTitle={title}
               loading={loading}
               previewMode={showPaymentGate && Boolean(worksheet && worksheet.questions.length > 0)}
-              onChange={(next) => {
-                setWorksheet(applyColumns(next));
-              }}
+              onChange={handleWorksheetChange}
               onError={setError}
             />
           </WorksheetPageLayout>
@@ -1232,10 +1363,7 @@ export function WorksheetGenerator() {
         editingSectionId={editingSectionId}
         addingTypeId={addingTypeId}
         onClose={closeTopicModal}
-        onSectionsChange={(next) => {
-          setSelectedGalleryId("");
-          setSections(next);
-        }}
+        onSectionsChange={handleSectionsChange}
         onSwitchType={(typeId) => {
           setEditingSectionId(null);
           setAddingTypeId(typeId);

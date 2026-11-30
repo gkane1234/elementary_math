@@ -122,7 +122,7 @@
               "kind": "half_plane",
               "m": 0.0,
               "b": 2.0,
-              "op": "<"
+              "op": "<="
             }
           ]
         },
@@ -245,7 +245,7 @@
               "kind": "half_plane",
               "m": 0.0,
               "b": 3.0,
-              "op": "<"
+              "op": "<="
             }
           ]
         },
@@ -362,7 +362,7 @@
               "kind": "half_plane",
               "m": 1.0,
               "b": 0.0,
-              "op": "<"
+              "op": ">="
             },
             {
               "kind": "half_plane",
@@ -491,7 +491,7 @@
               "kind": "half_plane",
               "m": 0.0,
               "b": 3.0,
-              "op": "<"
+              "op": "<="
             }
           ]
         },
@@ -614,7 +614,7 @@
               "kind": "half_plane",
               "m": 0.0,
               "b": 4.0,
-              "op": "<"
+              "op": "<="
             }
           ]
         },
@@ -731,7 +731,7 @@
               "kind": "half_plane",
               "m": 1.0,
               "b": 0.0,
-              "op": "<"
+              "op": ">="
             },
             {
               "kind": "half_plane",
@@ -860,7 +860,7 @@
               "kind": "half_plane",
               "m": -2.0,
               "b": 0.0,
-              "op": "<"
+              "op": "<="
             }
           ]
         },
@@ -977,7 +977,7 @@
               "kind": "half_plane",
               "m": 3.0,
               "b": 0.0,
-              "op": "<"
+              "op": ">="
             },
             {
               "kind": "half_plane",
@@ -1014,8 +1014,8 @@
       "difficulty": 16.0,
       "band": "high",
       "seed": 313,
-      "prompt_latex": "\\text{Graph the system: } \\begin{cases} y < 3x \\\\ y > 3x \\end{cases}",
-      "answer_latex": "\\begin{cases} y < 3x \\\\ y > 3x \\end{cases}",
+      "prompt_latex": "\\text{Graph the system: } \\begin{cases} y > 3x \\\\ y \\ge x \\end{cases}",
+      "answer_latex": "\\begin{cases} y > 3x \\\\ y \\ge x \\end{cases}",
       "skeleton_pattern": "GraphSystemIneq",
       "form_id": null,
       "diagram_svg": "",
@@ -1090,7 +1090,7 @@
           "y_max": 12.0,
           "functions": [
             "3*x+0",
-            "3*x+0"
+            "1*x+0"
           ],
           "points": [],
           "show_grid": true,
@@ -1100,13 +1100,13 @@
               "kind": "half_plane",
               "m": 3.0,
               "b": 0.0,
-              "op": "<"
+              "op": ">"
             },
             {
               "kind": "half_plane",
-              "m": 3.0,
+              "m": 1.0,
               "b": 0.0,
-              "op": ">"
+              "op": ">="
             }
           ]
         },
@@ -1229,7 +1229,7 @@
               "kind": "half_plane",
               "m": -2.0,
               "b": 0.0,
-              "op": "<"
+              "op": "<="
             }
           ]
         },
@@ -1346,7 +1346,7 @@
               "kind": "half_plane",
               "m": 3.0,
               "b": 0.0,
-              "op": "<"
+              "op": ">="
             },
             {
               "kind": "half_plane",
@@ -1383,8 +1383,8 @@
       "difficulty": 22.0,
       "band": "high",
       "seed": 313,
-      "prompt_latex": "\\text{Graph the system: } \\begin{cases} y < 3x \\\\ y > 3x \\end{cases}",
-      "answer_latex": "\\begin{cases} y < 3x \\\\ y > 3x \\end{cases}",
+      "prompt_latex": "\\text{Graph the system: } \\begin{cases} y > 3x \\\\ y \\ge x \\end{cases}",
+      "answer_latex": "\\begin{cases} y > 3x \\\\ y \\ge x \\end{cases}",
       "skeleton_pattern": "GraphSystemIneq",
       "form_id": null,
       "diagram_svg": "",
@@ -1459,7 +1459,7 @@
           "y_max": 12.0,
           "functions": [
             "3*x+0",
-            "3*x+0"
+            "1*x+0"
           ],
           "points": [],
           "show_grid": true,
@@ -1469,13 +1469,13 @@
               "kind": "half_plane",
               "m": 3.0,
               "b": 0.0,
-              "op": "<"
+              "op": ">"
             },
             {
               "kind": "half_plane",
-              "m": 3.0,
+              "m": 1.0,
               "b": 0.0,
-              "op": ">"
+              "op": ">="
             }
           ]
         },

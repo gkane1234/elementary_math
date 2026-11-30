@@ -354,6 +354,26 @@ def sample_graphable_line(ctx: PrimitiveContext) -> LineCoeffs:
     return LineCoeffs(m=m, b=b)
 
 
+def same_graphable_boundary(a: LineCoeffs, b: LineCoeffs) -> bool:
+    """True when two slope-intercept lines are the same boundary."""
+    return a.m == b.m and a.b == b.b
+
+
+def sample_distinct_graphable_line(ctx: PrimitiveContext, other: LineCoeffs) -> LineCoeffs:
+    """Second line for a system: same sampler, not a copy of ``other``.
+
+    Rejects a pair that shares slope and intercept (the same line with only
+    the relation symbol changed). Falls back to another slope from the
+    through-origin family this sampler already emits.
+    """
+    for _ in range(24):
+        line = sample_graphable_line(ctx)
+        if not same_graphable_boundary(line, other):
+            return line
+    alt_m = Fraction(1) if other.m != 1 else Fraction(2)
+    return LineCoeffs(m=alt_m, b=other.b)
+
+
 def graphable_line_latex(line: LineCoeffs) -> str:
     if line.b_std == 0 and line.a_std != 0:
         return f"x = {num_latex(line.c_std)}"

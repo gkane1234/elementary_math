@@ -547,9 +547,9 @@ def _plane_spec(
 
 def _inequality_op(symbol: str) -> str:
     """Normalize LaTeX/ASCII inequality symbols to a GraphRegion op."""
-    if symbol in {r"\geq", ">=", "≥"}:
+    if symbol in {r"\geq", r"\ge", ">=", "≥"}:
         return ">="
-    if symbol in {r"\leq", "<=", "≤"}:
+    if symbol in {r"\leq", r"\le", "<=", "≤"}:
         return "<="
     if symbol == ">":
         return ">"

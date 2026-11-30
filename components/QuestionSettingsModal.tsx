@@ -57,7 +57,7 @@ export function QuestionSettingsModal({
         id: question.id,
         spacing: question.spacing,
         sectionId: question.sectionId,
-        generation_settings: values,
+        generation_settings: { ...values, ...next.generation_settings },
         instruction_latex: questionType?.instruction_latex ?? next.instruction_latex,
       });
       onClose();

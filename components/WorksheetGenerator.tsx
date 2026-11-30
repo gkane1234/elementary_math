@@ -14,6 +14,7 @@ import { WorksheetPageLayout } from "@/components/WorksheetPageLayout";
 import { WorksheetPageLayoutControls } from "@/components/WorksheetPageLayoutControls";
 import { WorksheetPresetRail } from "@/components/WorksheetPresetRail";
 import {
+  generateFromSections,
   generateProgressive,
   type ProgressiveGenerateResult,
   type ProgressivePlan,
@@ -55,7 +56,12 @@ import {
   syncWorksheetFromSections,
 } from "@/lib/worksheet-sync";
 import { formatTopicLabel } from "@/lib/topic-labels";
-import { demoSlotsToSections, parseDemoGeneratorSearch } from "@/lib/landing-demo";
+import {
+  demoSlotsToSections,
+  freshDemoRngSeed,
+  parseDemoGeneratorSearch,
+  redrawOpenedSheetSections,
+} from "@/lib/landing-demo";
 import {
   defaultGalleryEntry,
   galleryEntryRamp,
@@ -129,6 +135,7 @@ export function WorksheetGenerator() {
   const [maxColumns, setMaxColumns] = useState<string>("auto");
   const [worksheet, setWorksheet] = useState<WorksheetDraft | null>(restoredUnlock?.worksheet ?? null);
   const [loading, setLoading] = useState(false);
+  const [regeneratingSheet, setRegeneratingSheet] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [topicModalOpen, setTopicModalOpen] = useState(false);
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
@@ -657,6 +664,65 @@ export function WorksheetGenerator() {
       setError(err instanceof Error ? err.message : "Failed to open worksheet");
     } finally {
       if (galleryRequestRef.current === requestId) setLoading(false);
+    }
+  };
+
+  const regenerateOpenedWorksheet = async () => {
+    if (loading || sections.length === 0) return;
+    const nextSeed = freshDemoRngSeed();
+    const nextSections = redrawOpenedSheetSections(sections, nextSeed);
+    const requestId = galleryRequestRef.current + 1;
+    galleryRequestRef.current = requestId;
+    // Manual sync generates whenever section settings change. The landing
+    // handoff already filled those settings, including the seeds that replay
+    // the preview. Skip that sync and draw once with new seeds so topics and
+    // difficulties stay put. Progressive mode never runs that sync, so the
+    // same draw is what makes Regenerate work after the sheet is opened.
+    if (mode === "manual") skipNextSectionSyncRef.current = true;
+    lastContentKeyRef.current = sectionContentKey(nextSections);
+    lastSectionsRef.current = nextSections;
+    setRngSeed(nextSeed);
+    setSections(nextSections);
+    setRegeneratingSheet(true);
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await generateFromSections({
+        title,
+        worksheet_settings: {},
+        sections: nextSections.map((section) => ({
+          type_id: section.type_id,
+          count: section.count,
+          settings: section.settings,
+        })),
+      });
+      if (galleryRequestRef.current !== requestId) return;
+      const draft = questionSetToDraft({ ...result, title: result.title || title });
+      let cursor = 0;
+      const questions = nextSections.flatMap((section) => {
+        const count = Math.max(0, section.count);
+        const slice = draft.questions.slice(cursor, cursor + count).map((question) => ({
+          ...question,
+          sectionId: section.id,
+        }));
+        cursor += count;
+        return slice;
+      });
+      setWorksheet(
+        applyColumns({
+          ...draft,
+          title: draft.title || title,
+          questions,
+        }),
+      );
+    } catch (err) {
+      if (galleryRequestRef.current !== requestId) return;
+      setError(err instanceof Error ? err.message : "Failed to regenerate worksheet");
+    } finally {
+      if (galleryRequestRef.current === requestId) {
+        setRegeneratingSheet(false);
+        setLoading(false);
+      }
     }
   };
 
@@ -1250,6 +1316,16 @@ export function WorksheetGenerator() {
                 </optgroup>
               </select>
             </label>
+
+            <button
+              type="button"
+              className="secondary worksheet-regenerate"
+              data-action="regenerate-worksheet"
+              disabled={loading || sections.length === 0}
+              onClick={() => void regenerateOpenedWorksheet()}
+            >
+              {regeneratingSheet ? "Regenerating…" : "Regenerate"}
+            </button>
 
             <div className="worksheet-stage-pay">
               {paymentsRequired && !unlocked && (

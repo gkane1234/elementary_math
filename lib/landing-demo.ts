@@ -5,9 +5,15 @@
  * New worksheet picks a different template. Generation uses that entry's
  * progressive request: seeds, count, ramp, pairing, scope, topics, and style.
  *
+ * Easier and Harder keep that template. They move every question's difficulty
+ * by `DEMO_DIFFICULTY_STEP` (the old landing band width) and the preview is
+ * generated again at those difficulties.
+ *
  * After the sheet exists, each question's difficulty can change. Opening the
  * sheet in the editor carries that title, topic order, difficulties, and
- * seeds, including repeated topics from a ramp.
+ * seeds, including repeated topics from a ramp. Regenerating an opened sheet
+ * keeps the topics and difficulties and replaces those seeds; replaying the
+ * handoff seeds draws the same prompts.
  */
 
 /** Control that opens the worksheet currently shown in the landing preview. */
@@ -36,6 +42,12 @@ type SearchParamsLike = {
 export const DEMO_DIFFICULTY_MIN = 0;
 export const DEMO_DIFFICULTY_MAX = 25;
 
+/**
+ * How far Easier and Harder move every question.
+ * The pre-template landing page stepped through bands that wide.
+ */
+export const DEMO_DIFFICULTY_STEP = 5;
+
 /** Same stride `assign_slot_seeds` uses when a link has one worksheet seed. */
 const SLOT_SEED_STRIDE = 1009;
 
@@ -46,6 +58,34 @@ export function freshDemoRngSeed(): number {
 export function clampDemoDifficulty(value: number): number {
   if (!Number.isFinite(value)) return DEMO_DIFFICULTY_MIN;
   return Math.min(DEMO_DIFFICULTY_MAX, Math.max(DEMO_DIFFICULTY_MIN, value));
+}
+
+function roundDemoDifficulty(value: number): number {
+  return Math.round(clampDemoDifficulty(value) * 10000) / 10000;
+}
+
+/** Same topics and seeds, every difficulty moved by one easier/harder step. */
+export function shiftSheetDifficulties(
+  slots: readonly SheetSlot[],
+  direction: -1 | 1,
+): SheetSlot[] {
+  const delta = direction * DEMO_DIFFICULTY_STEP;
+  return slots.map((slot) => ({
+    ...slot,
+    difficulty: roundDemoDifficulty(slot.difficulty + delta),
+  }));
+}
+
+/** False when every question is already at the end of the 0–25 band. */
+export function canShiftSheetDifficulties(
+  slots: readonly SheetSlot[],
+  direction: -1 | 1,
+): boolean {
+  if (slots.length === 0) return false;
+  const next = shiftSheetDifficulties(slots, direction);
+  return next.some(
+    (slot, index) => Math.abs(slot.difficulty - slots[index].difficulty) > 1e-6,
+  );
 }
 
 export function demoSlotSeed(rngSeed: number, index: number): number {
@@ -172,6 +212,24 @@ export function parseDemoGeneratorSearch(params: SearchParamsLike): DemoGenerato
   }
   const title = params.get("title")?.trim() || "Worksheet";
   return { title, rngSeed, slots };
+}
+
+/**
+ * Same topics, counts, and difficulties as the sheet that was opened.
+ * New slot seeds so the editor redraws prompts instead of replaying the
+ * landing handoff.
+ */
+export function redrawOpenedSheetSections(
+  sections: readonly TopicSection[],
+  rngSeed: number,
+): TopicSection[] {
+  return sections.map((section, index) => ({
+    ...section,
+    settings: {
+      ...section.settings,
+      seed: demoSlotSeed(rngSeed, index),
+    },
+  }));
 }
 
 /** Manual topic rows. A per-question seed replays that draw; otherwise mix the worksheet seed. */

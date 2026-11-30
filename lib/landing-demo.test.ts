@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  DEMO_DIFFICULTY_STEP,
   OPEN_WORKSHEET_IN_EDITOR_LABEL,
+  canShiftSheetDifficulties,
   demoGeneratorHref,
   demoSectionsRequest,
   demoSlotsToSections,
   parseDemoGeneratorSearch,
   pickDifferentGalleryEntry,
+  redrawOpenedSheetSections,
+  shiftSheetDifficulties,
   slotsFromGeneratedSections,
 } from "./landing-demo";
+import { settingsForRedraw } from "./worksheet";
+import { sectionRequiresRegenerate } from "./worksheet-sync";
 import { galleryProgressiveRequest, getGalleryEntry, listGalleryEntries } from "./worksheet-gallery";
 
 describe("landing worksheet templates", () => {
@@ -73,6 +79,102 @@ describe("landing worksheet templates", () => {
     assert.equal(body.sections[1].settings.difficulty, 0.8889);
     assert.equal(body.sections[0].type_id, body.sections[1].type_id);
     assert.equal("progressive" in body, false);
+  });
+
+  it("steps easier and harder without changing the template's topics", () => {
+    assert.equal(DEMO_DIFFICULTY_STEP, 5);
+    const slots = [
+      { typeId: "g6_introduction_to_ratios", difficulty: 0, seed: 1001 },
+      { typeId: "g6_introduction_to_ratios", difficulty: 0.8889, seed: 2010 },
+      { typeId: "g6_equivalent_ratios", difficulty: 22, seed: 3019 },
+    ];
+    const harder = shiftSheetDifficulties(slots, 1);
+    assert.deepEqual(
+      harder.map((slot) => slot.typeId),
+      slots.map((slot) => slot.typeId),
+    );
+    assert.deepEqual(
+      harder.map((slot) => slot.seed),
+      slots.map((slot) => slot.seed),
+    );
+    assert.deepEqual(
+      harder.map((slot) => slot.difficulty),
+      [5, 5.8889, 25],
+    );
+    const easier = shiftSheetDifficulties(slots, -1);
+    assert.deepEqual(
+      easier.map((slot) => slot.difficulty),
+      [0, 0, 17],
+    );
+    const roundTrip = shiftSheetDifficulties(shiftSheetDifficulties(
+      [
+        { typeId: "g6_equivalent_ratios", difficulty: 3, seed: 11 },
+        { typeId: "g6_equivalent_ratios", difficulty: 8, seed: 12 },
+      ],
+      1,
+    ), -1);
+    assert.deepEqual(
+      roundTrip.map((slot) => slot.difficulty),
+      [3, 8],
+    );
+    assert.equal(
+      canShiftSheetDifficulties(
+        slots.map((slot) => ({ ...slot, difficulty: 0 })),
+        -1,
+      ),
+      false,
+    );
+    assert.equal(
+      canShiftSheetDifficulties(
+        slots.map((slot) => ({ ...slot, difficulty: 25 })),
+        1,
+      ),
+      false,
+    );
+    assert.equal(canShiftSheetDifficulties(slots, 1), true);
+    assert.equal(canShiftSheetDifficulties([], 1), false);
+  });
+
+  it("regenerates an opened sheet onto new seeds with the same topics and difficulties", () => {
+    const slots = [
+      { typeId: "g6_introduction_to_ratios", difficulty: 0, seed: 1001 },
+      { typeId: "g6_introduction_to_ratios", difficulty: 0.8889, seed: 2010 },
+      { typeId: "g6_equivalent_ratios", difficulty: 4, seed: 3019 },
+    ];
+    const href = demoGeneratorHref("Grade 6: Introduction to Ratios", 1001, slots);
+    const params = new URLSearchParams(href.slice(href.indexOf("?") + 1));
+    const parsed = parseDemoGeneratorSearch(params);
+    assert.ok(parsed);
+    const opened = demoSlotsToSections(parsed.slots, parsed.rngSeed);
+    const redrawn = redrawOpenedSheetSections(opened, 9090);
+    assert.deepEqual(
+      redrawn.map((section) => [section.type_id, section.count, section.settings.difficulty]),
+      opened.map((section) => [section.type_id, section.count, section.settings.difficulty]),
+    );
+    assert.deepEqual(
+      redrawn.map((section) => section.id),
+      opened.map((section) => section.id),
+    );
+    assert.notDeepEqual(
+      redrawn.map((section) => section.settings.seed),
+      opened.map((section) => section.settings.seed),
+    );
+    assert.deepEqual(
+      redrawn.map((section) => section.settings.seed),
+      [9090, 10099, 11108],
+    );
+    for (let index = 0; index < opened.length; index += 1) {
+      assert.equal(sectionRequiresRegenerate(opened[index], opened[index]), false);
+      assert.equal(sectionRequiresRegenerate(redrawn[index], opened[index]), true);
+    }
+    const replay = settingsForRedraw(
+      { difficulty: 4, seed: 3019, count: 3, _batch_index: 0 },
+      555,
+    );
+    assert.equal(replay.difficulty, 4);
+    assert.equal(replay.seed, 555);
+    assert.equal(replay.count, 1);
+    assert.equal("_batch_index" in replay, false);
   });
 
   it("reads difficulties back from generated sections", () => {

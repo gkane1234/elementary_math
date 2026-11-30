@@ -289,7 +289,7 @@ export function InteractiveWorksheet({
             id: current.id,
             spacing: current.spacing,
             sectionId: current.sectionId,
-            generation_settings: current.generation_settings,
+            generation_settings: next.generation_settings,
           })),
         });
       } catch (err) {

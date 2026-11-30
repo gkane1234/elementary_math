@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  OPEN_WORKSHEET_IN_EDITOR_LABEL,
   demoGeneratorHref,
   demoSectionsRequest,
   demoSlotsToSections,
@@ -11,6 +12,10 @@ import {
 import { galleryProgressiveRequest, getGalleryEntry, listGalleryEntries } from "./worksheet-gallery";
 
 describe("landing worksheet templates", () => {
+  it("names the control that opens the sheet currently in the preview", () => {
+    assert.equal(OPEN_WORKSHEET_IN_EDITOR_LABEL, "Open worksheet in generator/editor");
+  });
+
   it("picks a different saved template, and the pool includes Geometry", () => {
     const entries = listGalleryEntries();
     assert.ok(entries.some((entry) => entry.id === "geo-basics-unit-lesson"));

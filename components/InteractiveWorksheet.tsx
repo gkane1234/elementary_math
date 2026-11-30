@@ -13,7 +13,9 @@ import {
 import { QuestionContextMenu } from "@/components/QuestionContextMenu";
 import { QuestionSettingsModal } from "@/components/QuestionSettingsModal";
 import { WorksheetWatermark } from "@/components/WorksheetWatermark";
+import { useWorksheetQuestionScale } from "@/components/WorksheetPageLayout";
 import { columnStartNumber, distributeToColumns, insertAtIndex } from "@/lib/columns";
+import { packWorksheetQuestions } from "@/lib/worksheet-page-layout";
 import { regenerateQuestion } from "@/lib/api";
 import {
   correctChoiceLabel,
@@ -165,13 +167,19 @@ function WorksheetPageHeader({
   );
 }
 
-/** Print columns shared by the generator page and the landing miniature. */
+function rowGridStyle(count: number): { gridTemplateColumns: string } {
+  return { gridTemplateColumns: `repeat(${Math.max(1, count)}, minmax(0, 1fr))` };
+}
+
+/** Print rows shared by the generator page and the landing miniature. */
 function WorksheetPrintMeasure({
   worksheet,
   columnCount,
+  questionScale,
 }: {
   worksheet: WorksheetDraft;
   columnCount: number;
+  questionScale: number;
 }) {
   const headerInstruction = sharedHeaderInstruction(worksheet.questions);
   const instructionGroups = groupQuestionsByInstruction(worksheet.questions);
@@ -179,47 +187,49 @@ function WorksheetPrintMeasure({
   return (
     <div className="instruction-groups worksheet-print-measure">
       {instructionGroups.map((group) => {
-        const columns = distributeToColumns(group.questions, columnCount);
+        const rows = packWorksheetQuestions(group.questions, { columnCount, questionScale });
         return (
           <div key={`print-group-${group.startIndex}`} className="instruction-group">
             {shouldShowSectionHeader(group.instruction, headerInstruction) && group.instruction && (
               <SectionInstruction content={group.instruction} />
             )}
-            <div
-              className="question-columns"
-              data-columns={columns.length}
-              style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}
-            >
-              {columns.map((columnQuestions, columnIndex) => (
-                <ol
-                  key={`print-column-${group.startIndex}-${columnIndex}`}
-                  className="question-list"
-                  start={group.startIndex + columnStartNumber(columns, columnIndex)}
+            <div className="question-rows">
+              {rows.map((row, rowIndex) => (
+                <div
+                  key={`print-row-${group.startIndex}-${rowIndex}`}
+                  className="question-columns question-row"
+                  data-columns={row.length}
+                  style={rowGridStyle(row.length)}
                 >
-                  {columnQuestions.map((question) => {
+                  {row.map((question) => {
                     const index = worksheet.questions.findIndex((entry) => entry.id === question.id);
                     const choices = getMultipleChoiceChoices(question.metadata);
                     return (
-                      <li
+                      <ol
                         key={`print-${question.id}`}
-                        value={index + 1}
-                        style={{
-                          marginBottom: `calc(${question.spacing * 2.25}rem * var(--ws-space-scale, 1))`,
-                        }}
+                        className="question-list"
+                        start={index + 1}
                       >
-                        <QuestionPrompt content={question.prompt_latex} />
-                        <QuestionGraphFromMetadata metadata={question.metadata} />
-                        <QuestionDiagramFromMetadata metadata={question.metadata} />
-                        {choices ? (
-                          <MultipleChoiceOptions
-                            choices={choices}
-                            questionId={question.id}
-                          />
-                        ) : null}
-                      </li>
+                        <li
+                          value={index + 1}
+                          style={{
+                            marginBottom: `calc(${question.spacing * 2.25}rem * var(--ws-space-scale, 1))`,
+                          }}
+                        >
+                          <QuestionPrompt content={question.prompt_latex} />
+                          <QuestionGraphFromMetadata metadata={question.metadata} />
+                          <QuestionDiagramFromMetadata metadata={question.metadata} />
+                          {choices ? (
+                            <MultipleChoiceOptions
+                              choices={choices}
+                              questionId={question.id}
+                            />
+                          ) : null}
+                        </li>
+                      </ol>
                     );
                   })}
-                </ol>
+                </div>
               ))}
             </div>
           </div>
@@ -246,6 +256,7 @@ export function InteractiveWorksheet({
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [settingsQuestionId, setSettingsQuestionId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const questionScale = useWorksheetQuestionScale();
 
   const handleRegenerate = useCallback(
     async (questionId: string) => {
@@ -374,10 +385,15 @@ export function InteractiveWorksheet({
         className="panel preview worksheet-page worksheet-page--print"
         id="worksheet-preview"
         aria-busy={loading}
+        data-question-scale={String(questionScale)}
       >
         <WorksheetPageHeader title={worksheet.title} headerInstruction={headerInstruction} />
         <div className="print-only worksheet-print-preview-shell is-worksheet-page">
-          <WorksheetPrintMeasure worksheet={worksheet} columnCount={columnCount} />
+          <WorksheetPrintMeasure
+            worksheet={worksheet}
+            columnCount={columnCount}
+            questionScale={questionScale}
+          />
         </div>
       </section>
     );
@@ -387,6 +403,7 @@ export function InteractiveWorksheet({
     <section
       className={`panel preview worksheet-page${previewMode ? " is-preview-watermarked" : ""}`}
       id="worksheet-preview"
+      data-question-scale={String(questionScale)}
     >
       {previewMode ? <WorksheetWatermark /> : null}
       <WorksheetPageHeader title={worksheet.title} headerInstruction={headerInstruction} />
@@ -399,67 +416,80 @@ export function InteractiveWorksheet({
       </p>
 
       <div
-        className="question-grid interactive-only"
+        className="question-grid question-pack interactive-only"
         data-columns={columnCount}
-        style={{
-          gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
-        }}
         onDragOver={allowDrop}
         onDrop={handleDrop}
       >
-        {instructionGroups.flatMap((group) => {
+        {instructionGroups.map((group) => {
+          const rows = packWorksheetQuestions(group.questions, { columnCount, questionScale });
           const header =
             shouldShowSectionHeader(group.instruction, headerInstruction) && group.instruction ? (
-              <div
-                key={`section-${group.startIndex}`}
-                className="worksheet-section-header"
-              >
+              <div className="worksheet-section-header">
                 <SectionInstruction content={group.instruction} />
               </div>
             ) : null;
 
-          const items = group.questions.map((question, groupIndex) => {
-            const index = group.startIndex + groupIndex;
-            return (
-              <QuestionItem
-                key={question.id}
-                question={question}
-                number={index + 1}
-                selected={selectedId === question.id}
-                dropBefore={dropIndex === index}
-                dropAfter={dropIndex === index + 1}
-                dragging={dragIndex === index}
-                onSelect={() => setSelectedId(question.id)}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  setSelectedId(question.id);
-                  setContextMenu({
-                    x: event.clientX,
-                    y: event.clientY,
-                    questionId: question.id,
-                  });
-                }}
-                onDragStart={(event) => {
-                  event.dataTransfer.effectAllowed = "move";
-                  event.dataTransfer.setData("text/plain", question.id);
-                  setDragIndex(index);
-                }}
-                onDragEnd={() => {
-                  setDragIndex(null);
-                  setDropIndex(null);
-                }}
-                onDragOver={(event) => handleDragOver(event, index)}
-                onDrop={handleDrop}
-              />
-            );
-          });
-
-          return header ? [header, ...items] : items;
+          return (
+            <div key={`group-${group.startIndex}`} className="instruction-group">
+              {header}
+              <div className="question-rows">
+                {rows.map((row, rowIndex) => (
+                  <div
+                    key={`row-${group.startIndex}-${rowIndex}`}
+                    className="question-columns question-row"
+                    data-columns={row.length}
+                    style={rowGridStyle(row.length)}
+                  >
+                    {row.map((question) => {
+                      const index = worksheet.questions.findIndex((entry) => entry.id === question.id);
+                      return (
+                        <QuestionItem
+                          key={question.id}
+                          question={question}
+                          number={index + 1}
+                          selected={selectedId === question.id}
+                          dropBefore={dropIndex === index}
+                          dropAfter={dropIndex === index + 1}
+                          dragging={dragIndex === index}
+                          onSelect={() => setSelectedId(question.id)}
+                          onContextMenu={(event) => {
+                            event.preventDefault();
+                            setSelectedId(question.id);
+                            setContextMenu({
+                              x: event.clientX,
+                              y: event.clientY,
+                              questionId: question.id,
+                            });
+                          }}
+                          onDragStart={(event) => {
+                            event.dataTransfer.effectAllowed = "move";
+                            event.dataTransfer.setData("text/plain", question.id);
+                            setDragIndex(index);
+                          }}
+                          onDragEnd={() => {
+                            setDragIndex(null);
+                            setDropIndex(null);
+                          }}
+                          onDragOver={(event) => handleDragOver(event, index)}
+                          onDrop={handleDrop}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
         })}
       </div>
 
       <div className="print-only worksheet-print-preview-shell">
-        <WorksheetPrintMeasure worksheet={worksheet} columnCount={columnCount} />
+        <WorksheetPrintMeasure
+          worksheet={worksheet}
+          columnCount={columnCount}
+          questionScale={questionScale}
+        />
       </div>
 
       {selectedQuestion && (

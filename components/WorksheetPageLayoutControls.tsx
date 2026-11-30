@@ -2,7 +2,9 @@
 
 import {
   DEFAULT_PAGE_LAYOUT,
+  QUESTION_SCALE_OPTIONS,
   TARGET_PAGE_OPTIONS,
+  parseQuestionScale,
   parseTargetPages,
   type FitScales,
   type PageLayoutSettings,
@@ -38,9 +40,35 @@ export function WorksheetPageLayoutControls({
   onChange,
 }: WorksheetPageLayoutControlsProps) {
   const hint = statusMessage(fit);
+  const questionScale = parseQuestionScale(settings.questionScale);
 
   return (
     <div className="worksheet-page-layout-controls">
+      <label className="field">
+        <span>Question size</span>
+        <select
+          aria-label="Question size"
+          value={String(questionScale)}
+          onChange={(event) =>
+            onChange({
+              ...settings,
+              questionScale: parseQuestionScale(event.target.value),
+            })
+          }
+        >
+          {QUESTION_SCALE_OPTIONS.map((option) => (
+            <option key={String(option.value)} value={String(option.value)}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="settings-hint worksheet-page-layout-hint">
+        {questionScale < 0.999
+          ? "Questions are smaller, so more of them can sit on one line."
+          : "Narrow questions share a line. Long prompts and diagrams keep a full line."}
+      </p>
+
       <label className="field field-inline">
         <input
           type="checkbox"

@@ -87,6 +87,10 @@ class AngleMark:
     radius: float = 0.45
     label: str | None = None
     label_radius: float | None = None
+    # Extra shift in figure units after the bisector placement. Used when a
+    # degree label must move off the ray to clear another label.
+    label_dx: float = 0.0
+    label_dy: float = 0.0
 
 
 @dataclass

@@ -43,6 +43,21 @@ FactorKind = Literal[
 # Poly FactorProduct may raise ``max_product_degree`` as a real structural knob
 # (grouping/cubes/quadratic-form/3-linear products) — never a cost pad.
 DEFAULT_MAX_PRODUCT_DEGREE = 2
+
+
+def cubic_factoring_allowed(d: float) -> bool:
+    """Degree-3 factoring only above the low worksheet band.
+
+    Level-0 / level-1 ramp through D 0..8 (``worksheet_difficulty``). The
+    existing cubic grouping shape ``(px+q)(r x^2+s)`` is used only when topic
+    D is strictly above ``quadratic_factoring.cubic_from_d`` (default 8).
+    """
+    from question_engine.frameworks.primitives.difficulty_knobs import fget
+
+    gate = fget("quadratic_factoring", "cubic_from_d", 8.0)
+    return float(d) > gate
+
+
 _KIND_SET = {
     "linear",
     "diff_squares",
@@ -587,8 +602,10 @@ def _sample_kind_factors(
         return [pf, pf]
 
     if kind == "grouping":
-        # OpenStax §7.1 grouping is four terms: (px+q)(r x^2 + s), never a
-        # quadratic trinomial of two linear factors (old D=0 dump).
+        # Cubic four-term grouping is (px+q)(r x^2 + s). On the low worksheet
+        # band (D ≤ cubic_from_d) stay on the existing two-linear quadratic.
+        if not cubic_factoring_allowed(d) or int(cons.max_product_degree) < 3:
+            return _sample_linear_product(ctx, cons, n=2, d=d)
         p = Fraction(1 if not cons.allow_nonmonic else lead)
         q = _sample_const(ctx, cons)
         r = Fraction(_sample_leading(ctx, cons) if cons.allow_nonmonic else 1)

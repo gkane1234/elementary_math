@@ -8,7 +8,7 @@
 
 ## What the question should look like (D=0 vs high D)
 
-Four-term grouping. D=0: x³+3x²+2x+6 with an obvious split. High D: GCF first, or rearrange.
+Low worksheet D (D 0 through 8, level-0 / level-1): quadratic factoring already used by this lesson (degree ≤ 2). Cubic four-term grouping `(px+q)(rx^2+s)` only when D > `cubic_from_d` (8). High D: that cubic, then GCF or an unsimplified stem.
 
 ## What old path actually produced
 

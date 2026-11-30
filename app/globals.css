@@ -420,6 +420,39 @@ body {
   margin-bottom: 0;
 }
 
+.topic-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: 14rem;
+  overflow: auto;
+  margin: 0 0 0.85rem;
+  padding: 0.55rem 0.7rem 0.7rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.topic-checklist legend {
+  padding: 0 0.25rem;
+  font-size: 0.92rem;
+}
+
+.topic-checklist label {
+  display: flex;
+  gap: 0.45rem;
+  align-items: flex-start;
+  font-size: 0.88rem;
+  line-height: 1.3;
+}
+
+.spiral-hint {
+  margin: 0 0 0.75rem;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  color: #1d4ed8;
+}
+
 .settings-form-panel {
   display: flex;
   flex-direction: column;
@@ -2323,6 +2356,43 @@ button:disabled {
   line-height: 1.2;
 }
 
+/* Letter page used by the landing miniature. Same print shell as the generator;
+   screen CSS otherwise parks that shell off-canvas until page-break guides are on. */
+#worksheet-preview.worksheet-page--print {
+  width: 8.5in;
+  max-width: none;
+  min-height: 11in;
+  margin: 0;
+  padding: 0.5in;
+  box-sizing: border-box;
+  background: #ffffff;
+}
+
+#worksheet-preview.worksheet-page--print .worksheet-header h2 {
+  font-size: 1.5rem;
+}
+
+#worksheet-preview.worksheet-page--print .worksheet-print-preview-shell.is-worksheet-page {
+  display: block !important;
+  position: static !important;
+  left: auto !important;
+  top: auto !important;
+  width: auto !important;
+  max-width: none !important;
+  visibility: visible !important;
+  pointer-events: none;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+#worksheet-preview.worksheet-page--print .worksheet-print-preview-shell.is-worksheet-page::before {
+  content: none !important;
+  display: none !important;
+}
+
 /* Difficulty knobs debug FAB + panel */
 .debug-fab {
   position: fixed;
@@ -2697,7 +2767,7 @@ button:disabled {
 
 .landing-hero {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(280px, 0.95fr);
+  grid-template-columns: minmax(0, 0.9fr) minmax(340px, 1.1fr);
   gap: 2rem;
   align-items: start;
 }
@@ -2760,9 +2830,40 @@ button:disabled {
   margin: 0;
   min-width: 0;
   max-width: 100%;
-  background: #ffffff;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.landing-page-frame {
+  width: 100%;
+  min-height: 16rem;
+  max-height: min(78vh, 820px);
+  overflow: auto;
+  background: #e5e7eb;
   border: 1px solid #d1d5db;
-  padding: 1.1rem 1.15rem 0.4rem;
+  border-radius: 10px;
+  padding: 0.75rem;
+}
+
+.landing-page-frame.is-loading {
+  opacity: 0.55;
+}
+
+.landing-page-sizer {
+  position: relative;
+  width: 100%;
+  min-height: 16rem;
+  overflow: hidden;
+}
+
+.landing-page-scale {
+  width: 8.5in;
+  transform-origin: top left;
+}
+
+.landing-page-scale .preview.worksheet-page {
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
 }
 
 .landing-sheet-top {
@@ -2787,53 +2888,69 @@ button:disabled {
   font-size: 0.85rem;
 }
 
-.landing-questions {
-  list-style: decimal;
-  margin: 0;
-  padding: 0 0 0.6rem 1.4rem;
-  min-height: 8.5rem;
+.landing-difficulty-editor {
+  margin: 0.85rem 0 0;
 }
 
-.landing-question {
-  margin: 1rem 0 1.15rem;
-}
-
-.landing-question-prompt {
-  overflow: visible;
-  padding: 0.15rem 0;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.landing-question-prompt .question-prompt,
-.landing-question-prompt .katex,
-.landing-question-prompt .katex-html {
-  max-width: 100%;
-  white-space: normal;
-}
-
-.landing-question-prompt .katex .text,
-.landing-question-prompt .katex .text > .mord {
-  hyphens: none;
-  white-space: normal;
-  overflow-wrap: break-word;
-}
-
-.landing-question-prompt .katex:has(.text) .base {
-  display: inline;
-  white-space: normal;
-  width: auto;
-  max-width: 100%;
-}
-
-.landing-question-meta {
-  margin: 0.2rem 0 0;
-  color: #6b7280;
+.landing-difficulty-editor h3 {
+  margin: 0 0 0.4rem;
   font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #6b7280;
 }
 
-.landing-questions.is-loading {
-  opacity: 0.45;
+.landing-difficulty-editor ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.landing-difficulty-editor li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  color: #374151;
+  font-size: 0.82rem;
+}
+
+.landing-difficulty {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.landing-difficulty select {
+  font: inherit;
+  font-size: 0.78rem;
+  color: #1f2937;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  padding: 0.05rem 0.2rem;
+}
+
+.landing-preset-row.is-active td {
+  background: #eff6ff;
+}
+
+.landing-preset-view {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #1d4ed8;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.landing-preset-view:hover:not(:disabled) {
+  text-decoration: underline;
 }
 
 .landing-demo-controls {
@@ -2857,6 +2974,29 @@ button:disabled {
   background: #eff6ff;
 }
 
+.landing-demo-controls a.landing-open-editor,
+.landing-demo-controls button.landing-open-editor {
+  width: auto;
+  background: #1d4ed8;
+  color: #ffffff;
+  border: 1px solid #1d4ed8;
+  border-radius: 8px;
+  padding: 0.38rem 0.7rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.landing-demo-controls a.landing-open-editor:hover {
+  background: #1e40af;
+}
+
+.landing-demo-controls button.landing-open-editor:disabled {
+  background: #93c5fd;
+  border-color: #93c5fd;
+  color: #ffffff;
+}
+
 .landing-sheet-link {
   margin: 0 0 0.85rem;
 }
@@ -2870,6 +3010,22 @@ button:disabled {
 
 .landing-sheet .error {
   margin: 0.6rem 0;
+}
+
+.landing-preset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.85rem;
+}
+
+.landing-table a {
+  color: #1d4ed8;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.landing-table a:hover {
+  text-decoration: underline;
 }
 
 .landing-spine {

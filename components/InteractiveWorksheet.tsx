@@ -45,6 +45,13 @@ type InteractiveWorksheetProps = {
   pageTitle?: string;
   loading?: boolean;
   previewMode?: boolean;
+  /** Blank-page line when `variant` is `page` and nothing is loading. */
+  emptyLabel?: string;
+  /**
+   * `editor` is the generator surface (question cards plus the print layout).
+   * `page` is only the print page: letter size, margins, columns, and header.
+   */
+  variant?: "editor" | "page";
   onChange: (worksheet: WorksheetDraft) => void;
   onError?: (message: string) => void;
 };
@@ -135,12 +142,101 @@ function SectionInstruction({ content }: { content: string }) {
   );
 }
 
+function WorksheetPageHeader({
+  title,
+  headerInstruction,
+}: {
+  title: string;
+  headerInstruction: string | null;
+}) {
+  return (
+    <header className="worksheet-header">
+      <h2>{title}</h2>
+      <p className="worksheet-meta">
+        <span>Name: ________________________</span>
+        <span>Date: ______________</span>
+      </p>
+      {headerInstruction && (
+        <p className="worksheet-instruction">
+          <InstructionLatex content={headerInstruction} />
+        </p>
+      )}
+    </header>
+  );
+}
+
+/** Print columns shared by the generator page and the landing miniature. */
+function WorksheetPrintMeasure({
+  worksheet,
+  columnCount,
+}: {
+  worksheet: WorksheetDraft;
+  columnCount: number;
+}) {
+  const headerInstruction = sharedHeaderInstruction(worksheet.questions);
+  const instructionGroups = groupQuestionsByInstruction(worksheet.questions);
+
+  return (
+    <div className="instruction-groups worksheet-print-measure">
+      {instructionGroups.map((group) => {
+        const columns = distributeToColumns(group.questions, columnCount);
+        return (
+          <div key={`print-group-${group.startIndex}`} className="instruction-group">
+            {shouldShowSectionHeader(group.instruction, headerInstruction) && group.instruction && (
+              <SectionInstruction content={group.instruction} />
+            )}
+            <div
+              className="question-columns"
+              data-columns={columns.length}
+              style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}
+            >
+              {columns.map((columnQuestions, columnIndex) => (
+                <ol
+                  key={`print-column-${group.startIndex}-${columnIndex}`}
+                  className="question-list"
+                  start={group.startIndex + columnStartNumber(columns, columnIndex)}
+                >
+                  {columnQuestions.map((question) => {
+                    const index = worksheet.questions.findIndex((entry) => entry.id === question.id);
+                    const choices = getMultipleChoiceChoices(question.metadata);
+                    return (
+                      <li
+                        key={`print-${question.id}`}
+                        value={index + 1}
+                        style={{
+                          marginBottom: `calc(${question.spacing * 2.25}rem * var(--ws-space-scale, 1))`,
+                        }}
+                      >
+                        <QuestionPrompt content={question.prompt_latex} />
+                        <QuestionGraphFromMetadata metadata={question.metadata} />
+                        <QuestionDiagramFromMetadata metadata={question.metadata} />
+                        {choices ? (
+                          <MultipleChoiceOptions
+                            choices={choices}
+                            questionId={question.id}
+                          />
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ol>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function InteractiveWorksheet({
   worksheet,
   types,
   pageTitle = "Math Practice",
   loading = false,
   previewMode = false,
+  emptyLabel,
+  variant = "editor",
   onChange,
   onError,
 }: InteractiveWorksheetProps) {
@@ -205,7 +301,11 @@ export function InteractiveWorksheet({
 
   if (!worksheet || worksheet.questions.length === 0) {
     return (
-      <section className="panel preview worksheet-page" id="worksheet-preview" aria-busy={loading}>
+      <section
+        className={`panel preview worksheet-page${variant === "page" ? " worksheet-page--print" : ""}`}
+        id="worksheet-preview"
+        aria-busy={loading}
+      >
         <header className="worksheet-header">
           <h2>{worksheet?.title || pageTitle}</h2>
           <p className="worksheet-meta">
@@ -214,7 +314,7 @@ export function InteractiveWorksheet({
           </p>
         </header>
         <p className="worksheet-page-status">
-          {loading ? "Building this page…" : "Choose a worksheet, or add a topic."}
+          {loading ? "Building this page…" : (emptyLabel ?? "Choose a worksheet, or add a topic.")}
         </p>
       </section>
     );
@@ -268,24 +368,28 @@ export function InteractiveWorksheet({
     if (selectedId === questionId) setSelectedId(null);
   };
 
+  if (variant === "page") {
+    return (
+      <section
+        className="panel preview worksheet-page worksheet-page--print"
+        id="worksheet-preview"
+        aria-busy={loading}
+      >
+        <WorksheetPageHeader title={worksheet.title} headerInstruction={headerInstruction} />
+        <div className="print-only worksheet-print-preview-shell is-worksheet-page">
+          <WorksheetPrintMeasure worksheet={worksheet} columnCount={columnCount} />
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section
       className={`panel preview worksheet-page${previewMode ? " is-preview-watermarked" : ""}`}
       id="worksheet-preview"
     >
       {previewMode ? <WorksheetWatermark /> : null}
-      <header className="worksheet-header">
-        <h2>{worksheet.title}</h2>
-        <p className="worksheet-meta">
-          <span>Name: ________________________</span>
-          <span>Date: ______________</span>
-        </p>
-        {headerInstruction && (
-          <p className="worksheet-instruction">
-            <InstructionLatex content={headerInstruction} />
-          </p>
-        )}
-      </header>
+      <WorksheetPageHeader title={worksheet.title} headerInstruction={headerInstruction} />
 
       <p className="interactive-hint interactive-only interactive-hint-desktop">
         Drag a question card to reorder. Right-click for settings, regenerate, or spacing. Press R to regenerate the selected question.
@@ -355,55 +459,7 @@ export function InteractiveWorksheet({
       </div>
 
       <div className="print-only worksheet-print-preview-shell">
-        <div className="instruction-groups worksheet-print-measure">
-          {instructionGroups.map((group) => {
-            const columns = distributeToColumns(group.questions, columnCount);
-            return (
-              <div key={`print-group-${group.startIndex}`} className="instruction-group">
-                {shouldShowSectionHeader(group.instruction, headerInstruction) && group.instruction && (
-                  <SectionInstruction content={group.instruction} />
-                )}
-                <div
-                  className="question-columns"
-                  data-columns={columns.length}
-                  style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}
-                >
-                  {columns.map((columnQuestions, columnIndex) => (
-                    <ol
-                      key={`print-column-${group.startIndex}-${columnIndex}`}
-                      className="question-list"
-                      start={group.startIndex + columnStartNumber(columns, columnIndex)}
-                    >
-                      {columnQuestions.map((question) => {
-                        const index = worksheet.questions.findIndex((entry) => entry.id === question.id);
-                        const choices = getMultipleChoiceChoices(question.metadata);
-                        return (
-                          <li
-                            key={`print-${question.id}`}
-                            value={index + 1}
-                            style={{
-                              marginBottom: `calc(${question.spacing * 2.25}rem * var(--ws-space-scale, 1))`,
-                            }}
-                          >
-                            <QuestionPrompt content={question.prompt_latex} />
-                            <QuestionGraphFromMetadata metadata={question.metadata} />
-                            <QuestionDiagramFromMetadata metadata={question.metadata} />
-                            {choices ? (
-                              <MultipleChoiceOptions
-                                choices={choices}
-                                questionId={question.id}
-                              />
-                            ) : null}
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <WorksheetPrintMeasure worksheet={worksheet} columnCount={columnCount} />
       </div>
 
       {selectedQuestion && (

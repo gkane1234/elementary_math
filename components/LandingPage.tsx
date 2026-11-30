@@ -1,6 +1,10 @@
 import katex from "katex";
 import Link from "next/link";
-import { LandingDemo } from "@/components/LandingDemo";
+import {
+  LandingPresetList,
+  LandingSheet,
+  LandingWorksheetProvider,
+} from "@/components/LandingDemo";
 import {
   CATALOG_TYPES_SCORED,
   COURSES,
@@ -40,26 +44,30 @@ function MathLine({ content }: { content: string }) {
 export function LandingPage() {
   return (
     <div className="landing">
-      <section className="landing-hero">
-        <div>
-          <p className="landing-kicker">Grade 6 through Calculus</p>
-          <h1 className="landing-title">A worksheet generator that knows how hard the question is.</h1>
-          <p className="landing-lede">
-            {CATALOG_TYPES_SCORED} question types, a continuous difficulty scale, and sheets that
-            start at one topic and walk into the next.
-          </p>
-          <div className="landing-actions">
-            <Link className="landing-button" href={GENERATOR_PATH}>
-              Open the generator
-            </Link>
-            <Link className="landing-button landing-button-secondary" href={derivativeHref}>
-              View a calculus sheet
-            </Link>
+      <LandingWorksheetProvider>
+        <section className="landing-hero">
+          <div>
+            <p className="landing-kicker">Grade 6 through Calculus</p>
+            <h1 className="landing-title">A worksheet generator that knows how hard the question is.</h1>
+            <p className="landing-lede">
+              {CATALOG_TYPES_SCORED} question types and a continuous difficulty scale. This preview is
+              a saved worksheet, with each question at its own difficulty.
+            </p>
+            <div className="landing-actions">
+              <Link className="landing-button" href={GENERATOR_PATH}>
+                Open the generator
+              </Link>
+              <Link className="landing-button landing-button-secondary" href={derivativeHref}>
+                View a calculus sheet
+              </Link>
+            </div>
           </div>
-        </div>
 
-        <LandingDemo />
-      </section>
+          <LandingSheet />
+        </section>
+
+        <LandingPresetList />
+      </LandingWorksheetProvider>
 
       <section className="landing-spine" aria-label="Courses">
         <ul className="landing-courses">

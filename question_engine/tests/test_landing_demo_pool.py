@@ -1,119 +1,121 @@
-"""The landing demo only offers types whose five bands actually change the sheet.
+"""The landing preview is a saved gallery template.
 
-Bands are D 0–5, 5–10, 10–15, 15–20, and 20–25. The pool is the Grade 6
-verified_ramp audit plus the pre-algebra first-tranche verified_ramp topics,
-restricted to types where the same seed replays the same five questions, and
-adjacent bands produce different prompts, for seeds 1, 7, and 101. One topic
-per sheet (no related-topic mix).
+New worksheet chooses among ``config/worksheet-gallery.json`` and
+``config/worksheet-gallery-geometry.json``. The generate body is that entry's
+progressive request (seeds, count, ramp, pairing, scope, topics, style). It is
+not one topic repeated and not a random five-type mix. Questions on the sheet
+do not share a topic, prompt, answer, and diagram.
 """
 
 from __future__ import annotations
 
-import contextlib
-import io
 import json
+import os
 from pathlib import Path
 
+os.environ["QE_LOG_GENERATED"] = "0"
+
 from question_engine.api.handler import handle_generate
+from question_engine.progressive import problem_signature
+from question_engine.worksheet_difficulty import worksheet_difficulty_to_ramp
 
 ROOT = Path(__file__).resolve().parents[2]
-POOL_PATH = ROOT / "config" / "landing-demo-types.json"
-G6_TRACKING = ROOT / "scripts" / "output" / "topic_fit" / "g6_difficulty" / "TRACKING.json"
-
-PA_VERIFIED = {
-    "pa_naming_decimal_places_and_rounding",
-    "pa_writing_numbers_with_words",
-    "pa_integers_adding_and_subtracting",
-    "pa_integers_multiplying",
-    "pa_integers_dividing",
-    "pa_factoring",
-    "pa_greatest_common_factor",
-    "pa_least_common_multiple",
-    "pa_simplifying_fractions",
-    "pa_converting_fractions_and_decimals",
-    "pa_fractions_decimals_and_percents",
-    "pa_simple_and_compound_interest",
-    "pa_squares_and_square_roots",
-}
-
-SEEDS = (1, 7, 101)
+GALLERY_PATH = ROOT / "config" / "worksheet-gallery.json"
+GEOMETRY_PATH = ROOT / "config" / "worksheet-gallery-geometry.json"
 
 
-def _pool() -> dict:
-    return json.loads(POOL_PATH.read_text())
+def _entries() -> list[dict]:
+    main = json.loads(GALLERY_PATH.read_text())["entries"]
+    extra = json.loads(GEOMETRY_PATH.read_text())["entries"]
+    seen = {entry["id"] for entry in main}
+    merged = list(main)
+    for entry in extra:
+        if entry.get("id") and entry["id"] not in seen:
+            seen.add(entry["id"])
+            merged.append(entry)
+    return merged
 
 
-def _sheet(type_id: str, d_min: float, d_max: float, seed: int) -> tuple[tuple[str, ...], tuple[float, ...]]:
-    with contextlib.redirect_stdout(io.StringIO()):
-        status, _headers, raw = handle_generate(
-            {
-                "title": type_id,
-                "worksheet_settings": {},
-                "progressive": {
-                    "seeds": [type_id],
-                    "count": 5,
-                    "d_min": d_min,
-                    "d_max": d_max,
-                    "include_related": False,
-                    "max_topics": 1,
-                    "base_settings": {"seed": seed},
-                },
-            }
-        )
+def _entry(entry_id: str) -> dict:
+    for entry in _entries():
+        if entry["id"] == entry_id:
+            return entry
+    raise AssertionError(entry_id)
+
+
+def _progressive_body(entry: dict, seed: int) -> dict:
+    """Mirror ``galleryProgressiveRequest``."""
+    ramp = worksheet_difficulty_to_ramp(entry["worksheetDifficulty"])
+    progressive: dict = {
+        "seeds": entry["seeds"],
+        "count": entry["count"],
+        "d_min": ramp["d_min"],
+        "d_max": ramp["d_max"],
+        "worksheet_difficulty": entry["worksheetDifficulty"],
+        "include_related": entry.get("includeRelated", True),
+        "max_topics": entry.get("maxTopics", 4),
+        "base_settings": {"seed": seed},
+    }
+    if entry.get("pairing"):
+        progressive["pairing"] = entry["pairing"]
+    if entry.get("scope"):
+        progressive["scope"] = entry["scope"]
+    if entry.get("topics"):
+        progressive["topics"] = entry["topics"]
+    if entry.get("style"):
+        progressive["style"] = entry["style"]
+    if "rampEachTopic" in entry:
+        progressive["ramp_each_topic"] = bool(entry["rampEachTopic"])
+    return {
+        "title": entry["title"],
+        "worksheet_settings": {},
+        "progressive": progressive,
+    }
+
+
+def _generate(body: dict) -> dict:
+    status, _headers, raw = handle_generate(body)
     data = json.loads(raw)
     assert status == 200, data.get("error")
-    questions = data["questions"]
-    prompts = tuple((q.get("prompt_latex") or q.get("prompt_text") or "").strip() for q in questions)
-    topics = tuple(q.get("topic") for q in questions)
-    diffs = tuple(round(float(d), 6) for d in data["progressive"]["difficulties"])
-    assert topics == (type_id,) * 5
-    assert all(prompts)
-    return prompts, diffs
+    return data
 
 
-def test_demo_bands_are_the_five_distinct_ranges():
-    pool = _pool()
-    assert pool["count"] == 5
-    assert pool["start_band"] == 1
-    assert [(band["d_min"], band["d_max"]) for band in pool["bands"]] == [
-        (0, 5),
-        (5, 10),
-        (10, 15),
-        (15, 20),
-        (20, 25),
-    ]
-
-
-def test_demo_types_come_from_the_verified_ramp_audits():
-    pool = _pool()
-    tracking = json.loads(G6_TRACKING.read_text())
-    verified = {
-        topic["type_id"]
-        for topic in tracking["topics"]
-        if topic.get("status") == "verified_ramp"
-    }
-    ids = [entry["id"] for entry in pool["types"]]
-    assert ids
+def test_landing_catalog_includes_geometry_templates():
+    ids = [entry["id"] for entry in _entries()]
     assert len(ids) == len(set(ids))
-    for type_id in ids:
-        assert type_id in verified or type_id in PA_VERIFIED
+    assert "g6-ratios-level-1" in ids
+    assert "calc-limits-level-2" in ids
+    assert "geo-basics-unit-lesson" in ids
+    assert "geo-congruent-triangles-spiral" in ids
 
 
-def test_each_demo_band_changes_the_five_questions():
-    pool = _pool()
-    bands = [(band["d_min"], band["d_max"]) for band in pool["bands"]]
-    for entry in pool["types"]:
-        type_id = entry["id"]
-        for seed in SEEDS:
-            sheets = []
-            for d_min, d_max in bands:
-                prompts, diffs = _sheet(type_id, d_min, d_max, seed)
-                again, _again_diffs = _sheet(type_id, d_min, d_max, seed)
-                assert prompts == again, (type_id, seed, d_min, d_max)
-                expect = tuple(round(d_min + (d_max - d_min) * (i / 4), 6) for i in range(5))
-                assert diffs == expect, (type_id, seed, diffs)
-                sheets.append(prompts)
-            for index in range(len(sheets) - 1):
-                assert sheets[index] != sheets[index + 1], (
-                    f"{type_id} seed {seed} band {bands[index]} matches {bands[index + 1]}"
-                )
+def _assert_template_sheet(entry_id: str, seed: int) -> None:
+    entry = _entry(entry_id)
+    body = _progressive_body(entry, seed)
+    assert "sections" not in body
+    assert body["progressive"]["seeds"] == entry["seeds"]
+    assert body["progressive"]["count"] == entry["count"]
+    data = _generate(body)
+    questions = data["questions"]
+    assert len(questions) == entry["count"]
+    assert len(questions) > 1
+    signatures = [problem_signature(question) for question in questions]
+    assert len(signatures) == len(set(signatures)), entry_id
+    plan = data["progressive"]
+    assert plan["seeds"] == entry["seeds"]
+    assert plan["d_min"] == body["progressive"]["d_min"]
+    assert plan["d_max"] == body["progressive"]["d_max"]
+    for question, difficulty in zip(questions, plan["difficulties"]):
+        sent = float((question.get("metadata") or {})["generation_settings"]["difficulty"])
+        assert abs(sent - float(difficulty)) < 1e-6
+        assert body["progressive"]["d_min"] - 1e-6 <= sent <= body["progressive"]["d_max"] + 1e-6
+    replay = _generate(body)
+    assert [problem_signature(question) for question in replay["questions"]] == signatures
+
+
+def test_landing_template_sheet_has_no_exact_copies():
+    _assert_template_sheet("g6-ratios-level-1", 1001)
+
+
+def test_non_grade_6_worksheet_has_no_exact_copies():
+    _assert_template_sheet("calc-limits-level-2", 1009)

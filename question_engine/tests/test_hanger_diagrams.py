@@ -172,8 +172,10 @@ def test_live_hanger_questions_match_the_diagram():
         },
     )[0]
     assert eq.prompt_latex
-    match = re.search(r"(\d+)x\s*=\s*(\d+)", eq.prompt_latex)
-    assert match, eq.prompt_latex
+    # Seed 101 is the write-equation stem: the figure holds nx = k, the answer states it.
+    assert (eq.metadata or {}).get("question_form") == "write_equation"
+    match = re.search(r"(\d+)x\s*=\s*(\d+)", eq.answer_latex or "")
+    assert match, eq.answer_latex
     parts, total = int(match.group(1)), int(match.group(2))
     root = _root(eq.metadata["diagram_svg"])
     assert len(_rects(root, "x")) == parts

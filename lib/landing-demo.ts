@@ -5,10 +5,13 @@
  * New worksheet picks a different template. Generation uses that entry's
  * progressive request: seeds, count, ramp, pairing, scope, topics, and style.
  *
- * After the sheet exists, each question's difficulty can change. Open in the
- * generator carries those topics, difficulties, and seeds, including repeated
- * topics from a ramp.
+ * After the sheet exists, each question's difficulty can change. Opening the
+ * sheet in the editor carries that title, topic order, difficulties, and
+ * seeds, including repeated topics from a ramp.
  */
+
+/** Control that opens the worksheet currently shown in the landing preview. */
+export const OPEN_WORKSHEET_IN_EDITOR_LABEL = "Open worksheet in generator/editor";
 
 import type { GalleryEntry } from "@/lib/worksheet-gallery";
 import { freshGalleryRngSeed } from "@/lib/worksheet-gallery";

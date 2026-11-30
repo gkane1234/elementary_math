@@ -6,25 +6,27 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
-import { QuestionDiagramFromMetadata } from "@/components/QuestionDiagram";
-import { QuestionGraphFromMetadata } from "@/components/QuestionGraph";
-import { QuestionPrompt } from "@/components/QuestionPrompt";
+import { InteractiveWorksheet } from "@/components/InteractiveWorksheet";
+import { WorksheetPageLayout } from "@/components/WorksheetPageLayout";
 import {
   generateFromSections,
   generateProgressive,
   type ProgressiveGenerateResult,
   type SectionGenerateResult,
 } from "@/lib/api";
+import { resolveColumnCount } from "@/lib/columns";
 import { collapseRedundantLeftGroups } from "@/lib/latex";
 import { formatDifficulty } from "@/lib/landing";
 import {
   DEMO_DIFFICULTY_MAX,
   DEMO_DIFFICULTY_MIN,
+  OPEN_WORKSHEET_IN_EDITOR_LABEL,
   clampDemoDifficulty,
   demoGeneratorHref,
   demoSectionsRequest,
@@ -34,7 +36,9 @@ import {
   type SheetSlot,
 } from "@/lib/landing-demo";
 import { formatTopicLabel } from "@/lib/topic-labels";
-import type { Question } from "@/lib/types";
+import type { Question, QuestionTypeInfo, WorksheetDraft } from "@/lib/types";
+import { questionSetToDraft } from "@/lib/worksheet";
+import type { PageLayoutSettings } from "@/lib/worksheet-page-layout";
 import {
   galleryEntryRamp,
   galleryProgressiveRequest,
@@ -68,6 +72,15 @@ function useLandingWorksheet(): LandingWorksheetValue {
   }
   return value;
 }
+
+const LANDING_PAGE_LAYOUT: PageLayoutSettings = {
+  showPageBreaks: false,
+  targetPages: "auto",
+};
+
+const NO_QUESTION_TYPES: QuestionTypeInfo[] = [];
+
+function ignoreWorksheetEdit(_worksheet: WorksheetDraft) {}
 
 const DIFFICULTY_OPTIONS = Array.from(
   { length: DEMO_DIFFICULTY_MAX - DEMO_DIFFICULTY_MIN + 1 },
@@ -255,7 +268,11 @@ export function LandingWorksheetProvider({ children }: { children: ReactNode }) 
   }, []);
 
   const generatorHref =
-    entry && rngSeed != null && slots.length > 0
+    !busy &&
+    entry &&
+    rngSeed != null &&
+    slots.length > 0 &&
+    questions.length === slots.length
       ? demoGeneratorHref(entry.title, rngSeed, slots)
       : null;
 
@@ -296,6 +313,74 @@ export function LandingWorksheetProvider({ children }: { children: ReactNode }) 
   );
 }
 
+function LandingWorksheetPage({
+  contentKey,
+  busy,
+  children,
+}: {
+  contentKey: string;
+  busy: boolean;
+  children: ReactNode;
+}) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ scale: number; height: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    const page = pageRef.current;
+    if (!frame || !page) return;
+
+    const measure = () => {
+      const styles = window.getComputedStyle(frame);
+      const padX = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
+      const frameWidth = frame.clientWidth - padX;
+      const pageWidth = page.offsetWidth;
+      const pageHeight = page.offsetHeight;
+      if (frameWidth <= 0 || pageWidth <= 0 || pageHeight <= 0) return;
+      const scale = Math.min(1, frameWidth / pageWidth);
+      const height = Math.ceil(pageHeight * scale);
+      setBox((current) => {
+        if (current && Math.abs(current.scale - scale) < 0.002 && current.height === height) {
+          return current;
+        }
+        return { scale, height };
+      });
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    observer.observe(page);
+    const timers = [350, 1000, 2000].map((delay) => window.setTimeout(measure, delay));
+    return () => {
+      observer.disconnect();
+      for (const timer of timers) window.clearTimeout(timer);
+    };
+  }, [contentKey]);
+
+  return (
+    <div
+      ref={frameRef}
+      className={busy ? "landing-page-frame is-loading" : "landing-page-frame"}
+      data-preview="worksheet-page"
+    >
+      <div className="landing-page-sizer" style={box ? { height: box.height } : undefined}>
+        <div
+          ref={pageRef}
+          className="landing-page-scale"
+          style={{
+            transform: `scale(${box?.scale ?? 1})`,
+            visibility: box ? "visible" : "hidden",
+          }}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function LandingSheet() {
   const {
     entry,
@@ -312,23 +397,38 @@ export function LandingSheet() {
     setDifficulty,
   } = useLandingWorksheet();
   const ramp = entry ? galleryEntryRamp(entry) : null;
+  const columnCount = resolveColumnCount(questions.length, "auto");
+  const worksheet = useMemo(
+    () =>
+      questionSetToDraft({
+        title: entry?.title ?? "Worksheet",
+        questions,
+        columns: columnCount,
+      }),
+    [columnCount, entry?.title, questions],
+  );
+  const pageKey = useMemo(
+    () =>
+      [
+        entry?.id ?? "",
+        worksheet.title,
+        String(columnCount),
+        ...questions.map((question) => `${question.id}:${question.prompt_latex}`),
+      ].join("|"),
+    [columnCount, entry?.id, questions, worksheet.title],
+  );
 
   return (
     <section
       className="landing-sheet"
       data-preset-id={entry?.id ?? ""}
+      data-demo-title={entry?.title ?? ""}
       data-demo-difficulties={slots.map((slot) => slot.difficulty).join(",")}
       data-demo-seed={rngSeed != null ? String(rngSeed) : ""}
+      data-demo-columns={String(columnCount)}
       data-demo-busy={busy ? "1" : "0"}
       aria-busy={busy}
     >
-      <header className="worksheet-header">
-        <h2>{entry?.title ?? "Worksheet"}</h2>
-        <p className="worksheet-meta">
-          <span>Name: ________________________</span>
-          <span>Date: ______________</span>
-        </p>
-      </header>
       <div className="landing-sheet-top">
         <p className="landing-sheet-note" aria-live="polite">
           {status}
@@ -345,54 +445,67 @@ export function LandingSheet() {
 
       {error ? <p className="error">{error}</p> : null}
 
-      <ol className={busy && questions.length > 0 ? "question-list landing-questions is-loading" : "question-list landing-questions"}>
-        {questions.map((question, index) => {
-          const slot = slots[index];
-          const difficulty = sentDifficulty(question);
-          const prompt = collapseRedundantLeftGroups(question.prompt_latex || question.prompt_text);
-          const topicName = typeNames[question.topic];
-          const choices = slot ? difficultyChoices(slot.difficulty) : DIFFICULTY_OPTIONS;
-          return (
-            <li
-              key={question.id || index}
-              className="landing-question"
-              data-latex={prompt}
-              data-answer={question.answer_latex || ""}
-              data-diagram={diagramKey(question.metadata)}
-              data-question-topic={question.topic}
-              data-generated-difficulty={difficulty ?? ""}
-            >
-              <div className="landing-question-prompt">
-                <QuestionPrompt content={prompt} />
-                <QuestionGraphFromMetadata metadata={question.metadata} />
-                <QuestionDiagramFromMetadata metadata={question.metadata} />
-              </div>
-              <p className="landing-question-meta">
-                <span>{formatTopicLabel(question.topic, topicName)}</span>
-                {slot ? (
-                  <label className="landing-difficulty">
-                    <span>D</span>
-                    <select
-                      aria-label={`Difficulty for question ${index + 1}`}
-                      value={difficultyValue(slot.difficulty)}
-                      disabled={busy}
-                      onChange={(event) => {
-                        setDifficulty(index, clampDemoDifficulty(Number(event.target.value)));
-                      }}
-                    >
-                      {choices.map((option) => (
-                        <option key={difficultyValue(option)} value={difficultyValue(option)}>
-                          {difficultyValue(option)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : null}
-              </p>
-            </li>
-          );
-        })}
-      </ol>
+      <LandingWorksheetPage contentKey={pageKey} busy={busy && questions.length > 0}>
+        <WorksheetPageLayout settings={LANDING_PAGE_LAYOUT} contentKey={pageKey}>
+          <InteractiveWorksheet
+            variant="page"
+            worksheet={worksheet}
+            types={NO_QUESTION_TYPES}
+            pageTitle={entry?.title ?? "Worksheet"}
+            loading={busy && questions.length === 0}
+            emptyLabel={error ? "This sheet could not be generated." : "Opening a worksheet…"}
+            onChange={ignoreWorksheetEdit}
+          />
+        </WorksheetPageLayout>
+      </LandingWorksheetPage>
+
+      {questions.length > 0 ? (
+        <div className="landing-difficulty-editor">
+          <h3>Question difficulty</h3>
+          <ol>
+            {questions.map((question, index) => {
+              const slot = slots[index];
+              const difficulty = sentDifficulty(question);
+              const prompt = collapseRedundantLeftGroups(question.prompt_latex || question.prompt_text);
+              const topicName = typeNames[question.topic];
+              const choices = slot ? difficultyChoices(slot.difficulty) : DIFFICULTY_OPTIONS;
+              return (
+                <li
+                  key={question.id || index}
+                  data-latex={prompt}
+                  data-answer={question.answer_latex || ""}
+                  data-diagram={diagramKey(question.metadata)}
+                  data-question-topic={question.topic}
+                  data-generated-difficulty={difficulty ?? ""}
+                >
+                  <span>
+                    {index + 1}. {formatTopicLabel(question.topic, topicName)}
+                  </span>
+                  {slot ? (
+                    <label className="landing-difficulty">
+                      <span>D</span>
+                      <select
+                        aria-label={`Difficulty for question ${index + 1}`}
+                        value={difficultyValue(slot.difficulty)}
+                        disabled={busy}
+                        onChange={(event) => {
+                          setDifficulty(index, clampDemoDifficulty(Number(event.target.value)));
+                        }}
+                      >
+                        {choices.map((option) => (
+                          <option key={difficultyValue(option)} value={difficultyValue(option)}>
+                            {difficultyValue(option)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      ) : null}
 
       <div className="landing-demo-controls">
         <button type="button" onClick={newWorksheet} disabled={busy}>
@@ -401,13 +514,16 @@ export function LandingSheet() {
         <button type="button" onClick={newQuestions} disabled={busy || !entry}>
           New questions
         </button>
+        {generatorHref ? (
+          <Link className="landing-open-editor" href={generatorHref}>
+            {OPEN_WORKSHEET_IN_EDITOR_LABEL}
+          </Link>
+        ) : (
+          <button type="button" className="landing-open-editor" disabled>
+            {OPEN_WORKSHEET_IN_EDITOR_LABEL}
+          </button>
+        )}
       </div>
-
-      {generatorHref ? (
-        <p className="landing-sheet-link">
-          <Link href={generatorHref}>Open in the generator</Link>
-        </p>
-      ) : null}
     </section>
   );
 }

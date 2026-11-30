@@ -25,10 +25,16 @@ import {
 } from "@/lib/worksheet-page-layout";
 
 const WorksheetQuestionScaleContext = createContext(1);
+const SetWorksheetQuestionScaleContext = createContext<((scale: number) => void) | null>(null);
 
 /** Question size for the worksheet page. 1 outside a page-layout provider. */
 export function useWorksheetQuestionScale(): number {
   return useContext(WorksheetQuestionScaleContext);
+}
+
+/** Setter for the on-page size control. Null when the page cannot change size. */
+export function useSetWorksheetQuestionScale(): ((scale: number) => void) | null {
+  return useContext(SetWorksheetQuestionScaleContext);
 }
 
 type WorksheetPageLayoutProps = {
@@ -36,6 +42,8 @@ type WorksheetPageLayoutProps = {
   /** Bump when worksheet content changes so we remeasure. */
   contentKey: string;
   onFitChange?: (fit: FitScales) => void;
+  /** Called by the size control on the print page. */
+  onQuestionScaleChange?: (questionScale: number) => void;
   children: ReactNode;
 };
 
@@ -99,6 +107,7 @@ export function WorksheetPageLayout({
   settings,
   contentKey,
   onFitChange,
+  onQuestionScaleChange,
   children,
 }: WorksheetPageLayoutProps) {
   const questionScale = parseQuestionScale(settings.questionScale);
@@ -214,9 +223,11 @@ export function WorksheetPageLayout({
 
   return (
     <WorksheetQuestionScaleContext.Provider value={questionScale}>
-      <div className="worksheet-page-layout-root" style={layoutStyle}>
-        {children}
-      </div>
+      <SetWorksheetQuestionScaleContext.Provider value={onQuestionScaleChange ?? null}>
+        <div className="worksheet-page-layout-root" style={layoutStyle}>
+          {children}
+        </div>
+      </SetWorksheetQuestionScaleContext.Provider>
     </WorksheetQuestionScaleContext.Provider>
   );
 }

@@ -13,9 +13,16 @@ import {
 import { QuestionContextMenu } from "@/components/QuestionContextMenu";
 import { QuestionSettingsModal } from "@/components/QuestionSettingsModal";
 import { WorksheetWatermark } from "@/components/WorksheetWatermark";
-import { useWorksheetQuestionScale } from "@/components/WorksheetPageLayout";
+import {
+  useSetWorksheetQuestionScale,
+  useWorksheetQuestionScale,
+} from "@/components/WorksheetPageLayout";
 import { columnStartNumber, distributeToColumns, insertAtIndex } from "@/lib/columns";
-import { packWorksheetQuestions } from "@/lib/worksheet-page-layout";
+import {
+  QUESTION_SCALE_OPTIONS,
+  packWorksheetQuestions,
+  parseQuestionScale,
+} from "@/lib/worksheet-page-layout";
 import { regenerateQuestion } from "@/lib/api";
 import {
   correctChoiceLabel,
@@ -50,8 +57,8 @@ type InteractiveWorksheetProps = {
   /** Blank-page line when `variant` is `page` and nothing is loading. */
   emptyLabel?: string;
   /**
-   * `editor` is the generator surface (question cards plus the print layout).
-   * `page` is only the print page: letter size, margins, columns, and header.
+   * `editor` is the generator surface: the letter print page, edited in place.
+   * `page` is that same print page without editing controls (landing miniature).
    */
   variant?: "editor" | "page";
   onChange: (worksheet: WorksheetDraft) => void;
@@ -69,78 +76,39 @@ function allowDrop(event: DragEvent) {
   event.dataTransfer.dropEffect = "move";
 }
 
-type QuestionItemProps = {
-  question: WorksheetQuestion;
-  number: number;
-  selected: boolean;
-  dropBefore: boolean;
-  dropAfter: boolean;
-  dragging: boolean;
-  onSelect: () => void;
-  onContextMenu: (event: MouseEvent) => void;
-  onDragStart: (event: DragEvent) => void;
-  onDragEnd: () => void;
-  onDragOver: (event: DragEvent) => void;
-  onDrop: (event: DragEvent) => void;
-};
-
-function QuestionItem({
-  question,
-  number,
-  selected,
-  dropBefore,
-  dropAfter,
-  dragging,
-  onSelect,
-  onContextMenu,
-  onDragStart,
-  onDragEnd,
-  onDragOver,
-  onDrop,
-}: QuestionItemProps) {
-  const choices = getMultipleChoiceChoices(question.metadata);
-
-  return (
-    <div
-      className={`question-item interactive-only${selected ? " selected" : ""}${dragging ? " dragging" : ""}${dropBefore ? " drop-before" : ""}${dropAfter ? " drop-after" : ""}`}
-      style={{ marginBottom: `calc(${question.spacing * 2.25}rem * var(--ws-space-scale, 1))` }}
-      draggable
-      onClick={onSelect}
-      onContextMenu={onContextMenu}
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
-      onDragOver={onDragOver}
-      onDrop={onDrop}
-    >
-      <div className="question-item-row">
-        <span className="drag-handle" aria-hidden="true">
-          ⋮⋮
-        </span>
-        <div className="question-content">
-          <div className="question-prompt-row">
-            <span className="question-number">{number}.</span>
-            <QuestionPrompt content={question.prompt_latex} />
-          </div>
-          <QuestionGraphFromMetadata metadata={question.metadata} />
-          <QuestionDiagramFromMetadata metadata={question.metadata} />
-          {choices ? (
-            <MultipleChoiceOptions
-              choices={choices}
-              questionId={question.id}
-              interactive
-            />
-          ) : null}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function SectionInstruction({ content }: { content: string }) {
   return (
     <p className="worksheet-section-instruction">
       <InstructionLatex content={content} />
     </p>
+  );
+}
+
+function QuestionSizeControl() {
+  const questionScale = useWorksheetQuestionScale();
+  const setQuestionScale = useSetWorksheetQuestionScale();
+  if (!setQuestionScale) return null;
+
+  return (
+    <label className="worksheet-page-size interactive-only">
+      <span>Question size</span>
+      <select
+        aria-label="Question size"
+        value={String(questionScale)}
+        onChange={(event) => setQuestionScale(parseQuestionScale(event.target.value))}
+      >
+        {QUESTION_SCALE_OPTIONS.map((option) => (
+          <option key={String(option.value)} value={String(option.value)}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <span className="worksheet-page-size-note">
+        {questionScale < 0.999
+          ? "Smaller questions share this line when they fit."
+          : "Narrow questions share a line. Long prompts and diagrams keep the line."}
+      </span>
+    </label>
   );
 }
 
@@ -171,15 +139,30 @@ function rowGridStyle(count: number): { gridTemplateColumns: string } {
   return { gridTemplateColumns: `repeat(${Math.max(1, count)}, minmax(0, 1fr))` };
 }
 
+type PrintEditProps = {
+  selectedId: string | null;
+  dragIndex: number | null;
+  dropIndex: number | null;
+  onSelect: (questionId: string) => void;
+  onContextMenu: (event: MouseEvent, questionId: string) => void;
+  onDragStart: (event: DragEvent, index: number) => void;
+  onDragEnd: () => void;
+  onDragOver: (event: DragEvent, index: number) => void;
+  onDrop: (event: DragEvent) => void;
+};
+
 /** Print rows shared by the generator page and the landing miniature. */
 function WorksheetPrintMeasure({
   worksheet,
   columnCount,
   questionScale,
+  edit = null,
 }: {
   worksheet: WorksheetDraft;
   columnCount: number;
   questionScale: number;
+  /** When set, this print page is the surface being edited. */
+  edit?: PrintEditProps | null;
 }) {
   const headerInstruction = sharedHeaderInstruction(worksheet.questions);
   const instructionGroups = groupQuestionsByInstruction(worksheet.questions);
@@ -204,6 +187,10 @@ function WorksheetPrintMeasure({
                   {row.map((question) => {
                     const index = worksheet.questions.findIndex((entry) => entry.id === question.id);
                     const choices = getMultipleChoiceChoices(question.metadata);
+                    const selected = edit?.selectedId === question.id;
+                    const dragging = edit?.dragIndex === index;
+                    const dropBefore = edit?.dropIndex === index;
+                    const dropAfter = edit?.dropIndex === index + 1;
                     return (
                       <ol
                         key={`print-${question.id}`}
@@ -212,9 +199,32 @@ function WorksheetPrintMeasure({
                       >
                         <li
                           value={index + 1}
+                          className={`${selected ? " is-selected" : ""}${dragging ? " is-dragging" : ""}${dropBefore ? " drop-before" : ""}${dropAfter ? " drop-after" : ""}`}
                           style={{
                             marginBottom: `calc(${question.spacing * 2.25}rem * var(--ws-space-scale, 1))`,
                           }}
+                          draggable={edit != null}
+                          onClick={edit ? () => edit.onSelect(question.id) : undefined}
+                          onContextMenu={
+                            edit
+                              ? (event) => {
+                                  event.preventDefault();
+                                  edit.onContextMenu(event, question.id);
+                                }
+                              : undefined
+                          }
+                          onDragStart={
+                            edit
+                              ? (event) => {
+                                  event.dataTransfer.effectAllowed = "move";
+                                  event.dataTransfer.setData("text/plain", question.id);
+                                  edit.onDragStart(event, index);
+                                }
+                              : undefined
+                          }
+                          onDragEnd={edit ? () => edit.onDragEnd() : undefined}
+                          onDragOver={edit ? (event) => edit.onDragOver(event, index) : undefined}
+                          onDrop={edit ? (event) => edit.onDrop(event) : undefined}
                         >
                           <QuestionPrompt content={question.prompt_latex} />
                           <QuestionGraphFromMetadata metadata={question.metadata} />
@@ -313,10 +323,12 @@ export function InteractiveWorksheet({
   if (!worksheet || worksheet.questions.length === 0) {
     return (
       <section
-        className={`panel preview worksheet-page${variant === "page" ? " worksheet-page--print" : ""}`}
+        className="panel preview worksheet-page worksheet-page--print"
         id="worksheet-preview"
         aria-busy={loading}
+        data-question-scale={String(questionScale)}
       >
+        {variant === "editor" ? <QuestionSizeControl /> : null}
         <header className="worksheet-header">
           <h2>{worksheet?.title || pageTitle}</h2>
           <p className="worksheet-meta">
@@ -333,7 +345,6 @@ export function InteractiveWorksheet({
 
   const columnCount = worksheet.columns;
   const headerInstruction = sharedHeaderInstruction(worksheet.questions);
-  const instructionGroups = groupQuestionsByInstruction(worksheet.questions);
   const answerColumns = distributeToColumns(worksheet.questions, columnCount);
   const showAnswers =
     !previewMode &&
@@ -399,96 +410,42 @@ export function InteractiveWorksheet({
     );
   }
 
+  const printEdit: PrintEditProps = {
+    selectedId,
+    dragIndex,
+    dropIndex,
+    onSelect: (questionId) => setSelectedId(questionId),
+    onContextMenu: (event, questionId) => {
+      setSelectedId(questionId);
+      setContextMenu({ x: event.clientX, y: event.clientY, questionId });
+    },
+    onDragStart: (_event, index) => setDragIndex(index),
+    onDragEnd: () => {
+      setDragIndex(null);
+      setDropIndex(null);
+    },
+    onDragOver: (event, index) => handleDragOver(event, index),
+    onDrop: handleDrop,
+  };
+
   return (
     <section
-      className={`panel preview worksheet-page${previewMode ? " is-preview-watermarked" : ""}`}
+      className={`panel preview worksheet-page worksheet-page--print${previewMode ? " is-preview-watermarked" : ""}`}
       id="worksheet-preview"
       data-question-scale={String(questionScale)}
+      onDragOver={allowDrop}
+      onDrop={handleDrop}
     >
       {previewMode ? <WorksheetWatermark /> : null}
+      <QuestionSizeControl />
       <WorksheetPageHeader title={worksheet.title} headerInstruction={headerInstruction} />
 
-      <p className="interactive-hint interactive-only interactive-hint-desktop">
-        Drag a question card to reorder. Right-click for settings, regenerate, or spacing. Press R to regenerate the selected question.
-      </p>
-      <p className="interactive-hint interactive-only interactive-hint-mobile">
-        Tap a question to select it.
-      </p>
-
-      <div
-        className="question-grid question-pack interactive-only"
-        data-columns={columnCount}
-        onDragOver={allowDrop}
-        onDrop={handleDrop}
-      >
-        {instructionGroups.map((group) => {
-          const rows = packWorksheetQuestions(group.questions, { columnCount, questionScale });
-          const header =
-            shouldShowSectionHeader(group.instruction, headerInstruction) && group.instruction ? (
-              <div className="worksheet-section-header">
-                <SectionInstruction content={group.instruction} />
-              </div>
-            ) : null;
-
-          return (
-            <div key={`group-${group.startIndex}`} className="instruction-group">
-              {header}
-              <div className="question-rows">
-                {rows.map((row, rowIndex) => (
-                  <div
-                    key={`row-${group.startIndex}-${rowIndex}`}
-                    className="question-columns question-row"
-                    data-columns={row.length}
-                    style={rowGridStyle(row.length)}
-                  >
-                    {row.map((question) => {
-                      const index = worksheet.questions.findIndex((entry) => entry.id === question.id);
-                      return (
-                        <QuestionItem
-                          key={question.id}
-                          question={question}
-                          number={index + 1}
-                          selected={selectedId === question.id}
-                          dropBefore={dropIndex === index}
-                          dropAfter={dropIndex === index + 1}
-                          dragging={dragIndex === index}
-                          onSelect={() => setSelectedId(question.id)}
-                          onContextMenu={(event) => {
-                            event.preventDefault();
-                            setSelectedId(question.id);
-                            setContextMenu({
-                              x: event.clientX,
-                              y: event.clientY,
-                              questionId: question.id,
-                            });
-                          }}
-                          onDragStart={(event) => {
-                            event.dataTransfer.effectAllowed = "move";
-                            event.dataTransfer.setData("text/plain", question.id);
-                            setDragIndex(index);
-                          }}
-                          onDragEnd={() => {
-                            setDragIndex(null);
-                            setDropIndex(null);
-                          }}
-                          onDragOver={(event) => handleDragOver(event, index)}
-                          onDrop={handleDrop}
-                        />
-                      );
-                    })}
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="print-only worksheet-print-preview-shell">
+      <div className="print-only worksheet-print-preview-shell is-worksheet-page is-editable-page">
         <WorksheetPrintMeasure
           worksheet={worksheet}
           columnCount={columnCount}
           questionScale={questionScale}
+          edit={printEdit}
         />
       </div>
 

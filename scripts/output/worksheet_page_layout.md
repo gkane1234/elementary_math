@@ -22,7 +22,7 @@ Fit uses client-side height vs letter content height (11in − 1in margins ≈ 9
 
 ## Question size and row packing
 
-In **Worksheet settings**, **Question size** is `Default`, `Smaller` (85%), or `Small` (72%). The same scale is the print page and the landing miniature (`--ws-question-scale`).
+The generator edits the letter print page itself. **Question size** sits on that page: `Default`, `Smaller` (85%), or `Small` (72%). Changing it updates the same page. The scale is `--ws-question-scale`, shared with the landing miniature.
 
 Rows are packed from estimated prompt width against the letter content width (7.5in). A question shares the line when its scaled width fits in half the row and the row still has room (at most 3). A long prompt, a diagram, or a graph keeps the whole line. Default size still packs questions that are already narrow. An explicit 2- or 3-column sheet caps that count until the questions are made smaller.
 

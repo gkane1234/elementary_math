@@ -1321,8 +1321,11 @@ export function WorksheetGenerator() {
 
           <WorksheetPageLayout
             settings={pageLayout}
-            contentKey={`${contentKey}|${orderKey}|${worksheet?.questions.length ?? 0}|${maxColumns}|${title}`}
+            contentKey={`${contentKey}|${orderKey}|${worksheet?.questions.length ?? 0}|${maxColumns}|${title}|${pageLayout.questionScale ?? 1}`}
             onFitChange={setPageFit}
+            onQuestionScaleChange={(questionScale) =>
+              setPageLayout((current) => ({ ...current, questionScale }))
+            }
           >
             <InteractiveWorksheet
               worksheet={worksheet}

@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import {
   MAX_GAP_SCALE,
   MAX_SPACE_SCALE,
@@ -10,16 +18,32 @@ import {
   PAGE_CONTENT_HEIGHT_PX,
   computeFitScales,
   fitScalesToCssVars,
+  parseQuestionScale,
   type FitScales,
   type PageLayoutSettings,
   type TargetPages,
 } from "@/lib/worksheet-page-layout";
+
+const WorksheetQuestionScaleContext = createContext(1);
+const SetWorksheetQuestionScaleContext = createContext<((scale: number) => void) | null>(null);
+
+/** Question size for the worksheet page. 1 outside a page-layout provider. */
+export function useWorksheetQuestionScale(): number {
+  return useContext(WorksheetQuestionScaleContext);
+}
+
+/** Setter for the on-page size control. Null when the page cannot change size. */
+export function useSetWorksheetQuestionScale(): ((scale: number) => void) | null {
+  return useContext(SetWorksheetQuestionScaleContext);
+}
 
 type WorksheetPageLayoutProps = {
   settings: PageLayoutSettings;
   /** Bump when worksheet content changes so we remeasure. */
   contentKey: string;
   onFitChange?: (fit: FitScales) => void;
+  /** Called by the size control on the print page. */
+  onQuestionScaleChange?: (questionScale: number) => void;
   children: ReactNode;
 };
 
@@ -83,9 +107,14 @@ export function WorksheetPageLayout({
   settings,
   contentKey,
   onFitChange,
+  onQuestionScaleChange,
   children,
 }: WorksheetPageLayoutProps) {
+  const questionScale = parseQuestionScale(settings.questionScale);
   const [fit, setFit] = useState<FitScales>(() => computeFitScales(0, settings.targetPages));
+  const layoutStyle = {
+    "--ws-question-scale": String(questionScale),
+  } as CSSProperties;
 
   useEffect(() => {
     onFitChange?.(fit);
@@ -101,7 +130,7 @@ export function WorksheetPageLayout({
     preview.dataset.targetPages = String(settings.targetPages);
 
     const applyScales = (scales: FitScales) => {
-      const vars = fitScalesToCssVars(scales);
+      const vars = fitScalesToCssVars(scales, questionScale);
       for (const [key, value] of Object.entries(vars)) {
         preview.style.setProperty(key, value);
       }
@@ -190,7 +219,15 @@ export function WorksheetPageLayout({
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
-  }, [settings.showPageBreaks, settings.targetPages, contentKey]);
+  }, [settings.showPageBreaks, settings.targetPages, questionScale, contentKey]);
 
-  return <div className="worksheet-page-layout-root">{children}</div>;
+  return (
+    <WorksheetQuestionScaleContext.Provider value={questionScale}>
+      <SetWorksheetQuestionScaleContext.Provider value={onQuestionScaleChange ?? null}>
+        <div className="worksheet-page-layout-root" style={layoutStyle}>
+          {children}
+        </div>
+      </SetWorksheetQuestionScaleContext.Provider>
+    </WorksheetQuestionScaleContext.Provider>
+  );
 }

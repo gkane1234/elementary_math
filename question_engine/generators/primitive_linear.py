@@ -28,6 +28,7 @@ from question_engine.frameworks.primitives.expression_policy import (
 )
 from question_engine.frameworks.primitives.linear_forms import (
     graphable_line_latex,
+    sample_distinct_graphable_line,
     sample_graphable_line,
     sample_more_on_slope,
     sample_slope,
@@ -907,7 +908,7 @@ def _graph_systems_inequalities(topic: str, settings: dict) -> list[Question]:
             upgrades = ("easy_halfplanes",)
         else:
             line1 = sample_graphable_line(ctx)
-            line2 = sample_graphable_line(ctx)
+            line2 = sample_distinct_graphable_line(ctx, line1)
             m1, b1 = float(line1.m), float(line1.b)
             m2, b2 = float(line2.m), float(line2.b)
             op1 = ctx.rng.choice(["<", ">", "\\le", "\\ge"])

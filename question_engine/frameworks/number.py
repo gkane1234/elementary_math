@@ -6743,9 +6743,6 @@ class Grade6VisualFramework(NumberFramework):
                 parts = random.randint(5, 9)
                 solution = random.randint(6, 24)
             total = parts * solution
-            self._metadata = {
-                "diagram_svg": hanger_svg(parts, total, inequality=inequality)
-            }
             if inequality:
                 if d < 8:
                     relation = "\\le"
@@ -6754,6 +6751,18 @@ class Grade6VisualFramework(NumberFramework):
                 else:
                     relation = random.choice(["\\le", "\\ge"])
                 answer_relation = relation
+            else:
+                relation = "="
+                answer_relation = "="
+            self._metadata = {
+                "diagram_svg": hanger_svg(
+                    parts,
+                    total,
+                    inequality=inequality,
+                    relation=relation,
+                )
+            }
+            if inequality:
                 self._metadata["question_form"] = "solve"
                 return (
                     f"\\text{{Use the diagram to solve }} {parts}x {relation} {total}.",

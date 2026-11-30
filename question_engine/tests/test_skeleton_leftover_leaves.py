@@ -100,20 +100,20 @@ def test_graph_inequality_d0_isolated():
     assert _pat(hi) == "SolveInequality"
 
 
-def test_factor_grouping_d0_is_four_term_not_trinomial():
-    """Gold is OpenStax §7.1 grouping at D=0 — never a quadratic trinomial."""
-    for seed in (101, 207, 313, 419):
-        q = _q("polynomial_factoring_grouping", 0.0, seed=seed)
-        assert _pat(q) == "FactorProduct"
-        meta = q.metadata or {}
-        assert meta.get("form_id") == "factor_by_grouping"
-        assert meta.get("factor_kind") == "grouping"
-        assert int(meta.get("degree") or 0) == 3
-        blob = (q.prompt_latex or "").replace(" ", "")
-        assert "x^{3}" in blob or "x^3" in blob
-        assert r"\left(" not in blob
+def test_factor_grouping_low_d_is_quadratic_high_d_is_cubic():
+    """Low worksheet D stays at the lesson's quadratics. Cubic grouping is higher D."""
+    for d in (0.0, 8.0):
+        for seed in (101, 207, 313, 419):
+            q = _q("polynomial_factoring_grouping", d, seed=seed)
+            assert _pat(q) == "FactorProduct"
+            meta = q.metadata or {}
+            assert int(meta.get("degree") or 0) <= 2
+            blob = (q.prompt_latex or "").replace(" ", "")
+            assert "x^{3}" not in blob and "x^3" not in blob
+            assert r"\left(" not in blob
     hi = _q("polynomial_factoring_grouping", 16.0, seed=207)
     assert _pat(hi) == "FactorProduct"
+    assert (hi.metadata or {}).get("form_id") == "factor_by_grouping"
     assert int((hi.metadata or {}).get("degree") or 0) == 3
 
 

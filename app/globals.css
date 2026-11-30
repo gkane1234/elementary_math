@@ -928,17 +928,36 @@ button:disabled {
 }
 
 /* Only soften \text{...} word-problem runs — do not override .base for \sqrt and
-   other vlist math (inline + normal white-space breaks radical SVG layout). */
-.question-content .katex:has(.text) .base,
-.question-list li .katex:has(.text) .base,
-.mc-choice-latex .katex:has(.text) .base,
-.question-instruction .katex:has(.text) .base,
-.worksheet-section-instruction .katex:has(.text) .base,
-.worksheet-instruction .katex:has(.text) .base {
+   other vlist math (inline + normal white-space breaks radical SVG layout).
+   A cases/array base (.mtable) stays an unbreakable inline-block: the left
+   brace and the definition rows share that block. display:inline here wraps
+   the brace onto its own line and shifts a stacked brace off the rows. */
+.question-content .katex:has(.text) .base:not(:has(.mtable)),
+.question-list li .katex:has(.text) .base:not(:has(.mtable)),
+.mc-choice-latex .katex:has(.text) .base:not(:has(.mtable)),
+.question-instruction .katex:has(.text) .base:not(:has(.mtable)),
+.worksheet-section-instruction .katex:has(.text) .base:not(:has(.mtable)),
+.worksheet-instruction .katex:has(.text) .base:not(:has(.mtable)) {
   display: inline;
   white-space: normal;
   width: auto;
   max-width: 100%;
+}
+
+/* Piecewise functions and other cases environments. Parent word-break must
+   not split the delimiter from the rows. */
+.question-content .katex .base:has(.mtable),
+.question-list li .katex .base:has(.mtable),
+.mc-choice-latex .katex .base:has(.mtable),
+.question-instruction .katex .base:has(.mtable),
+.worksheet-section-instruction .katex .base:has(.mtable),
+.worksheet-instruction .katex .base:has(.mtable) {
+  display: inline-block;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+  width: min-content;
+  max-width: none;
 }
 
 /* KaTeX sqrt uses inline SVG; height:auto on svg zeroes the radical (see KaTeX #2260). */
@@ -2170,11 +2189,20 @@ button:disabled {
     max-width: 100%;
   }
 
-  .question-list li .katex:has(.text) .base {
+  .question-list li .katex:has(.text) .base:not(:has(.mtable)) {
     display: inline;
     white-space: normal;
     width: auto;
     max-width: 100%;
+  }
+
+  .question-list li .katex .base:has(.mtable) {
+    display: inline-block;
+    white-space: nowrap;
+    word-break: normal;
+    overflow-wrap: normal;
+    width: min-content;
+    max-width: none;
   }
 
   /* Chrome print: thin KaTeX SVG lines (sqrt tail, fractions) vanish on page 2+. */

@@ -45,6 +45,8 @@ from ..diagrams import (
     triangle_figure,
     vertical_angles_figure,
 )
+from ..diagrams.builders import rendered_transversal_angle
+from ..diagrams.primitives import AngleMark
 from ..generators.utils import random_int_range
 
 
@@ -833,6 +835,18 @@ class IsoscelesTriangleFramework(GeometryFramework):
         )
 
 
+def _labeled_diagram_degree(fig: Any) -> int | None:
+    """First numeric degree printed on an angle mark, if any."""
+    if fig is None:
+        return None
+    for el in getattr(fig, "elements", ()):
+        if not isinstance(el, AngleMark) or not isinstance(el.label, str):
+            continue
+        if el.label.endswith("°") and el.label[:-1].lstrip("-").isdigit():
+            return int(el.label[:-1])
+    return None
+
+
 class ParallelTransversalFramework(GeometryFramework):
     """Parallel lines cut by a transversal — find an angle."""
 
@@ -845,8 +859,29 @@ class ParallelTransversalFramework(GeometryFramework):
 
         symbol = _angle_symbol(settings)
         sample = sample_figure_from_settings("parallel_transversal", settings, build=True)
-        angle = int(round(float(sample.params.get("angle_deg", random.randint(35, 145)))))
+        raw = float(sample.params.get("angle_deg", random.randint(35, 145)))
+        # The sentence must name the measure that is drawn, not the pre-clamp sample.
+        angle = rendered_transversal_angle(raw)
         relation = str(sample.params.get("relation", "corresponding"))
+        reflect = bool(sample.params.get("reflect", False))
+        fig = sample.figure
+        labeled = _labeled_diagram_degree(fig)
+        if fig is None or labeled != angle:
+            fig = parallel_lines_transversal_figure(
+                float(angle),
+                show_measure=True,
+                relation=relation,
+                reflect=reflect,
+            )
+            labeled = _labeled_diagram_degree(fig)
+            sample.figure = fig
+            if isinstance(sample.diagram_spec, dict) and hasattr(fig, "to_diagram_spec"):
+                sample.diagram_spec = {**sample.diagram_spec, **fig.to_diagram_spec()}
+        if labeled is not None:
+            angle = labeled
+        sample.params["angle_deg"] = float(angle)
+        if isinstance(sample.diagram_spec, dict):
+            sample.diagram_spec["angle_deg"] = float(angle)
         if relation == "same-side interior":
             answer_val = 180 - angle
         else:
@@ -857,12 +892,6 @@ class ParallelTransversalFramework(GeometryFramework):
             f"\\text{{Find the {relation} angle.}}"
         )
         answer = f"{answer_val}{symbol}"
-        fig = sample.figure or parallel_lines_transversal_figure(
-            float(angle),
-            show_measure=True,
-            relation=relation,
-            reflect=bool(sample.params.get("reflect", False)),
-        )
         self._last = {
             "figure": fig,
             "angle": angle,

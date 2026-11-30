@@ -25,6 +25,9 @@ from .primitives import (
 _SIDE_LABEL_OFFSET = 0.48
 # Vertex letter clearance from the polygon centroid (outward).
 _VERTEX_LABEL_OFFSET = 0.32
+# Angle-measure labels are drawn at 12px with GeometryFigure.scale == 40.
+_ANGLE_LABEL_FONT_PX = 12.0
+_ANGLE_LABEL_SCALE = 40.0
 
 
 def _centroid(pts: dict[str, tuple[float, float]] | list[tuple[float, float]]) -> tuple[float, float]:
@@ -40,6 +43,100 @@ def _unit(dx: float, dy: float) -> tuple[float, float]:
     if length < 1e-9:
         return 1.0, 0.0
     return dx / length, dy / length
+
+
+def _angle_label_size(text: str, *, font_px: float = _ANGLE_LABEL_FONT_PX) -> tuple[float, float]:
+    """Width and height, in figure units, of a horizontal angle label.
+
+    Matched to a 12px UI font (about 7px per digit). Callers keep that size
+    and move the label when a large degree would otherwise collide.
+    """
+    em = font_px / _ANGLE_LABEL_SCALE
+    width = em * (0.58 * max(len(text), 1) + 0.20)
+    height = em * 1.15
+    return width, height
+
+
+def _layout_fan_label_radii(
+    entries: list[dict],
+    obstacles: list[tuple[float, float, float, float]],
+    *,
+    origin: tuple[float, float] = (0.0, 0.0),
+    r_cap: float,
+) -> None:
+    """Place fan labels so their horizontal boxes do not overlap.
+
+    Each entry needs ``theta_deg``, ``text``, ``label_radius``, and optional
+    ``r_min`` / ``r_max``. The search stays near that radius, then steps along
+    the bisector and, if the wedge is crowded, a short perpendicular nudge.
+    Results are written to ``label_radius``, ``label_dx``, and ``label_dy``.
+    """
+    pad = 0.04
+    ox, oy = origin
+
+    def aabb(cx: float, cy: float, w: float, h: float) -> tuple[float, float, float, float]:
+        return (cx - w / 2 - pad, cy - h / 2 - pad, cx + w / 2 + pad, cy + h / 2 + pad)
+
+    def overlap_area(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
+        ix = min(a[2], b[2]) - max(a[0], b[0])
+        iy = min(a[3], b[3]) - max(a[1], b[1])
+        if ix <= 0 or iy <= 0:
+            return 0.0
+        return ix * iy
+
+    occupied = [aabb(cx, cy, w, h) for cx, cy, w, h in obstacles]
+    for entry in entries:
+        text = str(entry["text"])
+        w, h = _angle_label_size(text)
+        theta = math.radians(float(entry["theta_deg"]))
+        ux, uy = math.cos(theta), math.sin(theta)
+        px, py = -uy, ux
+        preferred = float(entry["label_radius"])
+        r_lo = float(entry.get("r_min", 0.72))
+        r_hi = float(entry.get("r_max", r_cap))
+        radii = [preferred]
+        for step in range(1, 16):
+            radii.append(preferred + 0.07 * step)
+            radii.append(preferred - 0.07 * step)
+        radii = [r for r in radii if r_lo - 1e-9 <= r <= r_hi + 1e-9]
+        if not radii:
+            radii = [min(max(preferred, r_lo), r_hi)]
+        # Stay on the bisector first; nudge only when the ring is full.
+        nudges = (0.0, 0.16, -0.16, 0.32, -0.32, 0.48, -0.48)
+
+        best_score = float("inf")
+        best_place: tuple[float, float, float] | None = None
+        chosen: tuple[float, float, float] | None = None
+        for nudge in nudges:
+            for radius in radii:
+                dx = nudge * px
+                dy = nudge * py
+                cx = ox + radius * ux + dx
+                cy = oy + radius * uy + dy
+                box = aabb(cx, cy, w, h)
+                area = sum(overlap_area(box, other) for other in occupied)
+                # Prefer the home radius, then a smaller nudge.
+                score = area + abs(nudge) * 0.01 + abs(radius - preferred) * 0.001
+                if area <= 1e-9:
+                    chosen = (radius, dx, dy)
+                    break
+                if score < best_score:
+                    best_score = score
+                    best_place = (radius, dx, dy)
+            if chosen is not None:
+                break
+        place = chosen if chosen is not None else best_place
+        if place is None:
+            entry["label_dx"] = 0.0
+            entry["label_dy"] = 0.0
+            continue
+        radius, dx, dy = place
+        entry["label_radius"] = radius
+        entry["label_dx"] = dx
+        entry["label_dy"] = dy
+        occupied.append(
+            aabb(ox + radius * ux + dx, oy + radius * uy + dy, w, h)
+        )
 
 
 def _rotate_xy(
@@ -313,19 +410,77 @@ def adjacent_angles_figure(
         for tip in tip_labels:
             fig.add(Segment(vertex_label, tip))
 
-    # Inner wedge marks — staggered radii so labels do not collide.
+    # Piece numbers sit on staggered rings. Span numbers (the asked "?" and a
+    # large total such as 175°) start further out. _layout_fan_label_radii then
+    # walks each label out along its bisector until the glyphs clear.
+    piece_entries: list[dict] = []
     for i, label in enumerate(piece_labels):
-        if label is None:
+        if not label:
             continue
-        radius = 0.42 + 0.18 * (i % 3)
+        start, end = GeometryFigure._ordered_arc(tip_angles[i], tip_angles[i + 1])
+        ring = i % 3
+        piece_entries.append(
+            {
+                "i": i,
+                "text": label,
+                "theta_deg": (start + end) / 2.0,
+                "sweep_deg": end - start,
+                # Inner band. Adjacent pieces use different rings so a narrow
+                # wedge's number does not sit on its neighbor.
+                "arc_radius": 0.34 + 0.08 * ring,
+                "label_radius": 0.90 + 0.40 * ring,
+                "r_min": 0.78,
+                "r_max": 1.72,
+            }
+        )
+
+    span_entries: list[dict] = []
+    for j, (start_i, end_i, text) in enumerate(span_marks or ()):
+        if not text or not (0 <= start_i < end_i <= len(tip_labels) - 1):
+            continue
+        start, end = GeometryFigure._ordered_arc(tip_angles[start_i], tip_angles[end_i])
+        span_entries.append(
+            {
+                "start_i": start_i,
+                "end_i": end_i,
+                "text": text,
+                "theta_deg": (start + end) / 2.0,
+                "sweep_deg": end - start,
+                # Outer band, clear of the piece numbers even when both sit
+                # on nearly the same bisector (a large total next to "?").
+                "arc_radius": 0.58 + 0.05 * j,
+                "label_radius": 2.18 + 0.36 * j,
+                "r_min": 2.05,
+                "r_max": max(2.30, length + 0.08),
+            }
+        )
+
+    obstacles: list[tuple[float, float, float, float]] = []
+    for p in fig.points.values():
+        if not p.label:
+            continue
+        w, h = _angle_label_size(p.label, font_px=13.0)
+        obstacles.append((p.x + p.label_dx, p.y + p.label_dy, w, h))
+    vertex = fig.pt(vertex_label)
+    _layout_fan_label_radii(
+        piece_entries + span_entries,
+        obstacles,
+        origin=(vertex.x, vertex.y),
+        r_cap=max(2.2, length + 0.08),
+    )
+
+    for entry in piece_entries:
+        arc_r = min(float(entry["arc_radius"]), float(entry["label_radius"]) - 0.30)
         fig.add(
             AngleMark(
                 vertex=vertex_label,
-                ray1=tip_labels[i],
-                ray2=tip_labels[i + 1],
-                radius=radius,
-                label=label,
-                label_radius=radius + 0.32,
+                ray1=tip_labels[entry["i"]],
+                ray2=tip_labels[entry["i"] + 1],
+                radius=max(0.30, arc_r),
+                label=str(entry["text"]),
+                label_radius=float(entry["label_radius"]),
+                label_dx=float(entry.get("label_dx", 0.0)),
+                label_dy=float(entry.get("label_dy", 0.0)),
             )
         )
 
@@ -339,20 +494,18 @@ def adjacent_angles_figure(
             )
         )
 
-    # Outer / spanning angle marks sit outside the piece arcs.
-    for start_i, end_i, text in span_marks or ():
-        if not (0 <= start_i < end_i <= len(tip_labels) - 1):
-            continue
-        span_pieces = end_i - start_i
-        radius = 0.95 + 0.22 * max(0, span_pieces - 1)
+    for entry in span_entries:
+        arc_r = min(float(entry["arc_radius"]), float(entry["label_radius"]) - 0.32)
         fig.add(
             AngleMark(
                 vertex=vertex_label,
-                ray1=tip_labels[start_i],
-                ray2=tip_labels[end_i],
-                radius=radius,
-                label=text,
-                label_radius=radius + 0.34,
+                ray1=tip_labels[entry["start_i"]],
+                ray2=tip_labels[entry["end_i"]],
+                radius=max(0.48, arc_r),
+                label=str(entry["text"]),
+                label_radius=float(entry["label_radius"]),
+                label_dx=float(entry.get("label_dx", 0.0)),
+                label_dy=float(entry.get("label_dy", 0.0)),
             )
         )
     return fig
@@ -1234,6 +1387,18 @@ def vertical_angles_figure(
     return fig
 
 
+def rendered_transversal_angle(angle_deg: float) -> int:
+    """Integer degree actually drawn and labeled on a transversal diagram.
+
+    Shallow slants miss the parallel segments, so the measure is clamped into
+    the range the figure can show. The same integer is used for the rays and
+    the degree label. Near-vertical angles stay themselves — they are not
+    replaced by a different measure.
+    """
+    angle = max(25.0, min(155.0, float(angle_deg)))
+    return max(25, min(155, int(round(angle))))
+
+
 def parallel_lines_transversal_figure(
     angle_deg: float,
     *,
@@ -1247,14 +1412,13 @@ def parallel_lines_transversal_figure(
 
     ``relation`` selects which second angle is marked as unknown:
     corresponding, alternate interior, or same-side interior.
+
+    The labeled degree is ``rendered_transversal_angle(angle_deg)`` — the
+    wedge that is drawn, not a substituted stand-in.
     """
     fig = GeometryFigure(kind=kind)
-    # Lines y=0 and y=2; transversal through origin at angle_deg from +x
-    angle = float(angle_deg)
-    angle = max(25.0, min(155.0, angle))
-    # Keep transversal clearly slanted (not near-vertical framing issues).
-    if abs(angle - 90.0) < 12:
-        angle = 55.0 if angle < 90 else 125.0
+    # Lines y=0 and y=2; transversal through origin at angle_deg from +x.
+    angle = float(rendered_transversal_angle(angle_deg))
 
     fig.add_point(Point("L1a", -2.8, 0.0, show_dot=False))
     fig.add_point(Point("L1b", 2.8, 0.0, show_dot=False))

@@ -101,6 +101,14 @@ class GeometryFigure:
                 else:
                     xs.append(b.x + ux * ext)
                     ys.append(b.y + uy * ext)
+            elif isinstance(el, AngleMark) and el.label:
+                lx, ly = self._angle_label_xy(el)
+                # Keep 3-digit degree labels inside the viewBox after they
+                # are pushed outward to clear their neighbors.
+                half_w = 0.36 + 0.08 * len(el.label)
+                half_h = 0.24
+                xs.extend([lx - half_w, lx + half_w])
+                ys.extend([ly - half_h, ly + half_h])
         if not xs:
             return 0.0, 0.0, 1.0, 1.0
         return min(xs), min(ys), max(xs), max(ys)
@@ -242,10 +250,7 @@ class GeometryFigure:
             f"arc ({start:.2f}:{end:.2f}:{el.radius:.3f});"
         ]
         if el.label:
-            mid = (start + end) / 2
-            lr = el.label_radius if el.label_radius is not None else el.radius + 0.35
-            lx = v.x + lr * math.cos(math.radians(mid))
-            ly = v.y + lr * math.sin(math.radians(mid))
+            lx, ly = self._angle_label_xy(el)
             out.append(f"  \\node at ({lx:.3f},{ly:.3f}) {{{_escape_tikz(el.label)}}};")
         return out
 
@@ -431,6 +436,18 @@ class GeometryFigure:
             f'fill="none" stroke="{self.stroke}" stroke-width="{self.stroke_width}"/>'
         )
 
+    def _angle_label_xy(self, el: AngleMark) -> tuple[float, float]:
+        """Figure-coordinate center of an angle label (bisector, then nudge)."""
+        v, p1, p2 = self.pt(el.vertex), self.pt(el.ray1), self.pt(el.ray2)
+        a1 = _angle_of(p1.x - v.x, p1.y - v.y)
+        a2 = _angle_of(p2.x - v.x, p2.y - v.y)
+        start, end = self._ordered_arc(a1, a2)
+        mid = (start + end) / 2.0
+        lr = el.label_radius if el.label_radius is not None else el.radius + 0.35
+        lx = v.x + lr * math.cos(math.radians(mid)) + el.label_dx
+        ly = v.y + lr * math.sin(math.radians(mid)) + el.label_dy
+        return lx, ly
+
     def _svg_angle_mark(self, el: AngleMark, sx, sy) -> list[str]:  # noqa: ANN001
         v, p1, p2 = self.pt(el.vertex), self.pt(el.ray1), self.pt(el.ray2)
         a1 = _angle_of(p1.x - v.x, p1.y - v.y)
@@ -443,10 +460,8 @@ class GeometryFigure:
         )
         out = [path]
         if el.label:
-            mid = (start + end) / 2
-            lr = el.label_radius if el.label_radius is not None else el.radius + 0.35
-            lx = v.x + lr * math.cos(math.radians(mid))
-            ly = v.y + lr * math.sin(math.radians(mid))
+            lx, ly = self._angle_label_xy(el)
+            # 12px stays readable; placement (not a tiny font) separates measures.
             out.append(
                 f'<text x="{sx(lx):.1f}" y="{sy(ly):.1f}" class="diagram-label" '
                 f'fill="{self.mark_color}" font-size="12" text-anchor="middle" '

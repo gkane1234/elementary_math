@@ -13,10 +13,8 @@ from ..core.scaffold import register_catalog_types
 
 _HELPER_MODULES = {
     "__init__.py",
-    "_from_generator.py",
     "_framework_type.py",
     "_linear_type.py",
-    "_geometry_type.py",
     "_graphing_type.py",
 }
 

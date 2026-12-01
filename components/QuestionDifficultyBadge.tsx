@@ -32,6 +32,8 @@ export function QuestionDifficultyBadge({
   const rootRef = useRef<HTMLSpanElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
+  const difficultyRef = useRef(difficulty);
+  difficultyRef.current = difficulty;
   const editable = onChangeDifficulty != null && difficulty != null && Number.isFinite(difficulty);
 
   useEffect(() => {
@@ -43,12 +45,19 @@ export function QuestionDifficultyBadge({
     if (!open) return;
     inputRef.current?.focus();
     inputRef.current?.select();
-    const onPointerDown = (event: PointerEvent) => {
-      if (rootRef.current?.contains(event.target as Node)) return;
+    const discard = () => {
+      const current = difficultyRef.current;
+      if (current != null && Number.isFinite(current)) {
+        setDraft(formatQuestionDifficulty(current));
+      }
       setOpen(false);
     };
+    const onPointerDown = (event: PointerEvent) => {
+      if (rootRef.current?.contains(event.target as Node)) return;
+      discard();
+    };
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") discard();
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -111,6 +120,7 @@ export function QuestionDifficultyBadge({
           onMouseDown={stopControlEvent}
           onClick={(event) => {
             stopControlEvent(event);
+            setDraft(label);
             setOpen(true);
           }}
           onDragStart={(event) => {

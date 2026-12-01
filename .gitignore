@@ -4,6 +4,8 @@ out/
 venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+tsconfig.tsbuildinfo
 .env
 .env.local
 .data/
@@ -12,3 +14,5 @@ __pycache__/
 textbooks/openstax/
 # Downloaded reference pages, zips, and PDF text for the alignment pack
 textbooks/alignment_cache/
+# Generated local galleries, ML tranches, and QA reports
+scripts/output/

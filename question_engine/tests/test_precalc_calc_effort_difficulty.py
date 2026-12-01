@@ -166,17 +166,15 @@ def test_wave_pc_calc_extended_scorers():
 
 
 def test_export_type_scorers_registered():
-    from pathlib import Path
-    import json
+    from question_engine.catalogs.calculus import CATALOG as CALC_CATALOG
+    from question_engine.catalogs.precalculus import CATALOG as PC_CATALOG
 
-    root = Path(__file__).resolve().parents[2]
-    for name in ("precalc_export_types.json", "calc_export_types.json"):
-        data = json.loads((root / "scripts/output/ml" / name).read_text(encoding="utf-8"))
-        for tid in data["type_ids"]:
-            assert has_effort_scorer(tid), tid
-            y, _ = score_effort(tid, r"\lim_{x \to 0} \left(x\right)", "0")
-            # Scorer may parse-fail but must return a float
-            assert y is not None
+    for entry in (*PC_CATALOG, *CALC_CATALOG):
+        tid = entry.id
+        assert has_effort_scorer(tid), tid
+        y, _ = score_effort(tid, r"\lim_{x \to 0} \left(x\right)", "0")
+        # Scorer may parse-fail but must return a float
+        assert y is not None
 
 
 def test_smoke_generate_continuous_d_precalc_calc():

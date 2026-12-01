@@ -5,7 +5,6 @@ from .calculus_derivative_rules import GENERATORS as _CALCULUS_DERIV_RULES_GENER
 from .calculus_limits import GENERATORS as _CALCULUS_LIMITS_GENERATORS
 from .calculus_integrals import GENERATORS as _CALCULUS_INTEGRALS_GENERATORS
 from .calculus_app_diff import GENERATORS as _CALCULUS_APP_DIFF_GENERATORS
-from .equations import GENERATORS as _EQUATION_GENERATORS
 from .geometry import GENERATORS as _GEOMETRY_GENERATORS
 from .grade6 import GENERATORS as _GRADE6_GENERATORS
 from .graphing import GENERATORS as _GRAPHING_GENERATORS
@@ -34,7 +33,6 @@ GENERATORS = {
     **_BASIC_GENERATORS,
     **_NUMBER_GENERATORS,
     **_GRADE6_GENERATORS,
-    **_EQUATION_GENERATORS,
     **_LINEAR_GENERATORS,
     **_GRAPHING_GENERATORS,
     **_GEOMETRY_GENERATORS,

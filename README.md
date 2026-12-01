@@ -40,7 +40,7 @@ Verified against the repo (paths exist unless noted).
 | Auth (Google OAuth) | `auth.ts`, `app/api/auth/[...nextauth]/route.ts`, `components/AuthControls.tsx`, `app/signin/page.tsx` | Auth.js v5; optional until env configured |
 | Entitlement / Pro gate | `app/api/me/entitlement/route.ts`, `lib/subscription-store.ts` | Session + subscription lookup |
 | Stripe pay-per-PDF | `app/api/stripe/checkout/route.ts`, webhook, unlock | Checkout → unlock worksheet |
-| Stripe subscription | `app/api/stripe/subscribe/route.ts`, `portal/route.ts`, `SubscribeButton.tsx` | Subscribe + customer portal |
+| Stripe subscription | `app/api/stripe/subscribe/route.ts`, `app/api/stripe/portal/route.ts`, `SubscribeButton.tsx` | Subscribe + customer portal |
 | Payments config | `app/api/payments/config/route.ts`, `.env.example` | Prices / disabled flag |
 
 ### Question engine

@@ -1,8 +1,10 @@
 # Math Worksheet Generator — Architecture Plan
 
+> **Historical note:** This document captures the initial MVP design plan. For the current multi-course layout, see [README.md](README.md) and [question_engine/ARCHITECTURE.md](question_engine/ARCHITECTURE.md).
+
 ## Goal
 
-Turn the existing [`polynomial.py`](polynomial.py) library into a **web-hostable math worksheet generator** with:
+Turn the original `polynomial.py` library (now extracted into `packages/polynomial_core/`) into a **web-hostable math worksheet generator** with:
 
 - Extensible `Question` / `QuestionType` domain model
 - Settings UI driven by each type's config schema

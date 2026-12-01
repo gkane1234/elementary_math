@@ -16,6 +16,22 @@ OpenStax textbooks are [CC BY-NC-SA](https://creativecommons.org/licenses/by-nc-
 | `calculus-volume-2` | Calculus |
 | `calculus-volume-3` | Calculus |
 
+## Fast path: official OpenStax GitHub CNXML bundles (recommended)
+
+All 7 books live in 3 official OpenStax GitHub repositories. Cloning them under `textbooks/openstax/repos/` (gitignored) is faster and cleaner than scraping individual web pages:
+
+```bash
+mkdir -p textbooks/openstax/repos
+git clone --depth 1 https://github.com/openstax/osbooks-prealgebra-bundle.git textbooks/openstax/repos/osbooks-prealgebra-bundle
+git clone --depth 1 https://github.com/openstax/osbooks-college-algebra-bundle.git textbooks/openstax/repos/osbooks-college-algebra-bundle
+git clone --depth 1 https://github.com/openstax/osbooks-calculus-bundle.git textbooks/openstax/repos/osbooks-calculus-bundle
+
+# Mine all 7 books into scripts/output/example_mining/<book>/stage1/
+PYTHONPATH=. python scripts/mine_openstax_cnxml.py --all
+```
+
+## Fallback: mirror individual web HTML pages
+
 ```powershell
 python scripts/mirror_openstax.py --book prealgebra-2e
 python scripts/mirror_openstax.py --book elementary-algebra-2e

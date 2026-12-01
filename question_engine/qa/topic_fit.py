@@ -7,6 +7,7 @@ Does NOT verify mathematical correctness of answer keys.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -96,6 +97,33 @@ def norm_prompt(p: str) -> str:
 
 def prompt_sig(p: str) -> str:
     return hashlib.sha1(norm_prompt(p).encode("utf-8")).hexdigest()[:10]
+
+
+def visual_sig(meta: dict[str, Any] | None) -> str:
+    """Stable digest of a question's visual payload (SVG, diagram/graph/number-line spec).
+
+    Returns ``""`` when the question has no visual metadata. Used so fixed-text
+    diagram/graph topics (e.g. "Find the area of the figure") are recognized as
+    diverse when their rendered figures vary across samples.
+    """
+    if not isinstance(meta, dict):
+        return ""
+    payload: dict[str, Any] = {}
+    for key in (
+        "diagram_svg",
+        "diagram_spec",
+        "graph_spec",
+        "answer_graph_spec",
+        "number_line_spec",
+        "answer_number_line_spec",
+    ):
+        val = meta.get(key)
+        if val:
+            payload[key] = val
+    if not payload:
+        return ""
+    raw = json.dumps(payload, sort_keys=True, default=str, ensure_ascii=False)
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:12]
 
 
 def looks_stub(prompt: str, generator: str | None = None) -> bool:
@@ -606,12 +634,16 @@ def evaluate_topic_fit(
     errors_by_tier: dict[str, list[str]] | None = None,
     scaffolded_by_tier: dict[str, list[bool]] | None = None,
     answers_by_tier: dict[str, list[str]] | None = None,
+    visuals_by_tier: dict[str, list[str]] | None = None,
 ) -> TopicFitResult:
     """Score topic-fit heuristics for one type given sampled prompts.
 
     Generally does not verify mathematical correctness of answer keys.
     Identify-property types get a light answer-*shape* check (property name
     vs operation name / numeric product) because wrong keys signal miswire.
+    When ``visuals_by_tier`` (e.g. from ``visual_sig(q.metadata)``) is supplied,
+    varying SVG/graph/number-line payloads count as sample diversity for
+    fixed-text diagram and graphing topics.
     """
     tr = TopicFitResult(
         type_id=entry.id,
@@ -621,9 +653,12 @@ def evaluate_topic_fit(
     errors_by_tier = errors_by_tier or {}
     scaffolded_by_tier = scaffolded_by_tier or {}
     answers_by_tier = answers_by_tier or {}
+    visuals_by_tier = visuals_by_tier or {}
 
     all_prompts: list[str] = []
+    all_visuals: list[str] = []
     for tier, prompts in prompts_by_tier.items():
+        tier_visuals = visuals_by_tier.get(tier, [])
         for i, p in enumerate(prompts):
             errs = errors_by_tier.get(tier, [])
             if i < len(errs) and errs[i]:
@@ -636,11 +671,18 @@ def evaluate_topic_fit(
             if (i < len(scaf) and scaf[i]) or looks_stub(p, entry.generator):
                 tr.hard_fails.append(f"{tier}: stub/scaffold prompt")
             all_prompts.append(p)
+            if i < len(tier_visuals) and tier_visuals[i]:
+                all_visuals.append(tier_visuals[i])
 
     # Easy vs Hard diversity (within-topic hardness signal)
     easy = [p for p in prompts_by_tier.get("easy", []) if p]
     hard = [p for p in prompts_by_tier.get("hard", []) if p]
-    if easy and hard:
+    easy_vis = {v for v in visuals_by_tier.get("easy", []) if v}
+    hard_vis = {v for v in visuals_by_tier.get("hard", []) if v}
+    visuals_vary_eh = bool(easy_vis or hard_vis) and (
+        easy_vis != hard_vis and len(easy_vis | hard_vis) > 1
+    )
+    if easy and hard and not visuals_vary_eh:
         easy_exact = set(easy)
         hard_exact = set(hard)
         easy_norms = {norm_prompt(p) for p in easy}
@@ -680,7 +722,8 @@ def evaluate_topic_fit(
             all_answers.extend(a for a in tier_answers if a)
         tr.hard_fails.extend(check_identify_property_answers(all_answers))
 
-    if all_prompts and len({prompt_sig(p) for p in all_prompts}) == 1:
+    visuals_vary_overall = len(set(all_visuals)) > 1
+    if all_prompts and len({prompt_sig(p) for p in all_prompts}) == 1 and not visuals_vary_overall:
         note = "weak diversity: all samples same normalized template"
         if note not in tr.notes:
             tr.notes.append(note)

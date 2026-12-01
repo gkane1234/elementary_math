@@ -4,11 +4,6 @@
  * Keep in sync with the Python set (verified by `scripts/verify_diagram_ready.py`).
  */
 export const REQUIRES_DIAGRAM_TYPE_IDS: ReadonlySet<string> = new Set([
-  // Grade 6 decimal / percent “with diagrams” still lack true models (stand-ins).
-  "g6_decimal_addition_with_diagrams",
-  "g6_decimal_subtraction_with_diagrams",
-  "g6_decimal_multiplication_with_area_diagrams",
-  "g6_solving_percent_problems_with_diagrams",
   // Box-plot “drawing” still uses the interpret-basics stand-in.
   "g6_drawing_box_plots",
   "scatter_plots",

@@ -947,6 +947,31 @@ export const PROFILE_DIFFICULTY_PRESETS: Record<string, TierPresets> = {
       difficulty_tier: "hard",
     },
   },
+  algebra_expression: {
+    easy: { coef_min: -5, coef_max: 5, min_terms: 2, max_terms: 3, difficulty: 3 },
+    medium: { coef_min: -10, coef_max: 10, min_terms: 2, max_terms: 4, difficulty: 8 },
+    hard: { coef_min: -15, coef_max: 15, min_terms: 3, max_terms: 6, difficulty: 14 },
+  },
+  limits: {
+    easy: { power_min: 1, power_max: 2, allow_infinity: false },
+    medium: { power_min: 1, power_max: 3, allow_infinity: false },
+    hard: { power_min: 1, power_max: 4, allow_infinity: true },
+  },
+  logarithm: {
+    easy: { coef_min: 2, coef_max: 5, require_integer_result: true },
+    medium: { coef_min: 2, coef_max: 10, require_integer_result: true },
+    hard: { coef_min: 2, coef_max: 16, require_integer_result: false },
+  },
+  statistics: {
+    easy: { data_set_size_min: 4, data_set_size_max: 8, value_min: 1, value_max: 20 },
+    medium: { data_set_size_min: 6, data_set_size_max: 12, value_min: 1, value_max: 40 },
+    hard: { data_set_size_min: 8, data_set_size_max: 16, value_min: 1, value_max: 80 },
+  },
+  trigonometry: {
+    easy: { angle_min: 0, angle_max: 90, unit_circle_only: true },
+    medium: { angle_min: 0, angle_max: 360, unit_circle_only: true },
+    hard: { angle_min: 0, angle_max: 360, unit_circle_only: false },
+  },
   common_enrichment: { ...COMMON_TERMS },
 };
 

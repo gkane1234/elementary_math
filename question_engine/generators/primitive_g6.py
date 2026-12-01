@@ -204,7 +204,7 @@ def distributive_property_algebraic(topic: str, settings: dict) -> list[Question
         include_answer_key,
         build,
         metadata_builder=metadata_builder,
-        settings=settings,
+        settings=local_settings,
     )
 
 def evaluate_algebraic_expressions(topic: str, settings: dict) -> list[Question]:
@@ -265,7 +265,7 @@ def evaluate_algebraic_expressions(topic: str, settings: dict) -> list[Question]
         include_answer_key,
         build,
         metadata_builder=metadata_builder,
-        settings=settings,
+        settings=local_settings,
     )
 
 
@@ -333,7 +333,7 @@ def combining_like_terms(topic: str, settings: dict) -> list[Question]:
         include_answer_key,
         build,
         metadata_builder=metadata_builder,
-        settings=settings,
+        settings=local_settings,
     )
 
 
@@ -710,12 +710,12 @@ def write_one_step_equation(topic: str, settings: dict) -> list[Question]:
     def build() -> tuple[str, str, str | None]:
         from question_engine.frameworks.form_mix import form_slot
 
-        if not other and form_slot(settings, 3) == 1:
+        if not other and form_slot(local, 3) == 1:
             rate = 4
             try:
                 from question_engine.frameworks.difficulty_budget import settings_difficulty
 
-                d = settings_difficulty(settings, default=0.0)
+                d = settings_difficulty(local, default=0.0)
             except (TypeError, ValueError):
                 d = 0.0
             rate = 5 if d < 8 else 8
@@ -768,7 +768,7 @@ def write_one_step_equation(topic: str, settings: dict) -> list[Question]:
         include_answer_key,
         build,
         metadata_builder=metadata_builder,
-        settings=settings,
+        settings=local,
     )
 
 

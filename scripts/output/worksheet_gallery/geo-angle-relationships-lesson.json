@@ -30,7 +30,7 @@
   ],
   "style": "ramp",
   "rampEachTopic": false,
-  "generated_at": "2026-11-20T21:54:28.087277+00:00",
+  "generated_at": "2026-12-01T15:33:19.516320+00:00",
   "progressive": {
     "seeds": [
       "geo_basics_angle_relationships"
@@ -100,7 +100,7 @@
   ],
   "questions": [
     {
-      "id": "50b7cf9c-328f-4b83-a9cf-a03ee505eaaa",
+      "id": "9f77ac5b-9221-4158-abfb-92db07088abb",
       "topic": "geo_basics_basic_angle_terminology",
       "prompt_latex": "\\text{Classify } \\angle DBC\\text{ as acute, right, obtuse, or straight.}",
       "prompt_text": "classify angle 58",
@@ -157,7 +157,7 @@
           }
         },
         "diagram_latex": "\\begin{tikzpicture}[scale=1, every node/.style={font=\\small}]\n  \\coordinate (B) at (0.000,0.000);\n  \\fill (B) circle (1.2pt);\n  \\node at (-0.280,-0.220) {B};\n  \\coordinate (D) at (2.255,0.821);\n  \\fill (D) circle (1.2pt);\n  \\node at (2.475,0.941) {D};\n  \\coordinate (C) at (0.499,2.348);\n  \\fill (C) circle (1.2pt);\n  \\node at (0.679,2.528) {C};\n  \\draw[thick] (B) -- (D);\n  \\draw[thick] (B) -- (C);\n  \\draw[#2563eb] (B) ++(20.00:0.550) arc (20.00:78.00:0.550);\n  \\node at (0.590,0.679) {58°};\n\\end{tikzpicture}",
-        "diagram_svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 134.2 137.9\" width=\"134.2\" height=\"137.9\" role=\"img\" aria-label=\"Geometry diagram\"><line x1=\"22.0\" y1=\"115.9\" x2=\"112.2\" y2=\"83.1\" stroke=\"#1f2937\" stroke-width=\"1.75\" fill=\"none\"/><line x1=\"22.0\" y1=\"115.9\" x2=\"42.0\" y2=\"22.0\" stroke=\"#1f2937\" stroke-width=\"1.75\" fill=\"none\"/><path d=\"M 42.7 108.4 A 22.0 22.0 0 0 0 26.6 94.4\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"1.75\"/><text x=\"45.6\" y=\"88.7\" class=\"diagram-label\" fill=\"#2563eb\" font-size=\"12\" text-anchor=\"middle\" dominant-baseline=\"middle\">58°</text><circle cx=\"22.0\" cy=\"115.9\" r=\"3\" fill=\"#1f2937\"/><text x=\"10.8\" y=\"124.7\" class=\"diagram-label\" fill=\"#374151\" font-size=\"13\" text-anchor=\"middle\" dominant-baseline=\"middle\">B</text><circle cx=\"112.2\" cy=\"83.1\" r=\"3\" fill=\"#1f2937\"/><text x=\"121.0\" y=\"78.3\" class=\"diagram-label\" fill=\"#374151\" font-size=\"13\" text-anchor=\"middle\" dominant-baseline=\"middle\">D</text><circle cx=\"42.0\" cy=\"22.0\" r=\"3\" fill=\"#1f2937\"/><text x=\"49.2\" y=\"14.8\" class=\"diagram-label\" fill=\"#374151\" font-size=\"13\" text-anchor=\"middle\" dominant-baseline=\"middle\">C</text></svg>",
+        "diagram_svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 134.6 137.9\" width=\"134.6\" height=\"137.9\" role=\"img\" aria-label=\"Geometry diagram\"><line x1=\"22.4\" y1=\"115.9\" x2=\"112.6\" y2=\"83.1\" stroke=\"#1f2937\" stroke-width=\"1.75\" fill=\"none\"/><line x1=\"22.4\" y1=\"115.9\" x2=\"42.3\" y2=\"22.0\" stroke=\"#1f2937\" stroke-width=\"1.75\" fill=\"none\"/><path d=\"M 43.1 108.4 A 22.0 22.0 0 0 0 27.0 94.4\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"1.75\"/><text x=\"46.0\" y=\"88.7\" class=\"diagram-label\" fill=\"#2563eb\" font-size=\"12\" text-anchor=\"middle\" dominant-baseline=\"middle\">58°</text><circle cx=\"22.4\" cy=\"115.9\" r=\"3\" fill=\"#1f2937\"/><text x=\"11.2\" y=\"124.7\" class=\"diagram-label\" fill=\"#374151\" font-size=\"13\" text-anchor=\"middle\" dominant-baseline=\"middle\">B</text><circle cx=\"112.6\" cy=\"83.1\" r=\"3\" fill=\"#1f2937\"/><text x=\"121.4\" y=\"78.3\" class=\"diagram-label\" fill=\"#374151\" font-size=\"13\" text-anchor=\"middle\" dominant-baseline=\"middle\">D</text><circle cx=\"42.3\" cy=\"22.0\" r=\"3\" fill=\"#1f2937\"/><text x=\"49.5\" y=\"14.8\" class=\"diagram-label\" fill=\"#374151\" font-size=\"13\" text-anchor=\"middle\" dominant-baseline=\"middle\">C</text></svg>",
         "figure_family": "angle_rays",
         "figure_complexity": "simple",
         "figure_params": {
@@ -177,7 +177,7 @@
       }
     },
     {
-      "id": "21bce2ba-4346-49c5-9caf-a80d78806662",
+      "id": "7b8b64ea-1347-4a73-b426-342f02b49687",
       "topic": "geo_basics_angle_addition_postulate",
       "prompt_latex": "\\text{In the diagram, } m\\angle AFH = 15^\\circ\\text{{ and }} m\\angle HFD = 80^\\circ.\\ \\text{Find } m\\angle AFD.",
       "prompt_text": "angle addition",
@@ -248,8 +248,8 @@
             }
           }
         },
-        "diagram_latex": "\\begin{tikzpicture}[scale=1, every node/.style={font=\\small}]\n  \\coordinate (F) at (0.000,0.000);\n  \\fill (F) circle (1.2pt);\n  \\node at (-0.280,-0.220) {F};\n  \\coordinate (A) at (2.525,0.355);\n  \\node at (2.703,0.380) {A};\n  \\coordinate (H) at (2.347,0.996);\n  \\node at (2.513,1.067) {H};\n  \\coordinate (D) at (-0.574,2.485);\n  \\node at (-0.614,2.660) {D};\n  \\draw[thick] (F) -- (A);\n  \\draw[thick] (F) -- (H);\n  \\draw[thick] (F) -- (D);\n  \\draw[#2563eb] (F) ++(8.00:0.420) arc (8.00:23.00:0.420);\n  \\node at (0.713,0.198) {15°};\n  \\draw[#2563eb] (F) ++(23.00:0.600) arc (23.00:103.00:0.600);\n  \\node at (0.418,0.820) {80°};\n  \\draw[#2563eb] (F) ++(8.00:1.170) arc (8.00:103.00:1.170);\n  \\node at (0.855,1.244) {?};\n\\end{tikzpicture}",
-        "diagram_svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 168.0 143.4\" width=\"168.0\" height=\"143.4\" role=\"img\" aria-label=\"Geometry diagram\"><line x1=\"44.9\" y1=\"121.4\" x2=\"146.0\" y2=\"107.2\" stroke=\"#1f2937\" stroke-width=\"1.75\" fill=\"none\"/><line x1=\"44.9\" y1=\"121.4\" x2=\"138.8\" y2=\"81.5\" stroke=\"#1f2937\" stroke-width=\"1.75\" fill=\"none\"/><line x1=\"44.9\" y1=\"121.4\" x2=\"22.0\" y2=\"22.0\" stroke=\"#1f2937\" stroke-width=\"1.75\" fill=\"none\"/><path d=\"M 61.6 119.0 A 16.8 16.8 0 0 0 60.4 114.8\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"1.75\"/><text x=\"73.5\" y=\"113.5\" class=\"diagram-label\" fill=\"#2563eb\" font-size=\"12\" text-anchor=\"middle\" dominant-baseline=\"middle\">15°</text><path d=\"M 67.0 112.0 A 24.0 24.0 0 0 0 39.5 98.0\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"1.75\"/><text x=\"61.7\" y=\"88.6\" class=\"diagram-label\" fill=\"#2563eb\" font-size=\"12\" text-anchor=\"middle\" dominant-baseline=\"middle\">80°</text><path d=\"M 91.3 114.9 A 46.8 46.8 0 0 0 34.4 75.8\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"1.75\"/><text x=\"79.2\" y=\"71.6\" class=\"diagram-label\" fill=\"#2563eb\" font-size=\"12\" text-anchor=\"middle\" dominant-baseline=\"middle\">?</text><circle cx=\"44.9\" cy=\"121.4\" r=\"3\" fill=\"#1f2937\"/><text x=\"33.7\" y=\"130.2\" class=\"diagram-label\" fill=\"#374151\" font-size=\"13\" text-anchor=\"middle\" dominant-baseline=\"middle\">F</text><text x=\"153.1\" y=\"106.2\" class=\"diagram-label\" fill=\"#374151\" font-size=\"13\" text-anchor=\"middle\" dominant-baseline=\"middle\">A</text><text x=\"145.5\" y=\"78.7\" class=\"diagram-label\" fill=\"#374151\" font-size=\"13\" text-anchor=\"middle\" dominant-baseline=\"middle\">H</text><text x=\"20.4\" y=\"15.0\" class=\"diagram-label\" fill=\"#374151\" font-size=\"13\" text-anchor=\"middle\" dominant-baseline=\"middle\">D</text></svg>",
+        "diagram_latex": "\\begin{tikzpicture}[scale=1, every node/.style={font=\\small}]\n  \\coordinate (F) at (0.000,0.000);\n  \\fill (F) circle (1.2pt);\n  \\node at (-0.280,-0.220) {F};\n  \\coordinate (A) at (2.525,0.355);\n  \\node at (2.703,0.380) {A};\n  \\coordinate (H) at (2.347,0.996);\n  \\node at (2.513,1.067) {H};\n  \\coordinate (D) at (-0.574,2.485);\n  \\node at (-0.614,2.660) {D};\n  \\draw[thick] (F) -- (A);\n  \\draw[thick] (F) -- (H);\n  \\draw[thick] (F) -- (D);\n  \\draw[#2563eb] (F) ++(8.00:0.340) arc (8.00:23.00:0.340);\n  \\node at (0.867,0.241) {15°};\n  \\draw[#2563eb] (F) ++(23.00:0.420) arc (23.00:103.00:0.420);\n  \\node at (0.590,1.158) {80°};\n  \\draw[#2563eb] (F) ++(8.00:0.580) arc (8.00:103.00:0.580);\n  \\node at (1.235,1.797) {?};\n\\end{tikzpicture}",
+        "diagram_svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 168.0 143.4\" width=\"168.0\" height=\"143.4\" role=\"img\" aria-label=\"Geometry diagram\"><line x1=\"44.9\" y1=\"121.4\" x2=\"146.0\" y2=\"107.2\" stroke=\"#1f2937\" stroke-width=\"1.75\" fill=\"none\"/><line x1=\"44.9\" y1=\"121.4\" x2=\"138.8\" y2=\"81.5\" stroke=\"#1f2937\" stroke-width=\"1.75\" fill=\"none\"/><line x1=\"44.9\" y1=\"121.4\" x2=\"22.0\" y2=\"22.0\" stroke=\"#1f2937\" stroke-width=\"1.75\" fill=\"none\"/><path d=\"M 58.4 119.5 A 13.6 13.6 0 0 0 57.5 116.1\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"1.75\"/><text x=\"79.6\" y=\"111.8\" class=\"diagram-label\" fill=\"#2563eb\" font-size=\"12\" text-anchor=\"middle\" dominant-baseline=\"middle\">15°</text><path d=\"M 60.4 114.8 A 16.8 16.8 0 0 0 41.2 105.0\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"1.75\"/><text x=\"68.6\" y=\"75.1\" class=\"diagram-label\" fill=\"#2563eb\" font-size=\"12\" text-anchor=\"middle\" dominant-baseline=\"middle\">80°</text><path d=\"M 67.9 118.2 A 23.2 23.2 0 0 0 39.7 98.8\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"1.75\"/><text x=\"94.3\" y=\"49.5\" class=\"diagram-label\" fill=\"#2563eb\" font-size=\"12\" text-anchor=\"middle\" dominant-baseline=\"middle\">?</text><circle cx=\"44.9\" cy=\"121.4\" r=\"3\" fill=\"#1f2937\"/><text x=\"33.7\" y=\"130.2\" class=\"diagram-label\" fill=\"#374151\" font-size=\"13\" text-anchor=\"middle\" dominant-baseline=\"middle\">F</text><text x=\"153.1\" y=\"106.2\" class=\"diagram-label\" fill=\"#374151\" font-size=\"13\" text-anchor=\"middle\" dominant-baseline=\"middle\">A</text><text x=\"145.5\" y=\"78.7\" class=\"diagram-label\" fill=\"#374151\" font-size=\"13\" text-anchor=\"middle\" dominant-baseline=\"middle\">H</text><text x=\"20.4\" y=\"15.0\" class=\"diagram-label\" fill=\"#374151\" font-size=\"13\" text-anchor=\"middle\" dominant-baseline=\"middle\">D</text></svg>",
         "difficulty": 1.1429,
         "generation_settings": {
           "angle_min": 20,
@@ -262,7 +262,7 @@
       }
     },
     {
-      "id": "c18957d6-2227-49e3-8474-27d64ea1edcc",
+      "id": "ea03047f-c0a1-40dc-8856-7bc3917688ca",
       "topic": "geo_basics_angle_relationships",
       "prompt_latex": "\\text{The diagram shows complementary angles. Find the measure of the unmarked angle.}",
       "prompt_text": "angle relationship complementary",
@@ -352,7 +352,7 @@
       }
     },
     {
-      "id": "6b6bdbf3-9263-41a6-bac7-94cbcfdc7a75",
+      "id": "9b25ad55-bfa3-4515-a026-9769f33a0e63",
       "topic": "geo_basics_angle_relationships",
       "prompt_latex": "\\text{The diagram shows vertical angles formed by intersecting lines. Find the measure of the unmarked angle.}",
       "prompt_text": "angle relationship vertical",
@@ -403,12 +403,12 @@
               "label": "D"
             },
             "C": {
-              "x": 1.163543088591209,
+              "x": 1.1635430885912093,
               "y": 2.09908729713455,
               "label": "C"
             },
             "B": {
-              "x": -1.163543088591209,
+              "x": -1.1635430885912093,
               "y": -2.09908729713455,
               "label": "B"
             }
@@ -434,7 +434,7 @@
       }
     },
     {
-      "id": "6bde7df2-6a50-4658-b5d6-0a0942a0f982",
+      "id": "23423a5c-1fd9-44ed-bdb5-493a4b6c546a",
       "topic": "geo_basics_angle_relationships",
       "prompt_latex": "\\text{The diagram shows supplementary angles on a straight line. Find the measure of the unmarked angle.}",
       "prompt_text": "angle relationship supplementary",
@@ -515,7 +515,7 @@
       }
     },
     {
-      "id": "c55b5dc5-f81f-4479-bbe5-930fd6a02ce5",
+      "id": "1b619e43-c981-4ae3-8a76-19b7131cec9d",
       "topic": "geo_basics_angle_relationships",
       "prompt_latex": "\\text{The diagram shows vertical angles formed by intersecting lines. Find the measure of the unmarked angle.}",
       "prompt_text": "angle relationship vertical",
@@ -597,7 +597,7 @@
       }
     },
     {
-      "id": "950681de-e9a5-45bb-98a1-1eed7362b3bc",
+      "id": "64264367-0668-4193-ba12-5a1f472c435d",
       "topic": "geo_basics_angle_relationships",
       "prompt_latex": "\\text{The diagram shows vertical angles formed by intersecting lines. Find the measure of the unmarked angle.}",
       "prompt_text": "angle relationship vertical",
@@ -679,7 +679,7 @@
       }
     },
     {
-      "id": "a1b1c25c-613d-4f4d-a7b2-76d359b88e7a",
+      "id": "f017cb3d-d5a4-47ed-a4a5-4d10b7e5bdfc",
       "topic": "geo_basics_geometric_diagrams_and_notation",
       "prompt_latex": "\\text{Name the segment shown.}",
       "prompt_text": "segment EH",

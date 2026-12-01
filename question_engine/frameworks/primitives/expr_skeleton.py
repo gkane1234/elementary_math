@@ -817,12 +817,13 @@ def _sample_apply_factor(
     """Apply(fn, u) factor; low C keeps u = x / kx / light affine."""
     if richness.band == "low":
         return _apply_fn_of_u(fn, _simple_apply_inner(var, richness, rng))
+    safe_pool = [a for a in atom_pool if a not in _incompatible_fns({fn})] or ["poly"]
     u = _sample_inner(
         var,
         richness,
         rng,
         nest_left=nest_left,
-        atom_pool=atom_pool,
+        atom_pool=safe_pool,
         allow_pow_compose=False,
     )
     if richness.band == "mid" and isinstance(u, Var) and rng.random() < 0.6:
@@ -848,6 +849,10 @@ def _sample_f_hole(
     nest_left: int = 0,
 ) -> ExprAST:
     pool = list(atom_choices) or ["poly"]
+    if not independent_factor:
+        incompat = _incompatible_fns(_fn_names_in(u))
+        compat = [a for a in pool if a not in incompat]
+        pool = compat or ["poly"]
     if prefer_non_poly:
         non = [a for a in pool if a != "poly"]
         if non:
@@ -927,15 +932,36 @@ def _fn_names_in(expr: ExprAST) -> set[str]:
     return names
 
 
+_TRIG_FNS = frozenset({"sin", "cos", "tan", "sec", "csc", "cot"})
+_INV_TRIG_FNS = frozenset({"arcsin", "arccos", "arctan"})
+
+
+def _incompatible_fns(used: set[str]) -> set[str]:
+    bad: set[str] = set()
+    if "exp" in used:
+        bad.add("ln")
+    if "ln" in used:
+        bad.add("exp")
+    if used & _TRIG_FNS:
+        bad |= _INV_TRIG_FNS
+    if used & _INV_TRIG_FNS:
+        bad |= _TRIG_FNS
+    return bad
+
+
 def _pick_unlike_fn(
     pool: Sequence[str],
     used: set[str],
     rng: random.Random,
 ) -> str:
-    """Prefer a function class not already used in the nest."""
-    unlike = [a for a in pool if a != "poly" and a not in used]
+    """Prefer a function class not already used or algebraically inverse."""
+    incompat = _incompatible_fns(set(used))
+    unlike = [a for a in pool if a != "poly" and a not in used and a not in incompat]
     if unlike:
         return str(rng.choice(unlike))
+    safe_non_poly = [a for a in pool if a != "poly" and a not in incompat]
+    if safe_non_poly:
+        return str(rng.choice(safe_non_poly))
     non_poly = [a for a in pool if a != "poly"]
     if non_poly:
         return str(rng.choice(non_poly))
@@ -1386,11 +1412,21 @@ def sample_expr_from_pattern(
     ):
         # Inner nest slots use the full allowed class pool (not poly-only).
         pool_u = _filter_atom_fns(_compose_atoms_from_allows(allows, pool_u), allows)
-        # Locked outer (e^{·} / ln(·)): prefer an unlike inner when one exists.
+    # Collect outer functions that will wrap u and strip inverse mates from pool_u.
+    outer_locked: set[str] = set()
+    if pattern.locked_fn:
+        outer_locked.add(pattern.locked_fn)
+    if pattern.kind in {"diff_prod_fg_u", "diff_sum_fg_u", "diff_quot_fg_u", "diff_f_of_u"}:
+        if "poly" not in atoms and len(atoms) == 1:
+            outer_locked.add(atoms[0])
+        if pattern.kind in {"diff_prod_fg_u", "diff_sum_fg_u", "diff_quot_fg_u"} and "poly" not in atoms_g and len(atoms_g) == 1:
+            outer_locked.add(atoms_g[0])
+    if outer_locked:
+        incompat_u = _incompatible_fns(outer_locked)
         if pattern.locked_fn:
-            unlike_u = [a for a in pool_u if a != pattern.locked_fn]
-            if any(a != "poly" for a in unlike_u):
-                pool_u = unlike_u
+            incompat_u = incompat_u | {pattern.locked_fn}
+        safe_u = [a for a in pool_u if a not in incompat_u]
+        pool_u = safe_u or ["poly"]
     shared_kinds = {
         "diff_prod_fg_u",
         "diff_sum_fg_u",
@@ -1691,9 +1727,17 @@ def sample_from_form(
         allow_roots=bool(allows.get("allow_roots")) or pattern.prefer_roots,
         derivative_order=order,
     )
+    from question_engine.frameworks.primitives import poly_expression as poly_expr
+
     expr, meta = sample_expr_from_pattern(
         pattern, richness=rich, allows=allows, rng=rng, var=var, seed=seed
     )
+    for _ in range(11):
+        if not poly_expr._has_canceling_exp_ln(expr):
+            break
+        expr, meta = sample_expr_from_pattern(
+            pattern, richness=rich, allows=allows, rng=rng, var=var, seed=seed
+        )
     d_expr = expr
     for _ in range(order):
         d_expr = differentiate(d_expr, var)
@@ -1701,7 +1745,6 @@ def sample_from_form(
     deriv = _render_quotient_derivative(expr, var) or render_latex(
         d_expr, paren_style="minimal"
     )
-    from question_engine.frameworks.primitives import poly_expression as poly_expr
 
     methods_hint = set(meta.pop("methods_hint", []) or [])
     inv: dict[str, Any] = {

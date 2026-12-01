@@ -591,6 +591,12 @@ def _sample_kind_factors(
     if b == 0:
         b = Fraction(1)
 
+    if kind in {"diff_squares", "perfect_square"} and cons.require_content_primitive and b.denominator == 1 and b != 0:
+        g = gcd(abs(int(lead)), abs(int(b.numerator)))
+        if g > 1:
+            lead = max(1, int(lead) // g)
+            b = Fraction(int(b.numerator) // g)
+
     if kind == "diff_squares":
         left = {1: Fraction(lead), 0: b}
         right = {1: Fraction(lead), 0: -b}
@@ -625,6 +631,11 @@ def _sample_kind_factors(
     if kind == "cubes":
         a = 1 if not cons.allow_nonmonic else max(1, lead)
         bb = abs(int(b)) or 1
+        if cons.require_content_primitive:
+            g = gcd(a, bb)
+            if g > 1:
+                a = max(1, a // g)
+                bb = max(1, bb // g)
         use_sum = d >= 3.0 and ctx.rng.random() < 0.5
         if use_sum:
             linear = {1: Fraction(a), 0: Fraction(bb)}

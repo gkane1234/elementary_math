@@ -310,7 +310,8 @@ def _scale_expr(expr: str, coeff: int) -> tuple[str, str]:
     if coeff == 1:
         return expr, expr.replace(r"\theta", "theta").replace("\\", "")
     wrapped = rf"{coeff}\left({expr}\right)"
-    text = f"{coeff}({expr.replace(r'\\', '').replace(' ', '')})"
+    plain_expr = expr.replace("\\", "").replace(" ", "")
+    text = f"{coeff}({plain_expr})"
     return wrapped, text
 
 

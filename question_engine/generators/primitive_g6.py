@@ -420,49 +420,7 @@ def _equation_generator(force_steps: str | None):
             )
             force = force_steps if force_steps in {"one", "two", "multi"} else None
             if use_solve_linear_skeleton(local):
-                from question_engine.frameworks.form_mix import form_slot
-
                 eq = sample_solve_linear(ctx, force_steps=force)
-                # One-step sets also ask whether a given value is a solution.
-                # The equation stays one-step; hard may use a wrong candidate.
-                if (
-                    force == "one"
-                    and eq.solution_kind == "unique"
-                    and form_slot(local, 3) != 0
-                ):
-                    true_s = Fraction(eq.solution)
-                    if form_slot(local, 3) == 1:
-                        cand = true_s
-                    else:
-                        cand = true_s + 1
-                    is_sol = cand == true_s
-                    shown = (
-                        str(cand.numerator)
-                        if cand.denominator == 1
-                        else frac_latex(cand)
-                    )
-                    prompt = (
-                        rf"\text{{Is }} {eq.var_latex} = {shown} "
-                        rf"\text{{ a solution of }} {eq.latex}\text{{?}}"
-                    )
-                    text = f"Is {eq.var_name} = {shown} a solution of {eq.text}?"
-                    answer = (
-                        (r"\text{yes}" if is_sol else r"\text{no}")
-                        if include_answer_key
-                        else None
-                    )
-                    last["meta"] = {
-                        **ctx.metadata(),
-                        "primitive_engine": "equation_skeleton",
-                        "steps": eq.steps,
-                        "n_ops": eq.n_ops,
-                        "upgrades": list(eq.upgrades) + ["check_solution"],
-                        "solution_kind": eq.solution_kind,
-                        "is_solution": is_sol,
-                        **eq.metadata,
-                        "question_form": "check_solution",
-                    }
-                    return (prompt, text, answer)
                 if eq.solution_kind == "unique":
                     answer = (
                         f"{eq.var_latex} = {eq.solution_latex}"
@@ -725,7 +683,7 @@ def check_equation_solution(topic: str, settings: dict) -> list[Question]:
         include_answer_key,
         build,
         metadata_builder=metadata_builder,
-        settings=settings,
+        settings=local,
     )
 
 

@@ -809,13 +809,41 @@ def _count_fn_powers(expr: ExprAST) -> int:
     return 0
 
 
+_TRIG_FN_NAMES = frozenset({"sin", "cos", "tan", "sec", "csc", "cot"})
+_INV_TRIG_FN_NAMES = frozenset({"arcsin", "arccos", "arctan"})
+
+
+def _is_inverse_fn_pair(outer: str, inner: str) -> bool:
+    if (outer, inner) in {("exp", "ln"), ("ln", "exp")}:
+        return True
+    if outer in _TRIG_FN_NAMES and inner in _INV_TRIG_FN_NAMES:
+        return True
+    if outer in _INV_TRIG_FN_NAMES and inner in _TRIG_FN_NAMES:
+        return True
+    return False
+
+
+def _unwrap_fn_for_pair_check(node: ExprAST) -> Fn | None:
+    if isinstance(node, Fn):
+        return node
+    if isinstance(node, Pow) and isinstance(node.base, Fn):
+        return node.base
+    if (
+        isinstance(node, Mul)
+        and len(node.factors) == 2
+        and isinstance(node.factors[0], Const)
+        and isinstance(node.factors[1], Fn)
+    ):
+        return node.factors[1]
+    return None
+
+
 def _has_canceling_exp_ln(expr: ExprAST) -> bool:
-    """True when expr contains exp∘ln or ln∘exp (algebraically canceling)."""
+    """True when expr contains canceling inverse compositions (exp/ln or trig/invtrig)."""
     if isinstance(expr, Fn):
-        if isinstance(expr.arg, Fn):
-            pair = (expr.name, expr.arg.name)
-            if pair in {("exp", "ln"), ("ln", "exp")}:
-                return True
+        inner_fn = _unwrap_fn_for_pair_check(expr.arg)
+        if inner_fn is not None and _is_inverse_fn_pair(expr.name, inner_fn.name):
+            return True
         return _has_canceling_exp_ln(expr.arg)
     if isinstance(expr, Add):
         return any(_has_canceling_exp_ln(t) for t in expr.terms)
@@ -1728,14 +1756,26 @@ def _sample_fn_nest(
         name = _pick_fn_name(spec, rng, avoid_class=avoid) or _resolve_fn_alias(
             spec.require_function or "sin", rng
         )
-        # Reject canceling exp∘ln / ln∘exp pairs
-        if isinstance(inner, Fn):
-            if name == "exp" and inner.name == "ln":
-                alt = _pick_fn_name(spec, rng, avoid_class="exp") or "ln"
-                name = "ln" if alt == "exp" else alt
-            elif name == "ln" and inner.name == "exp":
-                alt = _pick_fn_name(spec, rng, avoid_class="log") or "exp"
-                name = "exp" if alt == "ln" else alt
+        # Reject canceling inverse pairs (exp∘ln / ln∘exp and trig∘invtrig).
+        inner_fn = _unwrap_fn_for_pair_check(inner)
+        if inner_fn is not None and _is_inverse_fn_pair(name, inner_fn.name):
+            inner_cls = _fn_token_class(inner_fn.name)
+            alt_name: str | None = None
+            for _try in range(6):
+                cand = _pick_fn_name(spec, rng, avoid_class=inner_cls)
+                if cand and not _is_inverse_fn_pair(cand, inner_fn.name):
+                    alt_name = cand
+                    break
+            if alt_name is not None:
+                name = alt_name
+            elif name == "exp" and inner_fn.name == "ln":
+                name = "ln"
+            elif name == "ln" and inner_fn.name == "exp":
+                name = "exp"
+            elif inner_fn.name in _INV_TRIG_FN_NAMES:
+                name = inner_fn.name
+            elif inner_fn.name in _TRIG_FN_NAMES:
+                name = "sin" if inner_fn.name != "sin" else "cos"
         if name == "sqrt" and isinstance(inner, Fn):
             # Avoid ugly sqrt(sin(…)) domains; fall back to trig/exp class mates
             name = _resolve_fn_alias(
@@ -2748,7 +2788,7 @@ def _render_mul(
                 if coef == 1:
                     return rest_s
                 if rest_s.startswith("-"):
-                    return rf"{coef}\cdot\left({rest_s}\right)"
+                    return rf"{coef}\left({rest_s}\right)"
                 return f"{coef}{rest_s}"
             return _juxtapose_coef_body(frac_latex(rational), rest_s)
 
@@ -2776,8 +2816,6 @@ def _render_mul(
             if coef == 1:
                 return rest_s
             if rest_needs_paren:
-                if rest_s.startswith("-"):
-                    return rf"{coef}\cdot\left({rest_s}\right)"
                 return rf"{coef}\left({rest_s}\right)"
             return f"{coef}{rest_s}"
         if isinstance(coef_v, (Fraction, SymConst)):
@@ -3450,17 +3488,27 @@ def _render_deriv_legacy(
         if isinstance(exp, int):
             n = int(exp)
             inner_b = render_latex(expr.base, paren_style="minimal")
-            inner_d = (
-                _fn_deriv_latex(expr.base, spec)
-                or render_latex(
-                    differentiate(expr.base, spec.variable), paren_style="minimal"
-                )
-            )
+            inner_d_expr = differentiate(expr.base, spec.variable)
+            inner_d_fn = _fn_deriv_latex(expr.base, spec)
+            inner_d = inner_d_fn or render_latex(inner_d_expr, paren_style="minimal")
             power_part = (
                 rf"\left({inner_b}\right)"
                 if n - 1 == 1
                 else rf"\left({inner_b}\right)^{{{n - 1}}}"
             )
+            if (
+                inner_d_fn is None
+                and isinstance(inner_d_expr, Const)
+                and isinstance(inner_d_expr.value, (int, Fraction))
+            ):
+                folded = Fraction(n) * Fraction(inner_d_expr.value)
+                if folded == 1:
+                    return power_part
+                if folded == -1:
+                    return f"-{power_part}"
+                if folded.denominator == 1:
+                    return f"{int(folded)}{power_part}"
+                return f"{frac_latex(folded)}{power_part}"
             if inner_d == "1":
                 return f"{n}{power_part}"
             return rf"{n}{power_part}\left({inner_d}\right)"

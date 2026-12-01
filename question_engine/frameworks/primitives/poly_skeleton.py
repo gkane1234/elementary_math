@@ -560,11 +560,9 @@ def _package_draw(
         ans_l, ans_t = expanded_l, expanded_t
     else:
         d = float(getattr(ctx, "topic_d", 0.0) or 0.0)
-        unsim = None
-        if knobs.get("package") == "equation":
+        if knobs.get("package") == "equation" and kind != "gcf_monomial":
             qk = _quadratic_factoring_knobs()
             unsim = float(qk.get("unsimplify_from_d", 10.0))
-        if kind != "gcf_monomial":
             prompt_l, prompt_t, dress_tags = _present_expanded_for_factor(
                 ctx, draw.product, var, d=d, unsimplify_from_d=unsim
             )
@@ -761,6 +759,21 @@ def sample_factor_product_item(
 
     if knobs.get("kind") == "gcf_monomial":
         return _from_factor_gcf(ctx, form_meta)
+
+    if (
+        resolved_task == "factor"
+        and knobs.get("package") != "equation"
+        and knobs.get("kind") in {"linear", "diff_squares", "perfect_square", "cubes"}
+        and knobs.get("require_gcf") is None
+    ):
+        qk = _quadratic_factoring_knobs()
+        gcf_from = float(qk.get("gcf_from_d", 12.0))
+        gcf_chance = float(qk.get("gcf_chance", 0.3))
+        if d >= 18.0:
+            gcf_chance = min(0.45, gcf_chance + 0.15)
+        if d >= gcf_from and ctx.rng.random() < gcf_chance:
+            knobs = dict(knobs)
+            knobs["require_gcf"] = True
 
     cons = _constraints_from_knobs(settings, knobs, d=d)
     n = knobs.get("n_factors")

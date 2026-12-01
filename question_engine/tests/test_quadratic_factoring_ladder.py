@@ -49,18 +49,23 @@ def test_quadratic_factoring_low_d_is_monic_simple():
         assert item.poly_coeffs.get(2) == 1
 
 
-def test_quadratic_factoring_unsimplifies_above_d10():
+def test_quadratic_factoring_clean_stems_escalate_above_d10():
     reload_knobs()
-    hits = 0
+    ac_hits = 0
+    gcf_hits = 0
     for seed in range(30):
         ctx = _ctx(18)
         ctx.rng = random.Random(seed)
         ctx.topic_d = 18.0
         item = sample_quadratic_factoring(ctx)
-        if "unsimplified" in item.upgrades:
-            hits += 1
-            assert item.latex != ""  # disguised stem
-    assert hits >= 8
+        assert "unsimplified" not in item.upgrades
+        assert r"\left(" not in item.latex
+        if item.method == "ac_method":
+            ac_hits += 1
+        if "with_gcf" in item.upgrades:
+            gcf_hits += 1
+    assert ac_hits == 30
+    assert gcf_hits >= 3
 
 
 def test_quadratic_factoring_generator_ladder_print():

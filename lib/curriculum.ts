@@ -1155,7 +1155,7 @@ export const CURRICULUM: CurriculumLevel[] = [
           { id: "a2_probability_and_statistics_combinations", name: "Combinations", type_id: "a2_probability_and_statistics_combinations" },
           { id: "pc_permutations_vs_combinations", name: "Permutations vs combinations", type_id: "pc_permutations_vs_combinations" },
           { id: "pc_binomial_theorem", name: "The Binomial Theorem", type_id: "pc_binomial_theorem" },
-          { id: "pc_mathematical_induction", name: "Mathematical induction", type_id: "pc_mathematical_induction" },
+          // Disabled (proof/essay topic, not auto-generated drill): pc_mathematical_induction
           { id: "pc_probability_independent_dependent_events_word_problems", name: "Probability: Independent/dependent events, word problems", type_id: "pc_probability_independent_dependent_events_word_problems" },
           { id: "pc_probability_independent_dependent_events", name: "Probability: Independent/dependent events", type_id: "pc_probability_independent_dependent_events" },
           { id: "pc_probability_mutually_exclusive_word_problems", name: "Probability: Mutually exclusive, word problems", type_id: "pc_probability_mutually_exclusive_word_problems" },

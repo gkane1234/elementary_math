@@ -265,17 +265,12 @@ def test_a1_polynomial_and_exponents_generate_via_api_path():
 
 def test_all_a1_a2_catalog_types_expose_continuous_difficulty():
     """Hard requirement: every Algebra 1 / Algebra 2 leaf exposes numeric difficulty."""
-    import json
-    from pathlib import Path
+    from question_engine.catalogs.algebra_1 import CATALOG as A1_CATALOG
+    from question_engine.catalogs.algebra_2 import CATALOG as A2_CATALOG
 
-    rows = json.loads(
-        Path("scripts/output/_continuous_d_buckets.json").read_text(encoding="utf-8")
-    )["rows"]
     missing: list[str] = []
-    for row in rows:
-        if row["course"] not in {"algebra_1", "algebra_2"}:
-            continue
-        tid = row["id"]
+    for entry in (*A1_CATALOG, *A2_CATALOG):
+        tid = entry.id
         if tid not in QUESTION_TYPES:
             missing.append(f"{tid}:not_registered")
             continue
@@ -310,17 +305,13 @@ def test_all_ready_catalog_types_expose_continuous_difficulty():
     )
 
 
-def test_all_bucket_audit_rows_already_continuous():
-    """Bucket audit should mark every row already_continuous after full migration."""
-    import json
-    from pathlib import Path
+def test_all_catalog_types_already_continuous():
+    """Every registered catalog type should expose continuous numeric difficulty."""
+    from question_engine.core.registry import TYPE_CATALOG
 
-    rows = json.loads(
-        Path("scripts/output/_continuous_d_buckets.json").read_text(encoding="utf-8")
-    )["rows"]
     leftover = [
-        f"{r['course']}:{r['id']}:{r['bucket']}"
-        for r in rows
-        if r["bucket"] != "already_continuous"
+        entry.id
+        for entry in TYPE_CATALOG
+        if entry.id in QUESTION_TYPES and not _has_continuous_difficulty(entry.id)
     ]
-    assert not leftover, f"Non-continuous buckets remain: {leftover[:20]}"
+    assert not leftover, f"Non-continuous catalog types remain: {leftover[:20]}"

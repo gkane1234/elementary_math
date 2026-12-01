@@ -1,44 +1,20 @@
-"""Precalc gallery wiring — reuse engines, deferred stub leaves."""
+"""Precalc catalog wiring — live reuse engines and former deferred leaves."""
 
 from __future__ import annotations
-
-import importlib.util
-from pathlib import Path
 
 import pytest
 
 from question_engine.api.handler import _generate_for_type
-
-_ROOT = Path(__file__).resolve().parents[2]
-_GALLERY = _ROOT / "scripts" / "output" / "skeleton_phase01_gallery" / "gen_examples.py"
-
-
-def _load_gallery_module():
-    spec = importlib.util.spec_from_file_location("pc_gallery_gen", _GALLERY)
-    mod = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
-    spec.loader.exec_module(mod)
-    return mod
+from question_engine.catalogs.precalculus import CATALOG as PC_CATALOG
+from question_engine.generators import GENERATORS
 
 
-@pytest.fixture(scope="module")
-def gallery_mod():
-    return _load_gallery_module()
-
-
-def test_pc_deferred_count():
-    mod = _load_gallery_module()
-    # Other agent owns the deferred foundations list; may be empty while they rework it.
-    assert isinstance(mod.PC_DEFERRED, frozenset)
-
-
-def test_pc_shipped_sections_exclude_deferred_and_manual(gallery_mod):
-    shipped_ids = {s["type_id"] for s in gallery_mod._build_pc_sections()}
-    assert gallery_mod.PC_DEFERRED.isdisjoint(shipped_ids)
-    assert gallery_mod.PC_MANUAL_SLUGS.isdisjoint(shipped_ids)
-    # 94 PC catalog leaves − 5 manual trig skeleton sections (− deferred if any).
-    expected = 94 - len(gallery_mod.PC_MANUAL_SLUGS) - len(gallery_mod.PC_DEFERRED)
-    assert len(shipped_ids) == expected
+def test_all_pc_catalog_leaves_have_live_generators():
+    """No Precalc catalog leaf falls back to precalc_foundations or scaffold."""
+    assert len(PC_CATALOG) == 94
+    for entry in PC_CATALOG:
+        assert entry.generator not in ("scaffold", "precalc_foundations"), entry.id
+        assert entry.generator in GENERATORS, (entry.id, entry.generator)
 
 
 @pytest.mark.parametrize(
@@ -69,16 +45,12 @@ def test_priority_pc_leaves_live(type_id: str, pattern: str | None, engine: str)
         assert meta.get("primitive_engine") == engine or meta.get("generator") == engine
 
 
-def test_deferred_pc_empty(gallery_mod):
-    assert len(gallery_mod.PC_DEFERRED) == 0
-    # Former stub leaves now ship in gallery sections.
-    shipped_ids = {s["type_id"] for s in gallery_mod._build_pc_sections()}
+def test_former_deferred_pc_leaves_live():
     for tid in (
         "pc_3d_vectors_operations",
         "pc_piecewise_functions",
         "pc_polynomial_inequalities",
         "pc_limits_at_kinks_and_jumps",
     ):
-        assert tid in shipped_ids
         qs = _generate_for_type(tid, {"difficulty": 0, "seed": 101, "count": 1})
         assert qs and qs[0].prompt_latex

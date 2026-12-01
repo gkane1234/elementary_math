@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT))
 
 from question_engine.base import QUESTION_TYPES
 from question_engine.catalog import TYPE_CATALOG
+from question_engine.type_readiness import INCORRECT_IMPLEMENTATION_TYPE_IDS
 import question_engine.types  # noqa: F401
 
 from scripts.map_curriculum_types import CURRICULUM_ID_OVERRIDES
@@ -68,7 +69,8 @@ def main() -> None:
         (topic_id, type_id) for topic_id, type_id in linked if not has_real_generator(type_id)
     ]
     covered = {canonical_type_id(type_id) for _, type_id in linked}
-    missing = sorted(real_types - covered)
+    disabled = {canonical_type_id(tid) for tid in INCORRECT_IMPLEMENTATION_TYPE_IDS}
+    missing = sorted(real_types - covered - disabled)
 
     print(f"Curriculum topics with type_id: {len(linked)}")
     print(f"Unique type_ids linked: {len(covered)}")

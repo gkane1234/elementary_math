@@ -153,7 +153,7 @@ export const CURRICULUM: CurriculumLevel[] = [
           { id: "g6_numeric_expressions_with_exponents", name: "Numeric expressions with exponents", type_id: "g6_numeric_expressions_with_exponents" },
           { id: "g6_properties_of_addition_and_multiplication", name: "Properties of addition and multiplication", type_id: "g6_properties_of_addition_and_multiplication" },
           { id: "g6_numeric_expressions_and_order_of_operations", name: "Numeric expressions and the order of operations", type_id: "g6_numeric_expressions_and_order_of_operations" },
-          { id: "g6_distributive_property_area_diagrams_numeric", name: "Distributive property with area diagrams, numeric", type_id: "g6_distributive_property_area_diagrams_numeric" },
+          // Disabled (wrong-skill numeric stand-in): g6_distributive_property_area_diagrams_numeric
           { id: "g6_distributive_property_numeric", name: "Distributive property, numeric", type_id: "g6_distributive_property_numeric" },
         ],
       },
@@ -279,6 +279,12 @@ export const CURRICULUM: CurriculumLevel[] = [
         name: "Fractions",
         topics: [
           { id: "pa_simplifying_fractions", name: "Simplifying fractions", type_id: "pa_simplifying_fractions" },
+          { id: "pa_fractions_add_like", name: "Adding fractions, like denominators", type_id: "pa_fractions_add_like" },
+          { id: "pa_fractions_subtract_like", name: "Subtracting fractions, like denominators", type_id: "pa_fractions_subtract_like" },
+          { id: "pa_fractions_add_unlike", name: "Adding fractions, unlike denominators", type_id: "pa_fractions_add_unlike" },
+          { id: "pa_fractions_subtract_unlike", name: "Subtracting fractions, unlike denominators", type_id: "pa_fractions_subtract_unlike" },
+          { id: "pa_fractions_multiply", name: "Multiplying fractions", type_id: "pa_fractions_multiply" },
+          { id: "pa_fractions_divide", name: "Dividing fractions", type_id: "pa_fractions_divide" },
         ],
       },
       {
@@ -502,6 +508,7 @@ export const CURRICULUM: CurriculumLevel[] = [
           { id: "factoring_special_cases", name: "Special cases", type_id: "polynomial_factoring_special_cases" },
           { id: "factoring_by_grouping", name: "By grouping", type_id: "polynomial_factoring_grouping" },
           { id: "common_factor_only", name: "Common factor only", type_id: "polynomial_factoring_common_factor" },
+          { id: "polynomial_factoring_general_strategy", name: "General strategy for factoring", type_id: "polynomial_factoring_general_strategy" },
         ],
       },
       {
@@ -607,6 +614,7 @@ export const CURRICULUM: CurriculumLevel[] = [
         name: "Solving Linear Equations and Inequalities",
         topics: [
           { id: "a2_equations_and_inequalities_multi_step_equations", name: "Multi-step equations", type_id: "a2_equations_and_inequalities_multi_step_equations" },
+          { id: "a2_equations_and_inequalities_literal_equations", name: "Literal equations", type_id: "a2_equations_and_inequalities_literal_equations" },
           { id: "a2_equations_and_inequalities_work_word_problems", name: "Work word problems", type_id: "a2_equations_and_inequalities_work_word_problems" },
           { id: "a2_equations_and_inequalities_distance_rate_time_word_problems", name: "Distance, rate, time word problems", type_id: "a2_equations_and_inequalities_distance_rate_time_word_problems" },
           { id: "a2_equations_and_inequalities_mixture_word_problems", name: "Mixture word problems", type_id: "a2_equations_and_inequalities_mixture_word_problems" },
@@ -1264,6 +1272,7 @@ export const CURRICULUM: CurriculumLevel[] = [
           { id: "calc_diff_product_rule", name: "Product Rule", type_id: "calc_diff_product_rule" },
           { id: "calc_diff_quotient_rule", name: "Quotient Rule", type_id: "calc_diff_quotient_rule" },
           { id: "calc_diff_chain_rule", name: "Chain Rule", type_id: "calc_diff_chain_rule" },
+          { id: "calc_diff_general", name: "General derivatives", type_id: "calc_diff_general" },
           { id: "calc_diff_rules_using_tables", name: "Rules, using tables", type_id: "calc_diff_rules_using_tables" },
           { id: "calc_diff_trigonometric", name: "Trigonometric", type_id: "calc_diff_trigonometric" },
           { id: "calc_diff_inverse_trigonometric", name: "Inverse trigonometric", type_id: "calc_diff_inverse_trigonometric" },
@@ -1291,6 +1300,7 @@ export const CURRICULUM: CurriculumLevel[] = [
           { id: "calc_app_diff_motion_along_a_line", name: "Motion along a line", type_id: "calc_app_diff_motion_along_a_line" },
           { id: "calc_app_diff_related_rates", name: "Related rates", type_id: "calc_app_diff_related_rates" },
           { id: "calc_app_diff_differentials", name: "Differentials", type_id: "calc_app_diff_differentials" },
+          { id: "calc_app_diff_linear_approximations", name: "Linear approximations", type_id: "calc_app_diff_linear_approximations" },
           { id: "calc_app_diff_newtons_method", name: "Newton's Method", type_id: "calc_app_diff_newtons_method" },
           { id: "calc_app_diff_limits_in_form_of_definition_of_derivative", name: "Limits in form of definition of derivative", type_id: "calc_app_diff_limits_in_form_of_definition_of_derivative" },
           { id: "calc_app_diff_lhopitals_rule", name: "L'Hôpital's Rule", type_id: "calc_app_diff_lhopitals_rule" },
@@ -1309,6 +1319,9 @@ export const CURRICULUM: CurriculumLevel[] = [
           { id: "calc_indef_int_trigonometric_with_substitution", name: "Trigonometric with substitution", type_id: "calc_indef_int_trigonometric_with_substitution" },
           { id: "calc_indef_int_inverse_trigonometric_with_substitution", name: "Inverse trigonometric with substitution", type_id: "calc_indef_int_inverse_trigonometric_with_substitution" },
           { id: "calc_indef_int_integration_by_parts", name: "Integration by parts", type_id: "calc_indef_int_integration_by_parts" },
+          { id: "calc_indef_int_partial_fractions", name: "Partial fractions", type_id: "calc_indef_int_partial_fractions" },
+          { id: "calc_indef_int_multi_trick", name: "Multi-technique (u-sub then PFD)", type_id: "calc_indef_int_multi_trick" },
+          { id: "calc_indef_int_general", name: "General integrals", type_id: "calc_indef_int_general" },
           { id: "calc_def_int_approximating_area_under_a_curve", name: "Approximating area under a curve", type_id: "calc_def_int_approximating_area_under_a_curve" },
           { id: "calc_def_int_area_under_a_curve_by_limit_of_sums", name: "Area under a curve by limit of sums", type_id: "calc_def_int_area_under_a_curve_by_limit_of_sums" },
           { id: "calc_def_int_riemann_sum_tables", name: "Riemann sum tables", type_id: "calc_def_int_riemann_sum_tables" },

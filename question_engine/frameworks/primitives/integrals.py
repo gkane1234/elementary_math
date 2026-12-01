@@ -533,7 +533,8 @@ def _rng(settings: dict[str, Any]) -> random.Random:
     seed = settings.get("seed")
     if seed is None:
         return random.Random()
-    return random.Random(int(seed) ^ 0x494E5431)
+    idx = int(settings.get("_batch_index") or 0)
+    return random.Random((int(seed) + idx * 1009) ^ 0x494E5431)
 
 
 def _band(d: float) -> str:

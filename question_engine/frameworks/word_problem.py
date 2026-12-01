@@ -1263,9 +1263,13 @@ class MixtureProblemFramework(WordProblemFramework):
         band = _band_from_d(d)
         variant = self._pick_variant(settings, d)
         if variant == "cost":
+            if d >= 8.0 and random.random() < 0.35:
+                return self._cost_find_price(settings, band)
             if band == "hard" and random.random() < 0.45:
                 return self._cost_find_amount(settings, band)
             return self._cost_mixture(settings, band)
+        if d >= 6.0 and random.random() < 0.28:
+            return self._percent_pure_add(settings, band)
         if d >= 8.0 and random.random() < 0.45:
             return self._percent_find_amount(settings, band)
         return self._percent_mixture(settings, band)
@@ -1333,7 +1337,10 @@ class MixtureProblemFramework(WordProblemFramework):
         else:
             a1, a2, p1, p2, mix_disp = 4, 6, 20, 50, "38"
 
-        frame = random.choice(list(a1f.MIX_PERCENT_FRAMES))
+        frames = list(a1f.MIX_PERCENT_FRAMES)
+        if _topic_d(settings) >= 4.0:
+            frames.extend(a1f.MIX_PERCENT_EXTRA_FRAMES)
+        frame = random.choice(frames)
         name = _pick_name(settings)
         fid, latex_inner, text = a1f.mix_percent_blend(
             frame=frame, name=name, a1=a1, a2=a2, p1=p1, p2=p2
@@ -1342,6 +1349,46 @@ class MixtureProblemFramework(WordProblemFramework):
         latex, _ = _as_text_prompt(latex_inner)
         answer = f"{mix_disp}\\%"
         return latex, text, answer
+
+    def _percent_pure_add(
+        self, settings: dict, band: str
+    ) -> tuple[str, str, str | None]:
+        """Dilute with pure water (0%) or strengthen with pure solute (100%)."""
+        is_water = random.choice([True, False])
+        p_pure = 0 if is_water else 100
+        for _ in range(60):
+            a_start, a_pure = self._sample_amounts(band)
+            p_start = random.choice([10, 15, 20, 25, 30, 40, 50, 60, 75])
+            total = a_start + a_pure
+            pure = a_start * p_start + a_pure * p_pure
+            if band != "hard" and pure % total != 0:
+                continue
+            mix = pure / total
+            if band == "hard":
+                if abs(mix - round(mix)) < 1e-9:
+                    mix_disp = str(int(round(mix)))
+                else:
+                    mix = round(mix, 1)
+                    mix_disp = f"{mix:.1f}".rstrip("0").rstrip(".")
+            else:
+                mix_disp = str(int(round(mix)))
+            break
+        else:
+            a_start, a_pure, p_start, mix_disp = 6, 4, 25, "15"
+            is_water = True
+        frame = random.choice(["alcohol", "saline", "antifreeze"])
+        name = _pick_name(settings)
+        fid, latex_inner, text = a1f.mix_percent_pure_add(
+            frame=frame,
+            name=name,
+            a_start=a_start,
+            p_start=p_start,
+            a_pure=a_pure,
+            is_water=is_water,
+        )
+        self._stamp(fid, ask="blend_percent")
+        latex, _ = _as_text_prompt(latex_inner)
+        return latex, text, f"{mix_disp}\\%"
 
     def _cost_mixture(
         self, settings: dict, band: str
@@ -1464,6 +1511,38 @@ class MixtureProblemFramework(WordProblemFramework):
         self._stamp(fid, ask="find_amount")
         latex, _ = _as_text_prompt(latex_inner)
         return latex, text, str(raisins)
+
+    def _cost_find_price(
+        self, settings: dict, band: str
+    ) -> tuple[str, str, str | None]:
+        """Given weights, one price, and target blend price, find the other price."""
+        name = _pick_name(settings)
+        for _ in range(80):
+            w1, w2 = self._sample_amounts(band)
+            c1 = random.choice([3, 4, 5, 6, 8, 10])
+            c2 = random.choice([x for x in (2, 4, 5, 6, 7, 8, 9, 12) if x != c1])
+            total_w = w1 + w2
+            total_cost = w1 * c1 + w2 * c2
+            if total_cost % total_w != 0:
+                continue
+            target = total_cost // total_w
+            if target == c1 or target == c2:
+                continue
+            break
+        else:
+            w1, w2, c1, c2, target = 4, 6, 8, 3, 5
+        product = random.choice(list(a1f.MIX_COST_PRODUCTS))
+        fid, latex_inner, text = a1f.mix_cost_find_price(
+            name=name,
+            product=product,
+            w1=w1,
+            w2=w2,
+            c1=c1,
+            target=target,
+        )
+        self._stamp(fid, ask="find_price")
+        latex, _ = _as_text_prompt(latex_inner)
+        return latex, text, f"\\${c2}"
 
 
 class PerimeterAreaFramework(WordProblemFramework):

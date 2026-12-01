@@ -2824,8 +2824,32 @@ def _sample_abc_linear_axis(rng: random.Random, x: str, b_hi: int) -> AppDiffIte
 
 
 def _sample_abc_quad_axis(rng: random.Random, x: str, b_hi: int) -> AppDiffItem:
-    """Old mid: y=x^2 vs y=0 on [0,b]."""
+    """Quadratic vs axis: y=a*x^2, y=b^2-x^2, or dy region x=y^2."""
     b = rng.randint(2, max(2, b_hi))
+    kind = rng.choice(["x2_dx", "ax2_dx", "arch_dx", "y2_dy"])
+    if kind == "ax2_dx":
+        a = rng.randint(2, 4)
+        prompt = (
+            rf"\text{{Find the area between }}y={a}{x}^{{2}}\text{{ and }}y=0"
+            rf"\text{{ from }}{x}=0\text{{ to }}{x}={b}."
+        )
+        ans = frac_latex(Fraction(a * b**3, 3))
+        return AppDiffItem(prompt, ans, "area between curves", "abc_quad_axis", {"a": a, "b": b})
+    if kind == "arch_dx":
+        c = rng.randint(1, 3)
+        prompt = (
+            rf"\text{{Find the area between }}y={c * c}-{x}^{{2}}\text{{ and }}y=0"
+            rf"\text{{ from }}{x}=-{c}\text{{ to }}{x}={c}."
+        )
+        ans = frac_latex(Fraction(4 * c**3, 3))
+        return AppDiffItem(prompt, ans, "area between curves", "abc_quad_axis", {"c": c})
+    if kind == "y2_dy":
+        prompt = (
+            rf"\text{{Find the area between }}{x}=y^{{2}}\text{{ and }}{x}=0"
+            rf"\text{{ from }}y=0\text{{ to }}y={b}."
+        )
+        ans = frac_latex(Fraction(b**3, 3))
+        return AppDiffItem(prompt, ans, "area between curves", "abc_quad_axis", {"b": b, "axis": "dy"})
     prompt = (
         rf"\text{{Find the area between }}y={x}^{{2}}\text{{ and }}y=0"
         rf"\text{{ from }}{x}=0\text{{ to }}{x}={b}."
@@ -2838,8 +2862,25 @@ def _sample_abc_quad_axis(rng: random.Random, x: str, b_hi: int) -> AppDiffItem:
 
 
 def _sample_abc_hline_linear(rng: random.Random, x: str, b_hi: int) -> AppDiffItem:
-    """Old mid: region bounded by y=k, y=x, and x=0."""
+    """Region bounded by horizontal/vertical line, oblique line, and axis."""
     k = rng.randint(2, max(2, min(5, b_hi)))
+    kind = rng.choice(["hline_x", "hline_mx", "vline_y"])
+    if kind == "hline_mx":
+        m = rng.randint(2, 3)
+        y_top = m * k
+        prompt = (
+            rf"\text{{Find the area of the region bounded by }}"
+            rf"y={y_top},\ y={m}{x},\text{{ and }}{x}=0."
+        )
+        ans = frac_latex(Fraction(k * y_top, 2))
+        return AppDiffItem(prompt, ans, "area between curves", "abc_hline_linear", {"k": k, "m": m})
+    if kind == "vline_y":
+        prompt = (
+            rf"\text{{Find the area of the region bounded by }}"
+            rf"{x}={k},\ {x}=y,\text{{ and }}y=0."
+        )
+        ans = frac_latex(Fraction(k * k, 2))
+        return AppDiffItem(prompt, ans, "area between curves", "abc_hline_linear", {"k": k, "axis": "dy"})
     prompt = (
         rf"\text{{Find the area of the region bounded by }}"
         rf"y={k},\ y={x},\text{{ and }}{x}=0."
@@ -2865,8 +2906,54 @@ def _sample_abc_diag_axis(rng: random.Random, x: str) -> AppDiffItem:
     )
 
 
-def _sample_abc_linear_quad(x: str) -> AppDiffItem:
-    """Old exclusive two-curve: region bounded by y=x and y=x^2."""
+def _sample_abc_linear_quad(rng: random.Random, x: str, *, d: float) -> AppDiffItem:
+    """Two-curve crossing-bounds area (dx and dy). D>=20 preserves y=x vs y=x^2."""
+    if d >= 20.0:
+        prompt = (
+            rf"\text{{Find the area of the region bounded by }}"
+            rf"y={x}\text{{ and }}y={x}^{{2}}."
+        )
+        return AppDiffItem(
+            prompt, frac_latex(Fraction(1, 6)), "area between curves",
+            "abc_linear_quad",
+            {},
+        )
+    kind = rng.choice(["kx_x2", "ky_y2", "two_parabolas", "x_x2"])
+    if kind == "kx_x2":
+        k = rng.randint(2, 4)
+        prompt = (
+            rf"\text{{Find the area of the region bounded by }}"
+            rf"y={k}{x}\text{{ and }}y={x}^{{2}}."
+        )
+        return AppDiffItem(
+            prompt, frac_latex(Fraction(k**3, 6)), "area between curves",
+            "abc_linear_quad",
+            {"k": k},
+        )
+    if kind == "ky_y2":
+        k = rng.randint(1, 3)
+        kx = "y" if k == 1 else f"{k}y"
+        prompt = (
+            rf"\text{{Find the area of the region bounded by }}"
+            rf"{x}={kx}\text{{ and }}{x}=y^{{2}}."
+        )
+        return AppDiffItem(
+            prompt, frac_latex(Fraction(k**3, 6)), "area between curves",
+            "abc_linear_quad",
+            {"k": k, "axis": "dy"},
+        )
+    if kind == "two_parabolas":
+        r = rng.randint(1, 3)
+        c = 2 * r * r
+        prompt = (
+            rf"\text{{Find the area of the region bounded by }}"
+            rf"y={x}^{{2}}\text{{ and }}y={c}-{x}^{{2}}."
+        )
+        return AppDiffItem(
+            prompt, frac_latex(Fraction(8 * (r**3), 3)), "area between curves",
+            "abc_linear_quad",
+            {"r": r},
+        )
     prompt = (
         rf"\text{{Find the area of the region bounded by }}"
         rf"y={x}\text{{ and }}y={x}^{{2}}."
@@ -2903,7 +2990,7 @@ def sample_area_between_curves(rng: random.Random, settings: dict[str, Any]) -> 
     elif fid == "abc_diag_axis" and fid in forms:
         item = _sample_abc_diag_axis(rng, x)
     elif fid == "abc_linear_quad" and fid in forms:
-        item = _sample_abc_linear_quad(x)
+        item = _sample_abc_linear_quad(rng, x, d=d)
     else:
         fid = forms[0]
         if fid == "abc_quad_axis":
@@ -2913,7 +3000,7 @@ def sample_area_between_curves(rng: random.Random, settings: dict[str, Any]) -> 
         elif fid == "abc_diag_axis":
             item = _sample_abc_diag_axis(rng, x)
         elif fid == "abc_linear_quad":
-            item = _sample_abc_linear_quad(x)
+            item = _sample_abc_linear_quad(rng, x, d=d)
         else:
             item = _sample_abc_linear_axis(rng, x, b_hi)
     meta = {

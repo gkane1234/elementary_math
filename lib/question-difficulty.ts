@@ -3,6 +3,8 @@
 export const QUESTION_DIFFICULTY_MIN = 0;
 export const QUESTION_DIFFICULTY_MAX = 25;
 export const QUESTION_DIFFICULTY_STEP = 1;
+/** Badge − / + moves by half a point. */
+export const QUESTION_DIFFICULTY_NUDGE = 0.5;
 
 export type DifficultyDirection = "easier" | "harder";
 
@@ -47,6 +49,33 @@ export function stepQuestionDifficulty(current: number, direction: DifficultyDir
 export function canStepQuestionDifficulty(current: number, direction: DifficultyDirection): boolean {
   const base = clampQuestionDifficulty(current);
   return stepQuestionDifficulty(base, direction) !== base;
+}
+
+/** How far a badge − / + click moves. */
+export function questionDifficultyNudge(): number {
+  return QUESTION_DIFFICULTY_NUDGE;
+}
+
+/** Move by 0.5. The result stays inside 0–25. */
+export function nudgeQuestionDifficulty(current: number, direction: DifficultyDirection): number {
+  const base = clampQuestionDifficulty(current);
+  const delta = direction === "easier" ? -QUESTION_DIFFICULTY_NUDGE : QUESTION_DIFFICULTY_NUDGE;
+  return clampQuestionDifficulty(base + delta);
+}
+
+/** False when a 0.5 step would leave the difficulty unchanged. */
+export function canNudgeQuestionDifficulty(current: number, direction: DifficultyDirection): boolean {
+  const base = clampQuestionDifficulty(current);
+  return nudgeQuestionDifficulty(base, direction) !== base;
+}
+
+/** Parse a typed difficulty. Empty or non-numeric text does not produce a value. */
+export function parseQuestionDifficultyInput(value: string): number | null {
+  const text = value.trim();
+  if (text === "") return null;
+  const parsed = Number(text);
+  if (!Number.isFinite(parsed)) return null;
+  return clampQuestionDifficulty(parsed);
 }
 
 /**
@@ -147,6 +176,24 @@ export function adjustQuestionDifficulty(
   return {
     difficulty,
     settings: reseedForDifficulty(withQuestionDifficulty(settings, difficulty), difficulty),
+  };
+}
+
+/**
+ * Next settings for a badge edit: a typed value or a ±0.5 step.
+ * Returns null when the clamped value matches the difficulty already stored.
+ */
+export function applyQuestionDifficulty(
+  settings: Record<string, unknown>,
+  difficulty: number,
+): AdjustedQuestionDifficulty | null {
+  if (!Number.isFinite(difficulty)) return null;
+  const next = clampQuestionDifficulty(difficulty);
+  const current = readSettingsDifficulty(settings);
+  if (current != null && clampQuestionDifficulty(current) === next) return null;
+  return {
+    difficulty: next,
+    settings: reseedForDifficulty(withQuestionDifficulty(settings, next), next),
   };
 }
 

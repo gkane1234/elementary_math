@@ -897,6 +897,51 @@ button:disabled {
   white-space: nowrap;
 }
 
+.question-difficulty-badge.is-open {
+  gap: 0.12rem;
+  padding: 0.08rem;
+}
+
+.question-difficulty-editor {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12rem;
+}
+
+.question-difficulty-badge button,
+.question-difficulty-value {
+  width: auto;
+  margin: 0;
+  padding: 0.08rem 0.32rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+}
+
+.question-difficulty-editor button {
+  background: hsl(var(--difficulty-hue, 205) 50% 86%);
+}
+
+.question-difficulty-editor button:hover:not(:disabled) {
+  background: hsl(var(--difficulty-hue, 205) 48% 80%);
+}
+
+.question-difficulty-value {
+  width: 3.2rem;
+  border: 1px solid hsl(var(--difficulty-hue, 205) 35% 72%);
+  border-radius: 6px;
+  background: #ffffff;
+  text-align: center;
+  cursor: text;
+}
+
 .question-list li.worksheet-question {
   list-style: none;
   margin-left: -1.4rem;
@@ -2543,6 +2588,14 @@ button:disabled {
   border: 0 !important;
   border-radius: 0 !important;
   background: transparent !important;
+}
+
+/* The letter-page rule above wins over the earlier editable-page rule
+   (same specificity, later source). The generator page must still receive
+   clicks for the difficulty pill, selection, and drag. The landing miniature
+   stays is-worksheet-page without is-editable-page, so it remains inert. */
+#worksheet-preview.worksheet-page--print .worksheet-print-preview-shell.is-worksheet-page.is-editable-page {
+  pointer-events: auto;
 }
 
 #worksheet-preview.worksheet-page--print .worksheet-print-preview-shell.is-worksheet-page::before {

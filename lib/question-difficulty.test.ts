@@ -8,9 +8,14 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   adjustQuestionDifficulty,
+  applyQuestionDifficulty,
+  canNudgeQuestionDifficulty,
   canStepQuestionDifficulty,
   difficultyHue,
   formatQuestionDifficulty,
+  nudgeQuestionDifficulty,
+  parseQuestionDifficultyInput,
+  questionDifficultyNudge,
   readQuestionDifficulty,
   stepQuestionDifficulty,
   withQuestionDifficulty,
@@ -69,6 +74,46 @@ describe("stepQuestionDifficulty", () => {
     assert.ok(easier);
     assert.equal(easier.difficulty, 11.5);
     assert.ok(easier.difficulty < 12.5);
+  });
+});
+
+describe("nudgeQuestionDifficulty", () => {
+  it("moves by half a point and clamps at 0 and 25", () => {
+    assert.equal(questionDifficultyNudge(), 0.5);
+    assert.equal(nudgeQuestionDifficulty(0, "harder"), 0.5);
+    assert.equal(nudgeQuestionDifficulty(0, "easier"), 0);
+    assert.equal(nudgeQuestionDifficulty(8, "harder"), 8.5);
+    assert.equal(nudgeQuestionDifficulty(8, "easier"), 7.5);
+    assert.equal(nudgeQuestionDifficulty(6.3, "harder"), 6.8);
+    assert.equal(nudgeQuestionDifficulty(6.3, "easier"), 5.8);
+    assert.equal(nudgeQuestionDifficulty(24.7, "harder"), 25);
+    assert.equal(nudgeQuestionDifficulty(25, "harder"), 25);
+    assert.equal(nudgeQuestionDifficulty(0.2, "easier"), 0);
+    assert.equal(canNudgeQuestionDifficulty(0, "easier"), false);
+    assert.equal(canNudgeQuestionDifficulty(0, "harder"), true);
+    assert.equal(canNudgeQuestionDifficulty(25, "harder"), false);
+    assert.equal(canNudgeQuestionDifficulty(25, "easier"), true);
+  });
+
+  it("accepts a typed decimal and ignores a value that is already set", () => {
+    assert.equal(parseQuestionDifficultyInput(" 8.8 "), 8.8);
+    assert.equal(parseQuestionDifficultyInput("30"), 25);
+    assert.equal(parseQuestionDifficultyInput(""), null);
+    assert.equal(parseQuestionDifficultyInput("nope"), null);
+
+    const typed = applyQuestionDifficulty({ difficulty: 8, seed: 4, count: 2 }, 8.8);
+    assert.ok(typed);
+    assert.equal(typed.difficulty, 8.8);
+    assert.equal(typed.settings.difficulty, 8.8);
+    assert.notEqual(typed.settings.seed, 4);
+
+    assert.equal(applyQuestionDifficulty({ difficulty: 8.8, seed: 1 }, 8.8), null);
+    assert.equal(applyQuestionDifficulty({ difficulty: 8, seed: 1 }, Number.NaN), null);
+
+    const fromEmpty = applyQuestionDifficulty({ seed: 2 }, 3.5);
+    assert.ok(fromEmpty);
+    assert.equal(fromEmpty.difficulty, 3.5);
+    assert.equal(fromEmpty.settings.difficulty, 3.5);
   });
 });
 
@@ -134,6 +179,15 @@ describe("question difficulty settings", () => {
 });
 
 describe("print CSS", () => {
+  it("lets the editable worksheet page receive clicks on the difficulty pill", () => {
+    const css = readFileSync(cssPath, "utf8");
+    const inert = css.indexOf(".worksheet-print-preview-shell.is-worksheet-page {");
+    const live = css.indexOf(".is-worksheet-page.is-editable-page");
+    assert.ok(inert >= 0, "letter page shell disables pointer events");
+    assert.ok(live > inert, "editable page re-enables clicks after that rule");
+    assert.match(css.slice(live, live + 240), /pointer-events:\s*auto/);
+  });
+
   it("hides the difficulty badge in @media print", () => {
     const css = readFileSync(cssPath, "utf8");
     const print = printCss(css);

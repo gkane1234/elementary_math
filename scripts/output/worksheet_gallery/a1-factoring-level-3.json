@@ -30,7 +30,7 @@
   ],
   "style": null,
   "rampEachTopic": null,
-  "generated_at": "2026-11-20T21:54:28.024127+00:00",
+  "generated_at": "2026-12-01T15:33:19.358456+00:00",
   "progressive": {
     "seeds": [
       "quadratic_factoring"
@@ -102,7 +102,7 @@
   ],
   "questions": [
     {
-      "id": "1d310299-cd22-4dcd-a329-c05f2670100b",
+      "id": "00f034a1-134b-4a3c-bebd-ca1a211400bc",
       "topic": "quadratic_factoring",
       "prompt_latex": "y^{2} + 10y + 24",
       "prompt_text": "y^{2} + 10y + 24",
@@ -255,7 +255,7 @@
       }
     },
     {
-      "id": "5ea17578-b801-4eeb-8fb3-422aad33e12e",
+      "id": "eccccce2-c507-494e-9122-ee733dec6629",
       "topic": "quadratic_factoring",
       "prompt_latex": "x^{2} - 4x - 45",
       "prompt_text": "x^{2} - 4x - 45",
@@ -407,7 +407,7 @@
       }
     },
     {
-      "id": "5935ac1c-fb03-4cac-9f75-1b98993888f6",
+      "id": "98705ed2-cae9-40c6-9ec5-215a1ece01a3",
       "topic": "quadratic_factoring",
       "prompt_latex": "4x^{2} + 17x + 4",
       "prompt_text": "4x^{2} + 17x + 4",
@@ -559,7 +559,7 @@
       }
     },
     {
-      "id": "29d2d6e7-d17e-457d-b3ed-27bfa99f50c3",
+      "id": "3abb3dca-820a-42f7-8cb9-6fe6c24b7a62",
       "topic": "polynomial_factoring_grouping",
       "prompt_latex": "2x^{3} + 28x^{2} - x - 14",
       "prompt_text": "2x^{3} + 28x^{2} - x - 14",
@@ -711,10 +711,10 @@
       }
     },
     {
-      "id": "d5cdbed0-1d6a-4969-bb10-e838cbaacd1e",
+      "id": "c0138280-e556-4202-927c-a0061f99dbba",
       "topic": "quadratic_factoring",
-      "prompt_latex": "3x^{2} - 19x + 28",
-      "prompt_text": "3x^{2} - 19x + 28",
+      "prompt_latex": "2x^{2} - 15x + 28",
+      "prompt_text": "2x^{2} - 15x + 28",
       "answer_latex": null,
       "metadata": {
         "difficulty": 15.5556,
@@ -863,10 +863,10 @@
       }
     },
     {
-      "id": "f72dfd02-a561-4afd-886b-e6d14995c106",
+      "id": "5bfc2acc-5528-4dcd-a0db-0d9a2466ad19",
       "topic": "polynomial_factoring_general_strategy",
-      "prompt_latex": "4z^{2} - 12z + 9",
-      "prompt_text": "4z^{2} - 12z + 9",
+      "prompt_latex": "3z^{2} - 192",
+      "prompt_text": "3z^{2} - 192",
       "answer_latex": null,
       "metadata": {
         "difficulty": 17.4444,
@@ -912,33 +912,34 @@
           "allow_higher_powers": true
         },
         "primitive_engine": "poly_skeleton",
-        "method": "perfect_square",
+        "method": "difference_of_squares",
         "degree": 2,
         "upgrades": [
-          "perfect_square",
+          "difference_of_squares",
           "degree:2",
-          "kind:perfect_square",
+          "kind:diff_squares",
           "task:factor",
-          "d:17.4"
+          "d:17.4",
+          "with_gcf"
         ],
         "effective_d": 17.4444,
         "skeleton_pattern": "FactorProduct",
         "skeleton_source": "poly_skeleton",
         "task": "factor",
         "dens_style": "expanded",
-        "factor_kind": "perfect_square",
+        "factor_kind": "diff_squares",
         "n_factors": 2,
-        "outer_gcf": "1",
+        "outer_gcf": "3",
         "max_product_degree": 2,
         "factor_bias": "nonmonic+expanded",
-        "form_id": "perfect_square_trinomial",
-        "openstax_form": "perfect_square_trinomial",
-        "openstax_case": "§7.4 perfect-square trinomials",
-        "strategy": "perfect_square",
+        "form_id": "difference_of_squares",
+        "openstax_form": "difference_of_squares",
+        "openstax_case": "§7.4 difference of squares",
+        "strategy": "difference_of_squares",
         "catalog_id": "algebra1_factoring",
         "construction": "forward_form_catalog",
-        "shape_id": "perfect_square_trinomial",
-        "family": "perfect_square",
+        "shape_id": "difference_of_squares",
+        "family": "difference_of_squares",
         "tricks": [
           "special_products"
         ],
@@ -946,7 +947,7 @@
           "special_products"
         ],
         "generator": "poly_skeleton",
-        "structure_id": "poly_skeleton:perfect_square",
+        "structure_id": "poly_skeleton:difference_of_squares",
         "function_classes": [
           "algebraic"
         ],
@@ -957,7 +958,7 @@
         "degree_max": 2,
         "spec_snapshot": {
           "pack": "structured_poly_skeleton",
-          "family": "perfect_square",
+          "family": "difference_of_squares",
           "generator": "poly_skeleton",
           "course_tag": "a1",
           "function_classes": [
@@ -970,13 +971,14 @@
           "n_terms": 0,
           "n_factors": 2,
           "nest_depth": 0,
-          "method": "perfect_square",
+          "method": "difference_of_squares",
           "upgrades": [
-            "perfect_square",
+            "difference_of_squares",
             "degree:2",
-            "kind:perfect_square",
+            "kind:diff_squares",
             "task:factor",
-            "d:17.4"
+            "d:17.4",
+            "with_gcf"
           ],
           "effective_d": 17.4444,
           "d_spend": 17.4444
@@ -991,7 +993,7 @@
             "algebraic"
           ],
           "pack": "structured_poly_skeleton",
-          "family": "perfect_square",
+          "family": "difference_of_squares",
           "cancel_factor_count": 0
         },
         "course_tag": "a1",
@@ -1018,10 +1020,10 @@
       }
     },
     {
-      "id": "23162978-6f54-476e-925b-b8e3993d3b33",
+      "id": "fe014564-5e58-4c64-86dd-85c7ebc531bb",
       "topic": "quadratic_factoring",
-      "prompt_latex": "3s^{2} - 2s - 16",
-      "prompt_text": "3s^{2} - 2s - 16",
+      "prompt_latex": "15s^{2} - 10s - 80",
+      "prompt_text": "15s^{2} - 10s - 80",
       "answer_latex": null,
       "metadata": {
         "difficulty": 19.3333,
@@ -1072,7 +1074,8 @@
           "degree:2",
           "kind:linear",
           "task:factor",
-          "d:19.3"
+          "d:19.3",
+          "with_gcf"
         ],
         "effective_d": 19.3333,
         "skeleton_pattern": "FactorProduct",
@@ -1081,7 +1084,7 @@
         "dens_style": "expanded",
         "factor_kind": "linear",
         "n_factors": 2,
-        "outer_gcf": "1",
+        "outer_gcf": "5",
         "max_product_degree": 2,
         "factor_bias": "nonmonic+expanded",
         "form_id": "trinomial_ax2_bx_c",
@@ -1129,7 +1132,8 @@
             "degree:2",
             "kind:linear",
             "task:factor",
-            "d:19.3"
+            "d:19.3",
+            "with_gcf"
           ],
           "effective_d": 19.3333,
           "d_spend": 19.3333
@@ -1172,10 +1176,10 @@
       }
     },
     {
-      "id": "3ff5e331-4baf-443d-be6a-cc12a6d4b40e",
+      "id": "d1cfede9-7f47-48e7-99af-00df5722df82",
       "topic": "polynomial_factoring_special_cases",
-      "prompt_latex": "4x^{2} + 44x + 121",
-      "prompt_text": "4x^{2} + 44x + 121",
+      "prompt_latex": "16x^{2} - 40x + 25",
+      "prompt_text": "16x^{2} - 40x + 25",
       "answer_latex": null,
       "metadata": {
         "difficulty": 21.2222,
@@ -1320,10 +1324,10 @@
       }
     },
     {
-      "id": "fc426a1f-a628-45f3-b71a-47dc9a19178b",
+      "id": "effb299c-56f8-456a-ac3f-5ede60c2664e",
       "topic": "quadratic_factoring",
-      "prompt_latex": "x^{2} + 2x^{2} + 20 - 19x",
-      "prompt_text": "x^{2} + 2*x^{2} + 20 - 19x",
+      "prompt_latex": "4x^{2} - 25x + 6",
+      "prompt_text": "4x^{2} - 25x + 6",
       "answer_latex": null,
       "metadata": {
         "difficulty": 23.1111,
@@ -1354,29 +1358,6 @@
               },
               "note": "auto from D=2.53157 eligible=['only_x'] constraints={'only_x': False, 'allow_greek': True, 'max_variable_lane': None}"
             }
-          },
-          {
-            "primitive": "numbers",
-            "latex": "2",
-            "d": 3.037358659248114,
-            "lane": "friendly_wholes",
-            "lane_selection": {
-              "profile": "friendly_wholes",
-              "source": "auto",
-              "effective_d": 3.037358659248114,
-              "eligible": [
-                "friendly_wholes",
-                "signed_small"
-              ],
-              "constraints": {
-                "integers_only": true,
-                "allow_negatives": true,
-                "allow_fractions": false,
-                "allow_decimals": false,
-                "exclude_zero": false
-              },
-              "note": "auto from D=3.03736 eligible=['friendly_wholes', 'signed_small'] constraints={'integers_only': True, 'allow_negatives': True, 'allow_fractions': False, 'allow_decimals': False, 'exclude_zero': False}"
-            }
           }
         ],
         "expression_policy": {
@@ -1391,8 +1372,6 @@
         "method": "ac_method",
         "degree": 2,
         "upgrades": [
-          "unsimplified",
-          "compose:d0:distribute",
           "ac_method",
           "degree:2",
           "kind:linear",
@@ -1450,8 +1429,6 @@
           "nest_depth": 0,
           "method": "ac_method",
           "upgrades": [
-            "unsimplified",
-            "compose:d0:distribute",
             "ac_method",
             "degree:2",
             "kind:linear",
@@ -1499,10 +1476,10 @@
       }
     },
     {
-      "id": "d8215801-bbed-460a-95c7-0100e5ff0a2a",
+      "id": "0a38e6a3-0a8e-4fc3-a6d8-022f29979e15",
       "topic": "polynomial_factoring_grouping",
-      "prompt_latex": "1 + 55 + 21s + 8s^{2} + 3s^{3}",
-      "prompt_text": "1 + 55 + 21s + 8s^{2} + 3s^{3}",
+      "prompt_latex": "3s^{3} + 8s^{2} + 21s + 56",
+      "prompt_text": "3s^{3} + 8s^{2} + 21s + 56",
       "answer_latex": null,
       "metadata": {
         "difficulty": 25.0,
@@ -1535,29 +1512,6 @@
               },
               "note": "auto from D=7.61522 eligible=['only_x', 'xyz', 'abctuvwxyz'] constraints={'only_x': False, 'allow_greek': True, 'max_variable_lane': None}"
             }
-          },
-          {
-            "primitive": "numbers",
-            "latex": "1",
-            "d": 2.1395443539328074,
-            "lane": "friendly_wholes",
-            "lane_selection": {
-              "profile": "friendly_wholes",
-              "source": "auto",
-              "effective_d": 2.1395443539328074,
-              "eligible": [
-                "friendly_wholes",
-                "signed_small"
-              ],
-              "constraints": {
-                "integers_only": true,
-                "allow_negatives": true,
-                "allow_fractions": false,
-                "allow_decimals": false,
-                "exclude_zero": false
-              },
-              "note": "auto from D=2.13954 eligible=['friendly_wholes', 'signed_small'] constraints={'integers_only': True, 'allow_negatives': True, 'allow_fractions': False, 'allow_decimals': False, 'exclude_zero': False}"
-            }
           }
         ],
         "expression_policy": {
@@ -1572,8 +1526,6 @@
         "method": "grouping_cubic",
         "degree": 3,
         "upgrades": [
-          "unsimplified",
-          "compose:d0:split_const",
           "grouping_cubic",
           "degree:3",
           "kind:grouping",
@@ -1631,8 +1583,6 @@
           "nest_depth": 0,
           "method": "grouping_cubic",
           "upgrades": [
-            "unsimplified",
-            "compose:d0:split_const",
             "grouping_cubic",
             "degree:3",
             "kind:grouping",

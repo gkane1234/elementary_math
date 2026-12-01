@@ -112,14 +112,14 @@
     "const_hi_hard": 9
   },
   "ooo": {
-    "_description": "Order-of-operations flat builder (thin consumer of expression_structure exponent policy). Sum/difference of addends with products/quotients for precedence. Exponent unlock/chance/types live under expression_structure knobs.",
+    "_description": "Order-of-operations structured builder (thin consumer of expression_structure exponent policy). Caps horizontal addends and spends D on parenthesized sums/differences, nested brackets, fraction bars, and signed bases.",
     "base_addends": 2,
-    "addend_scale": 2.5,
-    "max_addends": 20,
+    "addend_scale": 4.0,
+    "max_addends": 5,
     "product_chance_base": 0.6,
-    "div_chance_base": 0.15,
-    "group_paren_chance": 0.1,
-    "group_paren_min_d": 8.0
+    "div_chance_base": 0.18,
+    "group_paren_chance": 0.35,
+    "group_paren_min_d": 5.0
   },
   "rational_cancel": {
     "_description": "Shared cancel-count unlocks and continuous structure growth for rational simplify / ± / ×÷. Free/low D always offers exactly 1 cancel. Higher D unlocks 0, then 2, then 3, then exact counts 4+ growing unboundedly (cancel_max_* / lcd_max_* / term_max_* polynomials — no soft asymptote). UI select \"4\" still means all-available; auto samples the unlocked pool. Explicit cancel_factor_count overrides sampling. prefer_default_weight keeps 1 common once other counts unlock.",

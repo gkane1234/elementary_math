@@ -151,9 +151,6 @@ def _build(
             f"{var.latex} {op1} {num_latex(hi)}"
         )
         text = f"{var.name} {op2} {lo} and {var.name} {op1} {hi}"
-        sol = (
-            f"{num_latex(lo)} {op2.replace('>', '<').replace('\\ge', '\\le') if False else ''} "
-        )
         # Clean solution interval
         lo_inc = op2 in {">", "\\ge"} and op2 == "\\ge"
         # Actually: x ≥ lo and x ≤ hi

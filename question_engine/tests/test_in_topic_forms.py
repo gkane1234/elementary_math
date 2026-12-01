@@ -79,11 +79,14 @@ def test_absolute_value_plots_and_orders():
     assert any("order from least" in _blob(q) for q in order_qs)
 
 
-def test_one_step_can_check_a_solution():
-    qs = _batch("one_step_equations", 0.0, count=9, seed=2)
-    checks = [q for q in qs if "a solution of" in _blob(q)]
-    assert checks
-    assert all((q.metadata or {}).get("steps") == "one" for q in qs)
+def test_one_step_solves_and_solutions_topic_checks():
+    solve_qs = _batch("one_step_equations", 0.0, count=9, seed=2)
+    assert all("a solution of" not in _blob(q) for q in solve_qs)
+    assert all((q.metadata or {}).get("steps") == "one" for q in solve_qs)
+
+    check_qs = _batch("g6_solutions_to_equations", 0.0, count=9, seed=2)
+    checks = [q for q in check_qs if "a solution of" in _blob(q)]
+    assert len(checks) == len(check_qs)
     assert any((q.answer_latex or "").endswith("yes}") or "yes" in (q.answer_latex or "") for q in checks)
     assert any("no" in (q.answer_latex or "") for q in checks)
 

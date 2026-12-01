@@ -57,14 +57,27 @@ def sample_quadratic_factoring(
     *,
     leading: Literal["monic", "nonmonic", "auto"] = "auto",
     form_id: str | None = None,
+    allow_unsimplify: bool = False,
 ) -> FactorPolyItem:
     eff = ctx.effective_d(PRIM_FACTOR_POLY)
     for _ in range(20):
         try:
-            return _quadratic(ctx, eff, leading=leading, form_id=form_id)
+            return _quadratic(
+                ctx,
+                eff,
+                leading=leading,
+                form_id=form_id,
+                allow_unsimplify=allow_unsimplify,
+            )
         except (NicenessError, ValueError):
             continue
-    return _quadratic(ctx, eff, leading=leading, form_id=form_id)
+    return _quadratic(
+        ctx,
+        eff,
+        leading=leading,
+        form_id=form_id,
+        allow_unsimplify=allow_unsimplify,
+    )
 
 
 def sample_special_factoring(
@@ -296,12 +309,13 @@ def _present_expanded(
     var,
     *,
     d: float,
+    allow_unsimplify: bool = False,
 ) -> tuple[str, str, tuple[str, ...]]:
-    """Render expanded poly; optionally unsimplify when D > gate."""
+    """Render expanded poly; optionally unsimplify only when allowed (equations)."""
     kn = _knobs()
     gate = float(kn.get("unsimplify_from_d", 10.0))
     plain_l, plain_t = render_poly(product, var, descending=True)
-    if d <= gate:
+    if not allow_unsimplify or d <= gate:
         return plain_l, plain_t, ()
 
     from question_engine.frameworks.primitives.constructive import (
@@ -339,8 +353,9 @@ def _quadratic(
     leading: Literal["monic", "nonmonic", "auto"] = "auto",
     form_id: str | None = None,
     force_gcf: bool = False,
+    allow_unsimplify: bool = False,
 ) -> FactorPolyItem:
-    """Factors-first ``(px+q)(rx+s)`` → expand → optional unsimplify."""
+    """Factors-first ``(px+q)(rx+s)`` → expand → optional equation unsimplify."""
     if ctx.policy.max_degree < 2:
         raise ValueError("quadratic factoring requires max_degree≥2")
     ctx.policy.assert_degree(2, where="quadratic_factoring")
@@ -431,7 +446,9 @@ def _quadratic(
 
     factors, gcf = _complete_factors([left, right], gcf)
     used = poly_degree(product)
-    latex, text, u_tags = _present_expanded(ctx, product, var, d=d)
+    latex, text, u_tags = _present_expanded(
+        ctx, product, var, d=d, allow_unsimplify=allow_unsimplify
+    )
     fact_l, fact_t = _format_factors(factors, var, gcf=gcf)
     tags = [method, f"degree:{used}", f"d:{d:.1f}"]
     if gcf is not None:
@@ -484,11 +501,19 @@ def _special(
     else:
         chosen = pattern
 
+    outer_gcf: Fraction | None = None
+    gcf_from = float(kn.get("gcf_from_d", 12.0))
+    gcf_chance = float(kn.get("gcf_chance", 0.3))
+    if d >= gcf_from and ctx.rng.random() < gcf_chance:
+        outer_gcf = Fraction(ctx.rng.choice([2, 3, 4, 5]))
+
     if chosen == "diff_squares":
         left = {1: Fraction(lead), 0: Fraction(a)}
         right = {1: Fraction(lead), 0: Fraction(-a)}
         product = multiply_coeffs(left, right)
-        factors, gcf = _complete_factors([left, right])
+        if outer_gcf is not None:
+            product = scale_coeffs(product, outer_gcf)
+        factors, gcf = _complete_factors([left, right], outer_gcf)
         fact_l, fact_t = _format_factors(factors, var, gcf=gcf)
         method = "difference_of_squares"
         facs = tuple(dict(f) for f in factors)
@@ -498,12 +523,18 @@ def _special(
         sign = 1 if d < 4.0 or ctx.rng.random() < 0.5 else -1
         inner = {1: Fraction(lead), 0: Fraction(sign * a)}
         product = multiply_coeffs(inner, inner)
-        factors, gcf = _complete_factors([dict(inner), dict(inner)])
+        if outer_gcf is not None:
+            product = scale_coeffs(product, outer_gcf)
+        factors, gcf = _complete_factors([dict(inner), dict(inner)], outer_gcf)
         # Prefer squared form when both factors match after content pull.
-        if gcf is None and len(factors) == 2 and factors[0] == factors[1]:
+        if len(factors) == 2 and factors[0] == factors[1]:
             fl, ft = wrap_parens(*render_poly(factors[0], var))
-            fact_l = f"{fl}^{{2}}"
-            fact_t = f"{ft}^2"
+            if gcf is not None and gcf != 1:
+                fact_l = f"{num_latex(gcf)}{fl}^{{2}}"
+                fact_t = f"{num_latex(gcf)}{ft}^2"
+            else:
+                fact_l = f"{fl}^{{2}}"
+                fact_t = f"{ft}^2"
         else:
             fact_l, fact_t = _format_factors(factors, var, gcf=gcf)
         method = "perfect_square"
@@ -514,6 +545,8 @@ def _special(
     used = poly_degree(product)
     latex, text, u_tags = _present_expanded(ctx, product, var, d=d)
     tags = [method, f"degree:{used}", "monic" if monic else "nonmonic", *u_tags]
+    if gcf is not None:
+        tags.append("with_gcf")
     return FactorPolyItem(
         latex=latex,
         text=text,
@@ -621,7 +654,11 @@ def _sum_diff_cubes(ctx: PrimitiveContext, eff: float) -> FactorPolyItem:
         method = "difference_of_cubes"
 
     product = multiply_coeffs(linear, quadratic)
-    factors, gcf = _complete_factors([linear, quadratic])
+    outer_gcf: Fraction | None = None
+    if d >= 14.0 and ctx.rng.random() < 0.35:
+        outer_gcf = Fraction(ctx.rng.choice([2, 3]))
+        product = scale_coeffs(product, outer_gcf)
+    factors, gcf = _complete_factors([linear, quadratic], outer_gcf)
     used = poly_degree(product)
     latex, text, u_tags = _present_expanded(ctx, product, var, d=d)
     fact_l, fact_t = _format_factors(factors, var, gcf=gcf)
@@ -632,6 +669,8 @@ def _sum_diff_cubes(ctx: PrimitiveContext, eff: float) -> FactorPolyItem:
         f"d:{d:.1f}",
         *u_tags,
     ]
+    if gcf is not None:
+        tags.append("with_gcf")
     return FactorPolyItem(
         latex=latex,
         text=text,
@@ -801,7 +840,7 @@ def _all_techniques(ctx: PrimitiveContext, eff: float) -> FactorPolyItem:
 
 def sample_quadratic_equation_by_factoring(ctx: PrimitiveContext) -> FactorPolyItem:
     """Factors-first quadratic set to zero."""
-    item = sample_quadratic_factoring(ctx)
+    item = sample_quadratic_factoring(ctx, allow_unsimplify=True)
     return FactorPolyItem(
         latex=f"{item.latex} = 0",
         text=f"{item.text} = 0",

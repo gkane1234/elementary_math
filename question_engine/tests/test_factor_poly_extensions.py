@@ -52,17 +52,19 @@ def test_sum_diff_cubes_low_d_is_plain_cubic():
         assert item.poly_coeffs.get(3) == 1
 
 
-def test_sum_diff_cubes_unsimplifies_above_d10():
+def test_sum_diff_cubes_clean_stems_escalate_above_d10():
     reload_knobs()
-    hits = 0
+    nonmonic_or_gcf = 0
     for seed in range(30):
         ctx = _ctx(18, max_degree=3, leaf_id="polynomial_factoring_sum_diff_cubes", seed=seed)
         ctx.rng = random.Random(seed)
         ctx.topic_d = 18.0
         item = sample_sum_diff_cubes(ctx)
-        if "unsimplified" in item.upgrades:
-            hits += 1
-    assert hits >= 5
+        assert "unsimplified" not in item.upgrades
+        assert r"\left(" not in item.latex
+        if "nonmonic" in item.upgrades or "with_gcf" in item.upgrades:
+            nonmonic_or_gcf += 1
+    assert nonmonic_or_gcf >= 10
 
 
 def test_quadratic_form_is_degree_4_not_plain_quadratic():

@@ -466,8 +466,18 @@ def safe_moves_for_leaf(leaf: str | None) -> tuple[str, ...]:
         "first_fundamental_theorem",
         "second_fundamental_theorem",
     }
+    is_deriv = (
+        leaf.startswith("derivative_")
+        or leaf.startswith("calc_diff_")
+        or "deriv" in leaf
+    )
     base = list(CORE_FLESH_MOVES)
-    if leaf in skip_quot or "jump" in leaf or "continuity" in leaf or "lhopital" in leaf:
+    if (
+        leaf in skip_quot
+        or "jump" in leaf
+        or "continuity" in leaf
+        or "lhopital" in leaf
+    ):
         return tuple(
             m
             for m in base
@@ -478,6 +488,10 @@ def safe_moves_for_leaf(leaf: str | None) -> tuple[str, ...]:
                 "exp_ln_id",
                 "ln_exp_id",
             }
+        )
+    if is_deriv:
+        return tuple(
+            m for m in base if m not in {"exp_ln_id", "ln_exp_id"}
         )
     return tuple(base)
 

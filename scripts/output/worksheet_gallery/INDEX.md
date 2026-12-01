@@ -1,6 +1,6 @@
 # Worksheet gallery
 
-Generated 2026-11-20T21:54:28.098033+00:00
+Generated 2026-12-01T15:33:19.586302+00:00
 
 ## Difficulty mapping
 

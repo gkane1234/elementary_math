@@ -13,7 +13,7 @@ import {
 type QuestionDifficultyBadgeProps = {
   difficulty: number | null;
   busy?: boolean;
-  /** Set a new difficulty (typed value or a ±10% nudge). Omit on a read-only page. */
+  /** Set a new difficulty (typed value or a ±0.5 step). Omit on a read-only page. */
   onChangeDifficulty?: (difficulty: number) => void;
 };
 
@@ -148,8 +148,8 @@ export function QuestionDifficultyBadge({
       <span className="question-difficulty-editor">
         <button
           type="button"
-          aria-label="Decrease difficulty by 10 percent"
-          title="Decrease by 10% (at least 0.5)"
+          aria-label="Decrease difficulty by 0.5"
+          title="Decrease by 0.5"
           disabled={busy || !canEasier}
           draggable={false}
           onMouseDown={stopControlEvent}
@@ -158,7 +158,7 @@ export function QuestionDifficultyBadge({
             nudge("easier");
           }}
         >
-          −10%
+          −0.5
         </button>
         <input
           ref={inputRef}
@@ -180,8 +180,8 @@ export function QuestionDifficultyBadge({
         />
         <button
           type="button"
-          aria-label="Increase difficulty by 10 percent"
-          title="Increase by 10% (at least 0.5)"
+          aria-label="Increase difficulty by 0.5"
+          title="Increase by 0.5"
           disabled={busy || !canHarder}
           draggable={false}
           onMouseDown={stopControlEvent}
@@ -190,7 +190,7 @@ export function QuestionDifficultyBadge({
             nudge("harder");
           }}
         >
-          +10%
+          +0.5
         </button>
       </span>
     </span>

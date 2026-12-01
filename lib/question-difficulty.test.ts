@@ -78,20 +78,17 @@ describe("stepQuestionDifficulty", () => {
 });
 
 describe("nudgeQuestionDifficulty", () => {
-  it("moves by 10 percent, and by at least half a point near zero", () => {
-    assert.equal(questionDifficultyNudge(0), 0.5);
-    assert.equal(questionDifficultyNudge(4), 0.5);
-    assert.equal(questionDifficultyNudge(8), 0.8);
-    assert.equal(questionDifficultyNudge(10), 1);
-    assert.equal(questionDifficultyNudge(20), 2);
+  it("moves by half a point and clamps at 0 and 25", () => {
+    assert.equal(questionDifficultyNudge(), 0.5);
     assert.equal(nudgeQuestionDifficulty(0, "harder"), 0.5);
     assert.equal(nudgeQuestionDifficulty(0, "easier"), 0);
-    assert.equal(nudgeQuestionDifficulty(8, "harder"), 8.8);
-    assert.equal(nudgeQuestionDifficulty(8, "easier"), 7.2);
-    assert.equal(nudgeQuestionDifficulty(10, "harder"), 11);
-    assert.equal(nudgeQuestionDifficulty(20, "easier"), 18);
-    assert.equal(nudgeQuestionDifficulty(24, "harder"), 25);
+    assert.equal(nudgeQuestionDifficulty(8, "harder"), 8.5);
+    assert.equal(nudgeQuestionDifficulty(8, "easier"), 7.5);
+    assert.equal(nudgeQuestionDifficulty(6.3, "harder"), 6.8);
+    assert.equal(nudgeQuestionDifficulty(6.3, "easier"), 5.8);
+    assert.equal(nudgeQuestionDifficulty(24.7, "harder"), 25);
     assert.equal(nudgeQuestionDifficulty(25, "harder"), 25);
+    assert.equal(nudgeQuestionDifficulty(0.2, "easier"), 0);
     assert.equal(canNudgeQuestionDifficulty(0, "easier"), false);
     assert.equal(canNudgeQuestionDifficulty(0, "harder"), true);
     assert.equal(canNudgeQuestionDifficulty(25, "harder"), false);

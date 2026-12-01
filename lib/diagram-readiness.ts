@@ -31,6 +31,9 @@ export const INCORRECT_IMPLEMENTATION_TYPE_IDS: ReadonlySet<string> = new Set([
   "g6_how_much_in_each_group_time",
   // Product-disabled (catalog/generators kept; removed from curriculum.ts).
   "g6_opposites_of_numbers",
+  // Proof/essay topic not suited to auto-generated drill worksheets
+  // (catalog/generator kept; removed from curriculum.ts).
+  "pc_mathematical_induction",
 ]);
 
 export function typeRequiresDiagram(typeId: string, apiFlag?: boolean): boolean {

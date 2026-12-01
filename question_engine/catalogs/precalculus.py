@@ -657,7 +657,7 @@ CATALOG: tuple[TypeCatalogEntry, ...] = (
         "Introduction to Calculus",
         "pc_motion_along_a_line",
         "Motion along a line",
-        generator="pc_motion_along_a_line",
+        generator="motion_along_a_line",
         instruction_latex="\\text{Solve the problem.}",
         instruction_text="Solve the problem.",
         count_default=5,

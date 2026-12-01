@@ -3,6 +3,13 @@
 export const QUESTION_DIFFICULTY_MIN = 0;
 export const QUESTION_DIFFICULTY_MAX = 25;
 export const QUESTION_DIFFICULTY_STEP = 1;
+/** Badge − / + moves by this fraction of the current difficulty. */
+export const QUESTION_DIFFICULTY_RELATIVE_STEP = 0.1;
+/**
+ * Smallest badge nudge. Ten percent of 0 is 0, so the bottom of the scale
+ * still moves by half a point.
+ */
+export const QUESTION_DIFFICULTY_MIN_NUDGE = 0.5;
 
 export type DifficultyDirection = "easier" | "harder";
 
@@ -47,6 +54,36 @@ export function stepQuestionDifficulty(current: number, direction: DifficultyDir
 export function canStepQuestionDifficulty(current: number, direction: DifficultyDirection): boolean {
   const base = clampQuestionDifficulty(current);
   return stepQuestionDifficulty(base, direction) !== base;
+}
+
+/** How far a badge − / + click moves. Ten percent of the current value, at least 0.5. */
+export function questionDifficultyNudge(current: number): number {
+  const base = clampQuestionDifficulty(current);
+  const raw = Math.max(base * QUESTION_DIFFICULTY_RELATIVE_STEP, QUESTION_DIFFICULTY_MIN_NUDGE);
+  return Math.round(raw * 10) / 10;
+}
+
+/** Move by about 10%. The result stays inside 0–25. */
+export function nudgeQuestionDifficulty(current: number, direction: DifficultyDirection): number {
+  const base = clampQuestionDifficulty(current);
+  const delta = questionDifficultyNudge(base);
+  const next = direction === "easier" ? base - delta : base + delta;
+  return clampQuestionDifficulty(next);
+}
+
+/** False when a 10% nudge would leave the difficulty unchanged. */
+export function canNudgeQuestionDifficulty(current: number, direction: DifficultyDirection): boolean {
+  const base = clampQuestionDifficulty(current);
+  return nudgeQuestionDifficulty(base, direction) !== base;
+}
+
+/** Parse a typed difficulty. Empty or non-numeric text does not produce a value. */
+export function parseQuestionDifficultyInput(value: string): number | null {
+  const text = value.trim();
+  if (text === "") return null;
+  const parsed = Number(text);
+  if (!Number.isFinite(parsed)) return null;
+  return clampQuestionDifficulty(parsed);
 }
 
 /**
@@ -147,6 +184,24 @@ export function adjustQuestionDifficulty(
   return {
     difficulty,
     settings: reseedForDifficulty(withQuestionDifficulty(settings, difficulty), difficulty),
+  };
+}
+
+/**
+ * Next settings for a badge edit: a typed value or a ±10% nudge.
+ * Returns null when the clamped value matches the difficulty already stored.
+ */
+export function applyQuestionDifficulty(
+  settings: Record<string, unknown>,
+  difficulty: number,
+): AdjustedQuestionDifficulty | null {
+  if (!Number.isFinite(difficulty)) return null;
+  const next = clampQuestionDifficulty(difficulty);
+  const current = readSettingsDifficulty(settings);
+  if (current != null && clampQuestionDifficulty(current) === next) return null;
+  return {
+    difficulty: next,
+    settings: reseedForDifficulty(withQuestionDifficulty(settings, next), next),
   };
 }
 

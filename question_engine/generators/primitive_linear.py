@@ -869,7 +869,7 @@ def factor_gcf_poly(topic: str, settings: dict) -> list[Question]:
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last), settings=settings,
+        metadata_builder=_meta_builder(last), settings=local,
     )
 
 

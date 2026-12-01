@@ -33,6 +33,7 @@ from question_engine.qa.topic_fit import (
     FAMILIES,
     evaluate_topic_fit,
     resolve_type_ids,
+    visual_sig,
 )
 
 OUT_ROOT = ROOT / "scripts" / "output" / "topic_fit"
@@ -115,6 +116,7 @@ def generate_for_entry(entry, tiers: tuple[str, ...], n: int) -> list[dict]:
                 # Included for incidental context only — not used by auto topic-fit flags.
                 row["answer_latex"] = (q.answer_latex or "").strip()
                 row["metadata_flags"] = _meta_flags(meta)
+                row["visual_sig"] = visual_sig(meta)
                 row["generation_settings"] = meta.get("generation_settings")
                 row["structure"] = extract_structure_meta(meta)
                 row["family"] = meta.get("family")
@@ -278,12 +280,14 @@ def main() -> int:
         errors_by_tier: dict[str, list[str]] = defaultdict(list)
         scaffolded_by_tier: dict[str, list[bool]] = defaultdict(list)
         answers_by_tier: dict[str, list[str]] = defaultdict(list)
+        visuals_by_tier: dict[str, list[str]] = defaultdict(list)
         for r in rows:
             tier = r["tier"]
             prompts_by_tier[tier].append(r.get("prompt_latex") or r.get("prompt_text") or "")
             errors_by_tier[tier].append(r.get("error") or "")
             scaffolded_by_tier[tier].append(bool(r.get("metadata_flags", {}).get("scaffolded")))
             answers_by_tier[tier].append(r.get("answer_latex") or "")
+            visuals_by_tier[tier].append(r.get("visual_sig") or "")
 
         result = evaluate_topic_fit(
             entry,
@@ -291,6 +295,7 @@ def main() -> int:
             errors_by_tier=dict(errors_by_tier),
             scaffolded_by_tier=dict(scaffolded_by_tier),
             answers_by_tier=dict(answers_by_tier),
+            visuals_by_tier=dict(visuals_by_tier),
         )
         flags.append(
             {

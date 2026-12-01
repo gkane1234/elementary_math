@@ -255,7 +255,7 @@ def polynomial_naming(topic: str, settings: dict) -> list[Question]:
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 
@@ -272,9 +272,6 @@ def polynomial_add_subtract(topic: str, settings: dict) -> list[Question]:
         )
 
         live = dict(local)
-        for k in ("seed", "difficulty", "_batch_index"):
-            if k in settings:
-                live[k] = settings[k]
         form, form_meta = _maybe_a2_poly_form(
             topic, live, "a2_polynomial_functions_adding_and_subtracting"
         )
@@ -335,7 +332,7 @@ def polynomial_add_subtract(topic: str, settings: dict) -> list[Question]:
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 
@@ -381,7 +378,7 @@ def polynomial_multiply(topic: str, settings: dict) -> list[Question]:
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 
@@ -425,7 +422,7 @@ def polynomial_multiply_special(topic: str, settings: dict) -> list[Question]:
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 
@@ -462,7 +459,7 @@ def evaluate_polynomial(topic: str, settings: dict) -> list[Question]:
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 
@@ -495,7 +492,7 @@ def poly_combine_like_terms(topic: str, settings: dict) -> list[Question]:
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 
@@ -529,7 +526,7 @@ def poly_expand_simplify(topic: str, settings: dict) -> list[Question]:
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 
@@ -708,7 +705,7 @@ def simplify_polynomials(topic: str, settings: dict) -> list[Question]:
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 
@@ -757,7 +754,7 @@ def factor_gcf_poly(topic: str, settings: dict) -> list[Question]:
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 
@@ -819,7 +816,7 @@ def quadratic_factoring(topic: str, settings: dict) -> list[Question]:
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 
@@ -892,7 +889,7 @@ def quadratic_factoring_equations(topic: str, settings: dict) -> list[Question]:
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 
@@ -961,7 +958,7 @@ def polynomial_factoring_special_cases(topic: str, settings: dict) -> list[Quest
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 
@@ -1009,7 +1006,7 @@ def polynomial_factoring_grouping(topic: str, settings: dict) -> list[Question]:
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 
@@ -1048,7 +1045,7 @@ def polynomial_factoring_sum_diff_cubes(topic: str, settings: dict) -> list[Ques
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 
@@ -1087,7 +1084,7 @@ def polynomial_factoring_quadratic_form(topic: str, settings: dict) -> list[Ques
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 
@@ -1161,7 +1158,7 @@ def polynomial_factoring_all_techniques(topic: str, settings: dict) -> list[Ques
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last, topic), settings=settings,
+        metadata_builder=_meta_builder(last, topic), settings=local,
     )
 
 

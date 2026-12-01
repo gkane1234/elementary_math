@@ -6,6 +6,7 @@ from .topic_fit import (
     looks_stub,
     ready_catalog_entries,
     resolve_type_ids,
+    visual_sig,
 )
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "looks_stub",
     "ready_catalog_entries",
     "resolve_type_ids",
+    "visual_sig",
 ]

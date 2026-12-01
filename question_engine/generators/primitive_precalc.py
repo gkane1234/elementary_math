@@ -48,8 +48,8 @@ def _skeleton_or_old(
     pack: str,
     default_leaf: str,
 ) -> list[Question]:
-    # Skeleton species are PC-catalog-driven; A2 shared keys stay on old path.
-    if not str(topic or "").startswith("pc_") or not use_skel(settings):
+    # Shared across PC and A2 (and any other course using these generator keys).
+    if not use_skel(settings):
         from question_engine.generators import precalc as _precalc_mod
 
         return _precalc_mod.GENERATORS[old_key](topic, settings)
@@ -76,7 +76,7 @@ def _skeleton_or_old(
         include_answer_key,
         build,
         metadata_builder=_meta_builder(last, topic, generator=generator, pack=pack),
-        settings=settings,
+        settings=local,
     )
 
 

@@ -29,6 +29,10 @@ _COIN_FRAMES: tuple[tuple[str, str, str], ...] = (
     ("register", "A cash register has {n} coins, all {d}", "A cash register holds only {d}"),
     ("pocket", "{who} has {n} coins in a pocket, all {d}", "{who} has only {d} in a pocket"),
     ("vending", "A vending change box has {n} coins, all {d}", "A vending change box holds only {d}"),
+    ("wallet", "{who}'s coin purse holds {n} coins, consisting of {d}", "{who}'s coin purse holds only {d}"),
+    ("drawer", "A desk drawer contains {n} coins made up of {d}", "A desk drawer holds only {d}"),
+    ("tip_jar", "A cafe tip jar has {n} coins in {d}", "A cafe tip jar has only {d}"),
+    ("box", "{who} saved {n} coins in a box, all {d}", "{who} saved only {d} in a box"),
 )
 
 _DENOM: dict[str, tuple[str, str, int]] = {
@@ -136,7 +140,7 @@ def sample_coin_wp(ctx: PrimitiveContext) -> WordProblemItem:
     for _ in range(12):
         try:
             spec = _build_coin_spec(ctx, ids)
-            return _render_coin(spec)
+            return _render_coin(spec, style_idx=ctx.rng.randrange(4))
         except ValueError:
             if not ids:
                 break
@@ -145,7 +149,7 @@ def sample_coin_wp(ctx: PrimitiveContext) -> WordProblemItem:
             ids.discard(drop)
             ctx.note_degraded(drop)
 
-    return _render_coin(_build_coin_spec(ctx, set()))
+    return _render_coin(_build_coin_spec(ctx, set()), style_idx=ctx.rng.randrange(4))
 
 
 @dataclass(frozen=True)
@@ -372,7 +376,7 @@ def _frame_intro(frame_id: str, *, name: str, total: int | None, denoms: str) ->
     return f"A jar contains only {denoms}"
 
 
-def _render_coin(spec: _CoinSpec) -> WordProblemItem:
+def _render_coin(spec: _CoinSpec, *, style_idx: int = 0) -> WordProblemItem:
     denoms = _denom_phrase(spec.denom_keys)
     cents_vals = [_DENOM[k][2] for k in spec.denom_keys]
     plurals = [_DENOM[k][1] for k in spec.denom_keys]
@@ -422,20 +426,31 @@ def _render_coin(spec: _CoinSpec) -> WordProblemItem:
 
     if spec.give_one_count:
         i = spec.known_idx
-        clauses_t.append(f"There are {spec.counts[i]} {plurals[i]}")
-        clauses_l.append(f"There are {spec.counts[i]} {plurals[i]}")
+        known_opts = (
+            f"There are {spec.counts[i]} {plurals[i]}",
+            f"Exactly {spec.counts[i]} of the coins are {plurals[i]}",
+            f"{spec.name} counts {spec.counts[i]} {plurals[i]}",
+        )
+        known_s = known_opts[style_idx % len(known_opts)]
+        clauses_t.append(known_s)
+        clauses_l.append(known_s)
 
     if spec.ratio_mult == 1 and len(spec.denom_keys) == 3:
         clauses_t.append(f"there are as many {plurals[2]} as {plurals[1]}")
         clauses_l.append(f"there are as many {plurals[2]} as {plurals[1]}")
     elif spec.ratio_mult is not None and spec.ratio_mult > 1:
         if spec.ratio_mult == 2:
-            rel = f"there are twice as many {plurals[0]} as {plurals[1]}"
-        else:
-            rel = (
-                f"there are {spec.ratio_mult} times as many {plurals[0]} "
-                f"as {plurals[1]}"
+            rel_opts = (
+                f"there are twice as many {plurals[0]} as {plurals[1]}",
+                f"the number of {plurals[0]} is double the number of {plurals[1]}",
             )
+            rel = rel_opts[style_idx % len(rel_opts)]
+        else:
+            rel_opts = (
+                f"there are {spec.ratio_mult} times as many {plurals[0]} as {plurals[1]}",
+                f"the count of {plurals[0]} is {spec.ratio_mult} times the count of {plurals[1]}",
+            )
+            rel = rel_opts[style_idx % len(rel_opts)]
         clauses_t.append(rel)
         clauses_l.append(rel)
 
@@ -451,24 +466,53 @@ def _render_coin(spec: _CoinSpec) -> WordProblemItem:
             more_sg = _DENOM[spec.denom_keys[0]][0]
         more_word = more_sg if spec.diff_k == 1 else more_pl
         verb = "is" if spec.diff_k == 1 else "are"
-        rel = f"there {verb} {spec.diff_k} more {more_word} than {less_pl}"
+        rel_opts = (
+            f"there {verb} {spec.diff_k} more {more_word} than {less_pl}",
+            f"the {more_pl} outnumber the {less_pl} by {spec.diff_k}",
+        )
+        rel = rel_opts[style_idx % len(rel_opts)]
         clauses_t.append(rel)
         clauses_l.append(rel)
 
     if spec.give_total_value:
         ml, mt = _money(value_cents)
-        clauses_t.append(f"the coins are worth {mt} in total")
-        clauses_l.append(f"the coins are worth {ml} in total")
+        val_t_opts = (
+            f"the coins are worth {mt} in total",
+            f"their combined value is {mt}",
+            f"altogether the coins total {mt}",
+            f"the total value of all the coins is {mt}",
+        )
+        val_l_opts = (
+            f"the coins are worth {ml} in total",
+            f"their combined value is {ml}",
+            f"altogether the coins total {ml}",
+            f"the total value of all the coins is {ml}",
+        )
+        idx = style_idx % len(val_t_opts)
+        clauses_t.append(val_t_opts[idx])
+        clauses_l.append(val_l_opts[idx])
 
     if spec.ask == "value":
-        clauses_t.append("What is the total value of the coins?")
-        clauses_l.append("What is the total value of the coins?")
+        ask_opts = (
+            "What is the total value of the coins?",
+            "Find the combined dollar value of all the coins?",
+        )
+        ask_s = ask_opts[style_idx % len(ask_opts)]
+        clauses_t.append(ask_s)
+        clauses_l.append(ask_s)
         ml, _ = _money(value_cents)
         answer = ml
     else:
         ask_pl = plurals[spec.ask_idx]
-        clauses_t.append(f"How many {ask_pl} are there?")
-        clauses_l.append(f"How many {ask_pl} are there?")
+        ask_opts = (
+            f"How many {ask_pl} are there?",
+            f"Find the number of {ask_pl}?",
+            f"How many {ask_pl} does the collection have?",
+            f"Determine how many {ask_pl} are in the collection?",
+        )
+        ask_s = ask_opts[style_idx % len(ask_opts)]
+        clauses_t.append(ask_s)
+        clauses_l.append(ask_s)
         answer = str(spec.counts[spec.ask_idx])
 
     text = _join_clauses(clauses_t)

@@ -1032,32 +1032,140 @@ def _exponential_equation_with_log(topic: str, settings: dict) -> list[Question]
     )
 
 
+def _seq_d(settings: dict) -> float:
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+
+    return settings_difficulty(settings, default=6.0)
+
+
+def _arith_explicit_latex(a1: int, d: int) -> str:
+    c = a1 - d
+    if d == 1:
+        lead = "n"
+    elif d == -1:
+        lead = "-n"
+    else:
+        lead = f"{d}n"
+    if c == 0:
+        return f"a_n = {lead}"
+    return f"a_n = {lead} + {c}" if c > 0 else f"a_n = {lead} - {abs(c)}"
+
+
+def _geom_explicit_latex(a1: int, r: int) -> str:
+    r_tex = f"({r})" if r < 0 else str(r)
+    if a1 == 1:
+        return f"a_n = {r_tex}^{{n-1}}"
+    if a1 == -1:
+        return f"a_n = -{r_tex}^{{n-1}}"
+    return f"a_n = {a1} \\cdot {r_tex}^{{n-1}}"
+
+
+def _sum_terms_latex(terms: list[int]) -> str:
+    parts: list[str] = []
+    for idx, t in enumerate(terms):
+        if idx == 0:
+            parts.append(str(t))
+        elif t < 0:
+            parts.append(f"- {abs(t)}")
+        else:
+            parts.append(f"+ {t}")
+    return " ".join(parts)
+
+
 def _sequence_arithmetic_nth_term(topic: str, settings: dict) -> list[Question]:
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
     params = sequence_params_from_settings(settings)
+    d_val = _seq_d(settings)
+    is_general = "general" in str(topic or "").lower()
 
     def build() -> tuple[str, str, str | None]:
         a1 = random.randint(params.first_term_min, params.first_term_max)
-        d = random.randint(params.common_diff_min, params.common_diff_max)
-        while d == 0:
-            d = random.randint(params.common_diff_min, params.common_diff_max)
+        step = random.randint(params.common_diff_min, params.common_diff_max)
+        while step == 0:
+            step = random.randint(params.common_diff_min, params.common_diff_max)
         n = random.randint(params.nth_min, params.nth_max)
-        an = a1 + (n - 1) * d
-        prompt = (
-            f"\\text{{Find the }} {n}^{{\\text{{th}}}} \\text{{ term of the arithmetic sequence "
-            f"with }} a_1 = {a1} \\text{{ and }} d = {d}."
-        )
-        answer = str(an) if include_answer_key else None
-        return prompt, f"arithmetic a_{n}", answer
+        an = a1 + (n - 1) * step
 
-    return _make_questions(topic, count, include_answer_key, build)
+        modes = ["find_nth_params", "find_nth_list"]
+        if d_val >= 4.0:
+            modes.append("explicit_formula")
+        if d_val >= 6.0:
+            modes.append("recursive_formula")
+        if d_val >= 8.0:
+            modes.append("find_nth_from_ak")
+        if is_general and d_val >= 6.0:
+            modes.append("general_pattern")
+        mode = random.choice(modes)
+
+        if mode == "find_nth_list":
+            terms = ", ".join(str(a1 + i * step) for i in range(4))
+            prompt = (
+                rf"\text{{Find the }} {n}^{{\text{{th}}}} \text{{ term of the arithmetic sequence: }} "
+                rf"{terms}, \dots"
+            )
+            answer = str(an)
+        elif mode == "explicit_formula":
+            terms = ", ".join(str(a1 + i * step) for i in range(4))
+            prompt = (
+                rf"\text{{Write an explicit formula for the }} n^{{\text{{th}}}} \text{{ term of the sequence: }} "
+                rf"{terms}, \dots"
+            )
+            answer = _arith_explicit_latex(a1, step)
+        elif mode == "recursive_formula":
+            terms = ", ".join(str(a1 + i * step) for i in range(4))
+            prompt = (
+                rf"\text{{Write a recursive formula for the arithmetic sequence: }} "
+                rf"{terms}, \dots"
+            )
+            op_s = f"+ {step}" if step > 0 else f"- {abs(step)}"
+            answer = rf"a_1 = {a1},\ a_n = a_{{n-1}} {op_s}"
+        elif mode == "find_nth_from_ak":
+            k = random.randint(2, max(2, min(6, n - 1))) if n > 2 else 2
+            if n <= k:
+                n = k + random.randint(2, 6)
+                an = a1 + (n - 1) * step
+            ak = a1 + (k - 1) * step
+            if d_val >= 14.0 and random.random() < 0.5:
+                j = k + random.randint(2, 4)
+                if j == n:
+                    j += 1
+                aj = a1 + (j - 1) * step
+                prompt = (
+                    rf"\text{{In an arithmetic sequence, }} a_{{{k}}} = {ak} \text{{ and }} "
+                    rf"a_{{{j}}} = {aj}. \text{{ Find }} a_{{{n}}}."
+                )
+            else:
+                prompt = (
+                    rf"\text{{In an arithmetic sequence, }} a_{{{k}}} = {ak} \text{{ and }} "
+                    rf"d = {step}. \text{{ Find the }} {n}^{{\text{{th}}}} \text{{ term}}."
+                )
+            answer = str(an)
+        elif mode == "general_pattern":
+            c = random.randint(-4, 6)
+            listed = ", ".join(str(i * i + c) for i in range(1, 5))
+            prompt = (
+                rf"\text{{Find the }} {n}^{{\text{{th}}}} \text{{ term of the sequence: }} "
+                rf"{listed}, \dots"
+            )
+            answer = str(n * n + c)
+        else:
+            prompt = (
+                f"\\text{{Find the }} {n}^{{\\text{{th}}}} \\text{{ term of the arithmetic sequence "
+                f"with }} a_1 = {a1} \\text{{ and }} d = {step}."
+            )
+            answer = str(an)
+
+        return prompt, f"arithmetic a_{n}", answer if include_answer_key else None
+
+    return _make_questions(topic, count, include_answer_key, build, settings=settings)
 
 
 def _sequence_geometric_nth_term(topic: str, settings: dict) -> list[Question]:
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
     params = sequence_params_from_settings(settings)
+    d_val = _seq_d(settings)
 
     def build() -> tuple[str, str, str | None]:
         a1 = random.randint(params.first_term_min, params.first_term_max)
@@ -1067,29 +1175,81 @@ def _sequence_geometric_nth_term(topic: str, settings: dict) -> list[Question]:
         if not params.allow_negative_ratio:
             lo, hi = max(1, lo), max(1, hi)
         r = random.randint(lo, hi)
-        while r in (0, 1):
+        while r in (0, 1, -1):
             r = random.randint(lo, hi)
         n = random.randint(params.nth_min, params.nth_max)
         an = a1 * (r ** (n - 1))
-        prompt = (
-            f"\\text{{Find the }} {n}^{{\\text{{th}}}} \\text{{ term of the geometric sequence "
-            f"with }} a_1 = {a1} \\text{{ and }} r = {r}."
-        )
-        answer = str(an) if include_answer_key else None
-        return prompt, f"geometric a_{n}", answer
 
-    return _make_questions(topic, count, include_answer_key, build)
+        modes = ["find_nth_params", "find_nth_list"]
+        if d_val >= 4.0:
+            modes.append("explicit_formula")
+        if d_val >= 6.0:
+            modes.append("recursive_formula")
+        if d_val >= 8.0:
+            modes.append("find_nth_from_ak")
+        mode = random.choice(modes)
+
+        if mode == "find_nth_list":
+            terms = ", ".join(str(a1 * (r ** i)) for i in range(4))
+            prompt = (
+                rf"\text{{Find the }} {n}^{{\text{{th}}}} \text{{ term of the geometric sequence: }} "
+                rf"{terms}, \dots"
+            )
+            answer = str(an)
+        elif mode == "explicit_formula":
+            terms = ", ".join(str(a1 * (r ** i)) for i in range(4))
+            prompt = (
+                rf"\text{{Write an explicit formula for the }} n^{{\text{{th}}}} \text{{ term of the geometric sequence: }} "
+                rf"{terms}, \dots"
+            )
+            answer = _geom_explicit_latex(a1, r)
+        elif mode == "recursive_formula":
+            terms = ", ".join(str(a1 * (r ** i)) for i in range(4))
+            prompt = (
+                rf"\text{{Write a recursive formula for the geometric sequence: }} "
+                rf"{terms}, \dots"
+            )
+            r_tex = f"({r})" if r < 0 else str(r)
+            answer = rf"a_1 = {a1},\ a_n = {r_tex} \cdot a_{{n-1}}"
+        elif mode == "find_nth_from_ak":
+            k = random.randint(2, max(2, min(4, n - 1))) if n > 2 else 2
+            if n <= k:
+                n = k + random.randint(2, 4)
+                an = a1 * (r ** (n - 1))
+            ak = a1 * (r ** (k - 1))
+            prompt = (
+                rf"\text{{In a geometric sequence, }} a_{{{k}}} = {ak} \text{{ and }} "
+                rf"r = {r}. \text{{ Find the }} {n}^{{\text{{th}}}} \text{{ term}}."
+            )
+            answer = str(an)
+        else:
+            prompt = (
+                f"\\text{{Find the }} {n}^{{\\text{{th}}}} \\text{{ term of the geometric sequence "
+                f"with }} a_1 = {a1} \\text{{ and }} r = {r}."
+            )
+            answer = str(an)
+
+        return prompt, f"geometric a_{n}", answer if include_answer_key else None
+
+    return _make_questions(topic, count, include_answer_key, build, settings=settings)
 
 
 def _sequence_arithmetic_geometric_mean(topic: str, settings: dict) -> list[Question]:
-    """Find the arithmetic or geometric mean between two numbers."""
+    """Find arithmetic/geometric means or insert missing sequence terms."""
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
     params = sequence_params_from_settings(settings)
+    d_val = _seq_d(settings)
 
     def build() -> tuple[str, str, str | None]:
-        use_geo = random.choice([True, False])
-        if use_geo:
+        modes = ["arith_mean", "geo_mean"]
+        if d_val >= 6.0:
+            modes.append("insert_arith_means")
+        if d_val >= 8.0:
+            modes.append("insert_geo_means")
+        mode = random.choice(modes)
+
+        if mode == "geo_mean":
             a = random.randint(1, max(2, abs(params.first_term_max)))
             lo, hi = params.common_ratio_min, params.common_ratio_max
             if not params.allow_negative_ratio:
@@ -1098,67 +1258,176 @@ def _sequence_arithmetic_geometric_mean(topic: str, settings: dict) -> list[Ques
             while r in (0, 1, -1):
                 r = random.randint(lo, hi)
             c = a * r * r
-            prompt = (
-                rf"\text{{Find the geometric mean of }} {a} \text{{ and }} {c}."
-            )
+            prompt = rf"\text{{Find the geometric mean of }} {a} \text{{ and }} {c}."
             answer = str(abs(a * r))
+        elif mode == "insert_arith_means":
+            a1 = random.randint(params.first_term_min, params.first_term_max)
+            step = random.randint(params.common_diff_min, params.common_diff_max)
+            while step == 0:
+                step = random.randint(params.common_diff_min, params.common_diff_max)
+            n_means = 2 if d_val >= 10.0 and random.random() < 0.6 else 1
+            if n_means == 1:
+                a3 = a1 + 2 * step
+                prompt = rf"\text{{Find the missing term in the arithmetic sequence: }} {a1},\ \text{{\_\_\_}},\ {a3}."
+                answer = str(a1 + step)
+            else:
+                a4 = a1 + 3 * step
+                prompt = (
+                    rf"\text{{Find the two arithmetic means between }} {a1} \text{{ and }} {a4}."
+                )
+                answer = f"{a1 + step},\\ {a1 + 2 * step}"
+        elif mode == "insert_geo_means":
+            a1 = random.randint(1, max(2, min(6, abs(params.first_term_max))))
+            r = random.randint(2, max(2, min(4, params.common_ratio_max)))
+            n_means = 2 if d_val >= 12.0 and random.random() < 0.6 else 1
+            if n_means == 1:
+                a3 = a1 * r * r
+                prompt = rf"\text{{Find the positive missing term in the geometric sequence: }} {a1},\ \text{{\_\_\_}},\ {a3}."
+                answer = str(a1 * r)
+            else:
+                a4 = a1 * (r ** 3)
+                prompt = (
+                    rf"\text{{Find the two geometric means between }} {a1} \text{{ and }} {a4}."
+                )
+                answer = f"{a1 * r},\\ {a1 * r * r}"
         else:
             a = random.randint(params.first_term_min, params.first_term_max)
             c = random.randint(params.first_term_min, params.first_term_max)
             while c == a:
                 c = random.randint(params.first_term_min, params.first_term_max)
-            prompt = (
-                rf"\text{{Find the arithmetic mean of }} {a} \text{{ and }} {c}."
-            )
+            prompt = rf"\text{{Find the arithmetic mean of }} {a} \text{{ and }} {c}."
             mean = Fraction(a + c, 2)
             answer = frac_latex(mean) if mean.denominator != 1 else str(mean.numerator)
         return prompt, "arithmetic or geometric mean", answer if include_answer_key else None
 
-    return _make_questions(topic, count, include_answer_key, build)
+    return _make_questions(topic, count, include_answer_key, build, settings=settings)
 
 
 def _sequence_arithmetic_series(topic: str, settings: dict) -> list[Question]:
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
     params = sequence_params_from_settings(settings)
+    d_val = _seq_d(settings)
 
     def build() -> tuple[str, str, str | None]:
         a1 = random.randint(params.first_term_min, params.first_term_max)
-        d = random.randint(params.common_diff_min, params.common_diff_max)
-        while d == 0:
-            d = random.randint(params.common_diff_min, params.common_diff_max)
+        step = random.randint(params.common_diff_min, params.common_diff_max)
+        while step == 0:
+            step = random.randint(params.common_diff_min, params.common_diff_max)
         n = random.randint(max(3, params.nth_min), max(4, params.nth_max))
-        an = a1 + (n - 1) * d
+        an = a1 + (n - 1) * step
         total = n * (a1 + an) // 2
-        prompt = (
-            rf"\text{{Find the sum of the first }} {n} \text{{ terms of the arithmetic "
-            rf"sequence with }} a_1 = {a1} \text{{ and }} d = {d}."
-        )
-        return prompt, f"arithmetic series S_{n}", str(total) if include_answer_key else None
 
-    return _make_questions(topic, count, include_answer_key, build)
+        modes = ["from_a1_d"]
+        if d_val >= 4.0:
+            modes.append("from_a1_an")
+        if d_val >= 6.0:
+            modes.append("listed_series")
+        if d_val >= 8.0:
+            modes.append("sigma")
+        if d_val >= 12.0:
+            modes.append("find_a1")
+        mode = random.choice(modes)
+
+        if mode == "from_a1_an":
+            prompt = (
+                rf"\text{{Find }} S_{{{n}}} \text{{ for the arithmetic series with }} "
+                rf"a_1 = {a1},\ a_{{{n}}} = {an}, \text{{ and }} n = {n}."
+            )
+            answer = str(total)
+        elif mode == "listed_series":
+            shown = [a1, a1 + step, a1 + 2 * step]
+            end_s = f"+ ({an})" if an < 0 else f"+ {an}"
+            prompt = (
+                rf"\text{{Evaluate the arithmetic series: }} "
+                rf"{_sum_terms_latex(shown)} + \dots {end_s}."
+            )
+            answer = str(total)
+        elif mode == "sigma":
+            c = a1 - step
+            if step == 1:
+                body = "k"
+            elif step == -1:
+                body = "-k"
+            else:
+                body = f"{step}k"
+            if c > 0:
+                body = f"{body} + {c}"
+            elif c < 0:
+                body = f"{body} - {abs(c)}"
+            prompt = rf"\text{{Evaluate: }} \sum_{{k=1}}^{{{n}}} \left({body}\right)"
+            answer = str(total)
+        elif mode == "find_a1":
+            prompt = (
+                rf"\text{{An arithmetic series has }} S_{{{n}}} = {total},\ "
+                rf"d = {step}, \text{{ and }} n = {n}. \text{{ Find }} a_1."
+            )
+            answer = str(a1)
+        else:
+            prompt = (
+                rf"\text{{Find the sum of the first }} {n} \text{{ terms of the arithmetic "
+                rf"sequence with }} a_1 = {a1} \text{{ and }} d = {step}."
+            )
+            answer = str(total)
+        return prompt, f"arithmetic series S_{n}", answer if include_answer_key else None
+
+    return _make_questions(topic, count, include_answer_key, build, settings=settings)
 
 
 def _sequence_geometric_series(topic: str, settings: dict) -> list[Question]:
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
-    params = sequence_params_from_settings(settings)
+    d_val = _seq_d(settings)
 
     def build() -> tuple[str, str, str | None]:
         a1 = random.randint(1, 5)
         r = random.choice([2, 3, -2, -3])
-        n = random.randint(3, 6)
-        if r == 1:
-            total = n * a1
-        else:
-            total = a1 * (r**n - 1) // (r - 1)
-        prompt = (
-            rf"\text{{Find the sum of the first }} {n} \text{{ terms of the geometric "
-            rf"sequence with }} a_1 = {a1} \text{{ and }} r = {r}."
-        )
-        return prompt, f"geometric series S_{n}", str(total) if include_answer_key else None
+        n = random.randint(3, 6 if d_val < 12.0 else 7)
+        total = n * a1 if r == 1 else a1 * (r**n - 1) // (r - 1)
 
-    return _make_questions(topic, count, include_answer_key, build)
+        modes = ["from_a1_r"]
+        if d_val >= 4.0:
+            modes.append("listed_series")
+        if d_val >= 8.0:
+            modes.append("sigma")
+        if d_val >= 10.0:
+            modes.append("infinite")
+        mode = random.choice(modes)
+
+        if mode == "listed_series":
+            terms = [a1 * (r**i) for i in range(3)]
+            last = a1 * (r ** (n - 1))
+            end_s = f"+ ({last})" if last < 0 else f"+ {last}"
+            prompt = (
+                rf"\text{{Evaluate the geometric series: }} "
+                rf"{_sum_terms_latex(terms)} + \dots {end_s}."
+            )
+            answer = str(total)
+        elif mode == "sigma":
+            r_tex = f"({r})" if r < 0 else str(r)
+            term_tex = f"{r_tex}^{{k-1}}" if a1 == 1 else f"{a1}\\cdot {r_tex}^{{k-1}}"
+            prompt = rf"\text{{Evaluate: }} \sum_{{k=1}}^{{{n}}} {term_tex}"
+            answer = str(total)
+        elif mode == "infinite":
+            a_inf = random.randint(2, 9)
+            den = random.choice([2, 3, 4, 5])
+            sign = random.choice([1, -1]) if d_val >= 14.0 else 1
+            r_frac = Fraction(sign, den)
+            s_inf = Fraction(a_inf) / (1 - r_frac)
+            r_disp = frac_latex(r_frac)
+            if sign < 0:
+                r_disp = rf"\left({r_disp}\right)"
+            prompt = rf"\text{{Find the sum of the infinite geometric series: }} \sum_{{k=0}}^{{\infty}} {a_inf}\left({frac_latex(r_frac)}\right)^{{k}}"
+            answer = frac_latex(s_inf)
+        else:
+            prompt = (
+                rf"\text{{Find the sum of the first }} {n} \text{{ terms of the geometric "
+                rf"sequence with }} a_1 = {a1} \text{{ and }} r = {r}."
+            )
+            answer = str(total)
+        return prompt, f"geometric series S_{n}", answer if include_answer_key else None
+
+    return _make_questions(topic, count, include_answer_key, build, settings=settings)
 
 
 def _trig_sum_difference(topic: str, settings: dict) -> list[Question]:

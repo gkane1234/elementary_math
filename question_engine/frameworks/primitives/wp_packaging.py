@@ -838,25 +838,63 @@ def _fill_money_two(
     price = _ri(ctx, 2, mul_hi)
     count = _ri(ctx, 2, sol_hi)
     fee = _ri(ctx, 1, 8)
-    total = price * count + fee
+    flavor = ctx.rng.choice(
+        ("unit_plus_fee", "unit_minus_coupon", "hourly_service", "membership")
+    )
     s = Fraction(count)
     a = Fraction(price)
-    b = Fraction(fee)
-    rhs = Fraction(total)
-    fee_item = ctx.rng.choice(_FEE_ITEMS)
-    latex, text = compose_story(
-        f"{name} buys {things} at ${price} each and a ${fee} {fee_item}. "
-        f"The total is ${total}. How many {things} did {name} buy?"
-    )
+    if flavor == "unit_minus_coupon":
+        total = price * count - fee
+        if total <= 0:
+            fee = 1
+            total = price * count - fee
+        b = Fraction(-fee)
+        rhs = Fraction(total)
+        latex, text = compose_story(
+            f"{name} buys {things} at ${price} each and uses a ${fee} discount coupon. "
+            f"After the discount, the total is ${total} (which is ${fee} less than full price). "
+            f"How many {things} did {name} buy?"
+        )
+        units = things
+    elif flavor == "hourly_service":
+        total = price * count + fee
+        b = Fraction(fee)
+        rhs = Fraction(total)
+        service = ctx.rng.choice(("tutor", "plumber", "electrician", "mechanic"))
+        latex, text = compose_story(
+            f"A {service} charges a ${fee} visit fee plus ${price} each hour. "
+            f"If {name}'s bill was ${total}, how many hours did the {service} work?"
+        )
+        units = "hours"
+    elif flavor == "membership":
+        total = price * count + fee
+        b = Fraction(fee)
+        rhs = Fraction(total)
+        club = ctx.rng.choice(("gym", "music club", "climbing studio", "streaming plan"))
+        latex, text = compose_story(
+            f"Joining a {club} costs a ${fee} sign-up fee plus ${price} each month. "
+            f"{name} has paid ${total} in total. How many months has {name} been a member?"
+        )
+        units = "months"
+    else:
+        total = price * count + fee
+        b = Fraction(fee)
+        rhs = Fraction(total)
+        fee_item = ctx.rng.choice(_FEE_ITEMS)
+        latex, text = compose_story(
+            f"{name} buys {things} at ${price} each and a ${fee} {fee_item}. "
+            f"The total is ${total}. How many {things} did {name} buy?"
+        )
+        units = things
     eq = _slot_eq(ctx, s=s, leading=a, trans=("add", "mul"), steps="two", rhs=rhs)
     story = PackedStory(
         latex=latex,
         text=text,
-        answer_latex=_answer_eq(s, units=things),
+        answer_latex=_answer_eq(s, units=units),
         frame_id="money_two_step",
-        variant="unit_plus_fee",
+        variant=flavor,
         hidden_eq=_hidden_two(eq, a, b, rhs),
-        units=things,
+        units=units,
     )
     return story, eq
 
@@ -864,31 +902,42 @@ def _fill_money_two(
 def _fill_compare_twice(
     ctx: PrimitiveContext, name: str, things: str
 ) -> tuple[PackedStory, SlotEq]:
-    """IA §2.2 Ex 2.14: three more than twice the notebooks."""
-    _a, _m, sol_hi, _ft = _ranges(ctx)
+    """IA §2.2 Ex 2.14: k more/less than m times the notebooks."""
+    _a, _m, sol_hi, ft = _ranges(ctx)
     n = _ri(ctx, 2, sol_hi)
     extra = _ri(ctx, 1, 8)
-    twice = 2
-    known = twice * n + extra
+    mult = 3 if ft >= 1 and ctx.rng.random() < 0.4 else 2
+    sub_mode = ctx.rng.random() < 0.45 and mult * n > extra
+    known = mult * n - extra if sub_mode else mult * n + extra
     s = Fraction(n)
-    a = Fraction(twice)
-    b = Fraction(extra)
+    a = Fraction(mult)
+    b = Fraction(-extra if sub_mode else extra)
     rhs = Fraction(known)
-    known_items = ctx.rng.choice(("textbooks", "puzzles", "stickers"))
+    known_items = ctx.rng.choice(("textbooks", "puzzles", "stickers", "posters"))
     if known_items == things:
         known_items = "textbooks"
-    latex, text = compose_story(
-        f"The number of {known_items} {name} bought was {extra} more than twice "
-        f"the number of {things}. {name} bought {known} {known_items}. "
-        f"How many {things} were there?"
-    )
+    mult_word = "twice" if mult == 2 else "three times"
+    if sub_mode:
+        latex, text = compose_story(
+            f"The number of {known_items} {name} bought was {extra} less than {mult_word} "
+            f"the number of {things}. {name} bought {known} {known_items}. "
+            f"How many {things} did {name} buy?"
+        )
+        variant = "twice_less"
+    else:
+        latex, text = compose_story(
+            f"The number of {known_items} {name} bought was {extra} more than {mult_word} "
+            f"the number of {things}. {name} bought {known} {known_items}. "
+            f"How many {things} were there?"
+        )
+        variant = "twice_more"
     eq = _slot_eq(ctx, s=s, leading=a, trans=("add", "mul"), steps="two", rhs=rhs)
     story = PackedStory(
         latex=latex,
         text=text,
         answer_latex=_answer_eq(s, units=things),
         frame_id="compare_twice",
-        variant="twice_more",
+        variant=variant,
         hidden_eq=_hidden_two(eq, a, b, rhs),
         units=things,
     )
@@ -896,28 +945,42 @@ def _fill_compare_twice(
 
 
 def _fill_earnings_two(ctx: PrimitiveContext, name: str) -> tuple[PackedStory, SlotEq]:
-    """IA §2.2 Ex 2.19 scaled: together T; one earns k less than twice the other."""
+    """IA §2.2 Ex 2.19 scaled: together T; one has k more/less than twice the other."""
     other = pick_name(rng=ctx.rng, exclude=[name])
     _a, _m, sol_hi, _ft = _ranges(ctx)
     b_earn = _ri(ctx, 4, max(8, sol_hi))
     k = _ri(ctx, 1, min(6, b_earn))
-    a_earn = 2 * b_earn - k
-    together = a_earn + b_earn  # 3b - k
+    add_mode = ctx.rng.random() < 0.4
+    a_earn = 2 * b_earn + k if add_mode else 2 * b_earn - k
+    together = a_earn + b_earn
     s = Fraction(b_earn)
     leading = Fraction(3)
-    b = Fraction(-k)
+    b = Fraction(k if add_mode else -k)
     rhs = Fraction(together)
-    latex, text = compose_story(
-        f"{name} and {other} together earn ${together}. {name} earns ${k} less "
-        f"than twice what {other} earns. How much does {other} earn?"
-    )
+    ask_first = ctx.rng.random() < 0.4
+    if ask_first:
+        s = Fraction(a_earn)
+    who_ask = name if ask_first else other
+    if add_mode:
+        latex, text = compose_story(
+            f"{name} and {other} together earn ${together}. {name} earns ${k} more "
+            f"than twice what {other} earns (i.e. {k} more than twice {other}'s share). "
+            f"How much does {who_ask} earn?"
+        )
+        variant = "twice_more"
+    else:
+        latex, text = compose_story(
+            f"{name} and {other} together earn ${together}. {name} earns ${k} less "
+            f"than twice what {other} earns. How much does {who_ask} earn?"
+        )
+        variant = "twice_less"
     eq = _slot_eq(ctx, s=s, leading=leading, trans=("add", "mul"), steps="two", rhs=rhs)
     story = PackedStory(
         latex=latex,
         text=text,
         answer_latex=_answer_eq(s, units="$"),
         frame_id="earnings_two_step",
-        variant="twice_less",
+        variant=variant,
         hidden_eq=_hidden_two(eq, leading, b, rhs),
         units="$",
     )
@@ -1256,7 +1319,7 @@ def _use_similar_diagram(settings: dict[str, Any]) -> bool:
 
 
 def _package_systems(ctx: PrimitiveContext) -> WordProblemItem:
-    """OpenStax EA §5.4 applications — number, tickets, rectangle, opposite-direction.
+    """OpenStax EA §5.4 applications — number, tickets/items, geometry, motion, mixture.
 
     D=0 stays number or tickets with small positive ints. Does not dump a
     ``cases`` environment into the prompt. Opt out with ``use_legacy_systems``.
@@ -1268,7 +1331,7 @@ def _package_systems(ctx: PrimitiveContext) -> WordProblemItem:
     rng = ctx.rng
     ids = ["sys_number", "sys_tickets"]
     if ft >= 1:
-        ids.extend(["sys_geometry", "sys_motion"])
+        ids.extend(["sys_geometry", "sys_motion", "sys_mixture"])
     fid = str(rng.choice(ids))
     name = pick_name(rng=ctx.rng)
 
@@ -1277,15 +1340,29 @@ def _package_systems(ctx: PrimitiveContext) -> WordProblemItem:
         more = _ri(ctx, 2, 5 + nt)
         larger = smaller + more
         total = smaller + larger
-        latex, text = compose_story(
-            "The sum of two numbers is ",
-            Fraction(total),
-            ". One number is ",
-            Fraction(more),
-            " more than the other. Find the two numbers.",
-        )
+        variant = rng.choice(("sum_diff", "sum_times") if d >= 4.0 else ("sum_diff",))
+        if variant == "sum_times":
+            mult = rng.choice((2, 3))
+            larger = mult * smaller + more
+            total = smaller + larger
+            latex, text = compose_story(
+                "The sum of two numbers is ",
+                Fraction(total),
+                f". The larger number is ",
+                Fraction(more),
+                f" more than {mult} times the smaller number. Find the two numbers.",
+            )
+            hidden = rf"x + y = {total},\ y = {mult}x + {more}"
+        else:
+            latex, text = compose_story(
+                "The sum of two numbers is ",
+                Fraction(total),
+                ". One number is ",
+                Fraction(more),
+                " more than the other. Find the two numbers.",
+            )
+            hidden = rf"x + y = {total},\ y = x + {more}"
         ans = rf"{smaller} \text{{ and }} {larger}"
-        hidden = rf"x + y = {total},\ y = x + {more}"
     elif fid == "sys_tickets":
         adults = _ri(ctx, 2, 5 + nt)
         children = _ri(ctx, 2, 6 + nt)
@@ -1293,47 +1370,111 @@ def _package_systems(ctx: PrimitiveContext) -> WordProblemItem:
         c_price = int(rng.choice((4, 5, 6, 7)))
         sold = adults + children
         total = a_price * adults + c_price * children
-        latex, text = compose_story(
-            f"{name} sold {sold} tickets for a total of ${total}. "
-            f"Adult tickets cost ${a_price} and child tickets cost ${c_price}. "
-            "How many adult tickets and how many child tickets were sold?"
-        )
-        ans = rf"{adults} \text{{ adult}},\ {children} \text{{ child}}"
+        sub = rng.choice(("tickets", "cafe", "supplies"))
+        if sub == "cafe":
+            latex, text = compose_story(
+                f"A cafe sold {sold} drinks for a total of ${total}. "
+                f"Smoothies cost ${a_price} and teas cost ${c_price}. "
+                "How many smoothies and how many teas were sold?"
+            )
+            ans = rf"{adults} \text{{ smoothies}},\ {children} \text{{ teas}}"
+        elif sub == "supplies":
+            latex, text = compose_story(
+                f"{name} bought {sold} art supplies for ${total}. "
+                f"Sketchbooks cost ${a_price} each and marker sets cost ${c_price} each. "
+                "How many sketchbooks and how many marker sets did "
+                f"{name} buy?"
+            )
+            ans = rf"{adults} \text{{ sketchbooks}},\ {children} \text{{ marker sets}}"
+        else:
+            latex, text = compose_story(
+                f"{name} sold {sold} tickets for a total of ${total}. "
+                f"Adult tickets cost ${a_price} and child tickets cost ${c_price}. "
+                "How many adult tickets and how many child tickets were sold?"
+            )
+            ans = rf"{adults} \text{{ adult}},\ {children} \text{{ child}}"
         hidden = (
             rf"a + c = {sold},\ {a_price}a + {c_price}c = {total}"
         )
     elif fid == "sys_geometry":
-        width = _ri(ctx, 3, 8 + nt)
-        extra = _ri(ctx, 2, 6 + nt)
-        length = width + extra
-        peri = 2 * (length + width)
+        if rng.random() < 0.45:
+            # Complementary or supplementary angles
+            is_supp = rng.random() < 0.5
+            sum_deg = 180 if is_supp else 90
+            kind_w = "supplementary" if is_supp else "complementary"
+            small_ang = _ri(ctx, 15, 38)
+            diff_deg = sum_deg - 2 * small_ang
+            large_ang = small_ang + diff_deg
+            latex, text = compose_story(
+                f"Two angles are {kind_w}. The larger angle measures ",
+                Fraction(diff_deg),
+                " degrees more than the smaller angle. Find the measures of both angles.",
+            )
+            ans = rf"{small_ang}^\circ \text{{ and }} {large_ang}^\circ"
+            hidden = rf"x + y = {sum_deg},\ y = x + {diff_deg}"
+        else:
+            width = _ri(ctx, 3, 8 + nt)
+            extra = _ri(ctx, 2, 6 + nt)
+            length = width + extra
+            peri = 2 * (length + width)
+            latex, text = compose_story(
+                "The length of a rectangle is ",
+                Fraction(extra),
+                " inches more than the width. The perimeter is ",
+                Fraction(peri),
+                " inches. Find the length and the width.",
+            )
+            ans = rf"{length} \text{{ in by }} {width} \text{{ in}}"
+            hidden = rf"L = W + {extra},\ 2L + 2W = {peri}"
+    elif fid == "sys_mixture":
+        # Two-rate investment or coffee blend system
+        w1 = _ri(ctx, 3, 8 + nt)
+        w2 = _ri(ctx, 3, 8 + nt)
+        c1 = int(rng.choice((4, 5, 6)))
+        c2 = int(rng.choice((8, 9, 10, 12)))
+        total_w = w1 + w2
+        total_cost = w1 * c1 + w2 * c2
         latex, text = compose_story(
-            "The length of a rectangle is ",
-            Fraction(extra),
-            " inches more than the width. The perimeter is ",
-            Fraction(peri),
-            " inches. Find the length and the width.",
+            f"{name} blends {total_w} lb of coffee using beans at ${c1} per lb and "
+            f"beans at ${c2} per lb for a total cost of ${total_cost}. "
+            "How many pounds of each type of bean were used?"
         )
-        ans = rf"{length} \text{{ in by }} {width} \text{{ in}}"
-        hidden = rf"L = W + {extra},\ 2L + 2W = {peri}"
+        ans = rf"{w1} \text{{ lb at }}\${c1},\ {w2} \text{{ lb at }}\${c2}"
+        hidden = rf"x + y = {total_w},\ {c1}x + {c2}y = {total_cost}"
     else:
-        slow = _ri(ctx, 30, 50 + 5 * nt)
-        extra = int(rng.choice((10, 15, 20, 25)))
-        fast = slow + extra
-        hours = int(rng.choice((2, 3, 4)))
-        dist = (slow + fast) * hours
-        latex, text = compose_story(
-            f"Two cars leave at the same time in opposite directions. "
-            f"One travels ",
-            Fraction(extra),
-            " mph faster than the other. After ",
-            Fraction(hours),
-            " hours they are ",
-            Fraction(dist),
-            " miles apart. Find the two speeds.",
-        )
-        ans = rf"{slow} \text{{ mph and }} {fast} \text{{ mph}}"
-        hidden = rf"r + (r + {extra}) = {slow + fast},\ ({slow}+{fast})({hours}) = {dist}"
+        if d >= 12.0 and rng.random() < 0.45:
+            # Boat with/against current
+            still = _ri(ctx, 10, 22)
+            curr = _ri(ctx, 2, 5)
+            t_down = rng.choice((2, 3))
+            t_up = rng.choice((3, 4))
+            d_down = (still + curr) * t_down
+            d_up = (still - curr) * t_up
+            latex, text = compose_story(
+                f"A boat travels {d_down} miles downstream in {t_down} hours and "
+                f"{d_up} miles upstream in {t_up} hours. Find the boat's speed in still water "
+                "and the speed of the current."
+            )
+            ans = rf"{still} \text{{ mph (boat)}},\ {curr} \text{{ mph (current)}}"
+            hidden = rf"(b+c)({t_down}) = {d_down},\ (b-c)({t_up}) = {d_up}"
+        else:
+            slow = _ri(ctx, 30, 50 + 5 * nt)
+            extra = int(rng.choice((10, 15, 20, 25)))
+            fast = slow + extra
+            hours = int(rng.choice((2, 3, 4)))
+            dist = (slow + fast) * hours
+            latex, text = compose_story(
+                f"Two cars leave at the same time in opposite directions. "
+                f"One travels ",
+                Fraction(extra),
+                " mph faster than the other. After ",
+                Fraction(hours),
+                " hours they are ",
+                Fraction(dist),
+                " miles apart. Find the two speeds.",
+            )
+            ans = rf"{slow} \text{{ mph and }} {fast} \text{{ mph}}"
+            hidden = rf"r + (r + {extra}) = {slow + fast},\ ({slow}+{fast})({hours}) = {dist}"
         fid = "sys_motion"
 
     return WordProblemItem(

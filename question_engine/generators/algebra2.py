@@ -404,15 +404,56 @@ def _conic_blank_and_answer(
     )
 
 
+def _shift_sq(var: str, h: int) -> str:
+    if h == 0:
+        return f"{var}^2"
+    return f"({var} - {h})^2" if h > 0 else f"({var} + {abs(h)})^2"
+
+
+def _shift_lin(var: str, h: int) -> str:
+    if h == 0:
+        return var
+    return f"({var} - {h})" if h > 0 else f"({var} + {abs(h)})"
+
+
+def _format_general_conic(a_x2: int, c_y2: int, d_x: int, e_y: int, f_c: int) -> str:
+    """Format A x^2 + C y^2 + D x + E y + F = 0 cleanly (reduced by gcd)."""
+    g = 0
+    for coef in (a_x2, c_y2, d_x, e_y, f_c):
+        g = math.gcd(g, abs(coef))
+    if g > 1:
+        a_x2, c_y2, d_x, e_y, f_c = (
+            a_x2 // g,
+            c_y2 // g,
+            d_x // g,
+            e_y // g,
+            f_c // g,
+        )
+    parts: list[str] = []
+    for coef, sym in ((a_x2, "x^2"), (c_y2, "y^2"), (d_x, "x"), (e_y, "y"), (f_c, "")):
+        if coef == 0:
+            continue
+        mag = abs(coef)
+        term = f"{mag}{sym}" if sym and mag != 1 else (sym or str(mag))
+        if not parts:
+            parts.append(f"-{term}" if coef < 0 else term)
+        else:
+            parts.append(f" - {term}" if coef < 0 else f" + {term}")
+    return "".join(parts or ["0"]) + " = 0"
+
+
 def _conic_sections(topic: str, settings: dict) -> list[Question]:
-    """Circles / ellipses / hyperbolas: graph, write equations, or classify."""
+    """Circles / ellipses / hyperbolas / parabolas: multi-mode graph, write, or classify."""
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
     from question_engine.settings.params import apply_conic_continuous_knobs
 
     count = int(settings.get("count", 10))
     keyed = bool(settings.get("include_answer_key", False))
     local = apply_conic_continuous_knobs(settings)
+    d = settings_difficulty(settings, default=6.0)
     tid = topic.lower()
     graphing = "graphing" in tid or ("graphs" in tid and "writing" not in tid)
+    writing = "writing" in tid
     # Carry curve metadata from the most recent build() into metadata_builder.
     last: dict[str, Any] = {"meta": {}}
     c_lo = int(local.get("conic_center_min", -5))
@@ -424,152 +465,458 @@ def _conic_sections(topic: str, settings: dict) -> list[Question]:
     f_hi = int(local.get("conic_focus_max", 5))
     allow_translated = bool(local.get("conic_allow_translated", True))
 
+    _triples = ((3, 4, 5), (5, 12, 13), (8, 15, 17))
+
+    def _general_axes() -> tuple[int, int]:
+        a = random.randint(2, 6)
+        b = random.randint(2, 5)
+        while a == b:
+            b = random.randint(2, 5)
+        return a, b
+
+    def _general_center() -> tuple[int, int]:
+        return (random.randint(-5, 5), random.randint(-5, 5)) if allow_translated else (0, 0)
+
     def _center() -> tuple[int, int]:
         if not allow_translated or (c_lo == 0 and c_hi == 0):
             return 0, 0
         return random.randint(c_lo, c_hi), random.randint(c_lo, c_hi)
+
+    def _circle_std(h: int, k: int, r: int) -> str:
+        return rf"{_shift_sq('x', h)} + {_shift_sq('y', k)} = {r * r}"
+
+    def _ellipse_std(h: int, k: int, a: int, b: int, horizontal: bool) -> str:
+        den_x = a * a if horizontal else b * b
+        den_y = b * b if horizontal else a * a
+        return rf"\frac{{{_shift_sq('x', h)}}}{{{den_x}}} + \frac{{{_shift_sq('y', k)}}}{{{den_y}}} = 1"
+
+    def _hyperbola_std(h: int, k: int, a: int, b: int, horizontal: bool) -> str:
+        if horizontal:
+            return rf"\frac{{{_shift_sq('x', h)}}}{{{a * a}}} - \frac{{{_shift_sq('y', k)}}}{{{b * b}}} = 1"
+        return rf"\frac{{{_shift_sq('y', k)}}}{{{a * a}}} - \frac{{{_shift_sq('x', h)}}}{{{b * b}}} = 1"
+
+    def _parabola_std(h: int, k: int, p: int, vertical: bool) -> str:
+        coeff = 4 * p
+        if vertical:
+            return rf"{_shift_sq('x', h)} = {coeff}{_shift_lin('y', k)}"
+        return rf"{_shift_sq('y', k)} = {coeff}{_shift_lin('x', h)}"
 
     def build() -> tuple[str, str, str | None]:
         last["meta"] = {}
 
         if "classify" in tid:
             kind = random.choice(["circle", "ellipse", "hyperbola", "parabola"])
+            use_general = d >= 8.0 and random.random() < 0.5
+            h, k = _center() if (d >= 4.0 and allow_translated) else (0, 0)
             if kind == "circle":
                 r = random.randint(r_lo, r_hi)
-                eq = rf"x^2+y^2={r * r}"
-            elif kind == "ellipse":
-                a, b = random.randint(max(a_lo, 3), a_hi), random.randint(a_lo, max(a_lo, a_hi - 1))
-                while a == b:
-                    b = random.randint(a_lo, max(a_lo, a_hi - 1))
-                eq = rf"\frac{{x^2}}{{{a * a}}}+\frac{{y^2}}{{{b * b}}}=1"
-            elif kind == "hyperbola":
-                a, b = random.randint(a_lo, a_hi), random.randint(a_lo, a_hi)
-                if random.choice([True, False]):
-                    eq = rf"\frac{{x^2}}{{{a * a}}}-\frac{{y^2}}{{{b * b}}}=1"
+                if use_general:
+                    scale = random.choice([1, 2, 3]) if d >= 14.0 else 1
+                    eq = _format_general_conic(
+                        scale, scale, -2 * scale * h, -2 * scale * k,
+                        scale * (h * h + k * k - r * r),
+                    )
                 else:
-                    eq = rf"\frac{{y^2}}{{{a * a}}}-\frac{{x^2}}{{{b * b}}}=1"
+                    eq = _circle_std(h, k, r)
+            elif kind == "ellipse":
+                if use_general:
+                    h, k = _general_center()
+                    a, b = _general_axes()
+                    aa, bb = a * a, b * b
+                    eq = _format_general_conic(
+                        bb, aa, -2 * bb * h, -2 * aa * k,
+                        bb * h * h + aa * k * k - aa * bb,
+                    )
+                else:
+                    b = random.randint(a_lo, max(a_lo, a_hi - 1))
+                    a = random.randint(b + 1, max(b + 1, a_hi))
+                    eq = _ellipse_std(h, k, a, b, random.choice([True, False]))
+            elif kind == "hyperbola":
+                if use_general:
+                    h, k = _general_center()
+                    a, b = _general_axes()
+                    aa, bb = a * a, b * b
+                    horiz = random.choice([True, False])
+                    if horiz:
+                        eq = _format_general_conic(
+                            bb, -aa, -2 * bb * h, 2 * aa * k,
+                            bb * h * h - aa * k * k - aa * bb,
+                        )
+                    else:
+                        eq = _format_general_conic(
+                            -aa, bb, 2 * aa * h, -2 * bb * k,
+                            bb * k * k - aa * h * h - aa * bb,
+                        )
+                else:
+                    a, b = random.randint(a_lo, a_hi), random.randint(a_lo, a_hi)
+                    eq = _hyperbola_std(h, k, a, b, random.choice([True, False]))
             else:
-                p = random.randint(1, max(1, f_hi))
-                eq = rf"x^2={4 * p}y"
+                p = random.randint(1, max(1, f_hi)) * random.choice([1, -1] if d >= 6.0 else [1])
+                vert = random.choice([True, False])
+                if use_general:
+                    if vert:
+                        eq = _format_general_conic(1, 0, -2 * h, -4 * p, h * h + 4 * p * k)
+                    else:
+                        eq = _format_general_conic(0, 1, -4 * p, -2 * k, k * k + 4 * p * h)
+                else:
+                    eq = _parabola_std(h, k, p, vert)
             return rf"\text{{Classify the conic: }} {eq}.", "conic classify", kind if keyed else None
 
         if "circle" in tid:
             h, k = _center()
             r = random.randint(r_lo, r_hi)
-            if h == 0 and k == 0:
-                eq = rf"x^2+y^2={r * r}"
-            else:
-                eq = rf"(x-({h}))^2+(y-({k}))^2={r * r}"
-            if "writing" in tid:
+            eq = _circle_std(h, k, r)
+            if writing:
+                modes = ["center_radius"]
+                if d >= 4.0:
+                    modes.extend(["center_point", "diameter_endpoints"])
+                if d >= 8.0:
+                    modes.append("general_to_standard")
+                mode = random.choice(modes)
+                if mode == "center_point":
+                    dx, dy, r = random.choice(_triples)
+                    if random.random() < 0.5:
+                        dx, dy = dy, dx
+                    px = h + dx * random.choice([-1, 1])
+                    py = k + dy * random.choice([-1, 1])
+                    eq = _circle_std(h, k, r)
+                    prompt = (
+                        rf"\text{{Write the equation of the circle with center }}({h},{k})"
+                        rf"\text{{ passing through }}({px},{py})."
+                    )
+                elif mode == "diameter_endpoints":
+                    dx, dy = random.choice([(r, 0), (0, r), (3, 4), (4, 3)])
+                    r = int((dx * dx + dy * dy) ** 0.5)
+                    eq = _circle_std(h, k, r)
+                    prompt = (
+                        rf"\text{{Write the equation of the circle whose diameter has endpoints }}"
+                        rf"({h - dx},{k - dy})\text{{ and }}({h + dx},{k + dy})."
+                    )
+                elif mode == "general_to_standard":
+                    gen_eq = _format_general_conic(1, 1, -2 * h, -2 * k, h * h + k * k - r * r)
+                    prompt = (
+                        rf"\text{{Write the circle equation in standard form: }} {gen_eq}."
+                    )
+                else:
+                    prompt = (
+                        rf"\text{{Write the equation of the circle with center }}({h},{k})"
+                        rf"\text{{ and radius }}{r}."
+                    )
+                return prompt, "circle conic", eq if keyed else None
+
+            if graphing:
+                use_general = d >= 8.0 and random.random() < 0.4
                 prompt = (
-                    rf"\text{{Write the equation of the circle with center }}({h},{k})"
-                    rf"\text{{ and radius }}{r}."
+                    _format_general_conic(1, 1, -2 * h, -2 * k, h * h + k * k - r * r)
+                    if use_general
+                    else eq
                 )
-                answer = eq
-            elif graphing:
-                prompt = eq
                 answer = rf"\text{{center }}({h},{k}),\ \text{{radius }}{r}"
                 last["meta"] = _conic_blank_and_answer(
                     settings,
                     curve=f"circle({h},{k},{r})",
                     features=[(h - r, k), (h + r, k), (h, k - r), (h, k + r), (h, k)],
                 )
-            else:
-                prompt = rf"\text{{Find the center and radius of }} {eq}."
-                answer = rf"\text{{center }}({h},{k}),\ \text{{radius }}{r}"
+                return prompt, "circle conic", answer if keyed else None
+
+            use_general = d >= 6.0 and random.random() < 0.45
+            shown = (
+                _format_general_conic(1, 1, -2 * h, -2 * k, h * h + k * k - r * r)
+                if use_general
+                else eq
+            )
+            prompt = rf"\text{{Find the center and radius of }} {shown}."
+            answer = rf"\text{{center }}({h},{k}),\ \text{{radius }}{r}"
             return prompt, "circle conic", answer if keyed else None
 
         if "ellipse" in tid:
-            a, b = random.randint(max(a_lo, 3), a_hi), random.randint(a_lo, max(a_lo, a_hi - 1))
-            while a == b:
-                b = random.randint(a_lo, max(a_lo, a_hi - 1))
+            horizontal = True if d < 4.0 else random.choice([True, False])
+            b = random.randint(a_lo, max(a_lo, a_hi - 1))
+            a = random.randint(b + 1, max(b + 1, a_hi))
             h, k = _center() if allow_translated else (0, 0)
-            if h == 0 and k == 0:
-                eq = rf"\frac{{x^2}}{{{a * a}}}+\frac{{y^2}}{{{b * b}}}=1"
-            else:
-                eq = (
-                    rf"\frac{{(x-({h}))^2}}{{{a * a}}}+\frac{{(y-({k}))^2}}{{{b * b}}}=1"
-                )
-            if "writing" in tid:
-                if h == 0 and k == 0:
+            eq = _ellipse_std(h, k, a, b, horizontal)
+
+            if writing:
+                modes = ["center_axes"]
+                if d >= 4.0:
+                    modes.append("vertices_covertices")
+                if d >= 6.0:
+                    modes.append("foci_vertex")
+                if d >= 10.0:
+                    modes.append("general_to_standard")
+                mode = random.choice(modes)
+                if mode == "vertices_covertices":
+                    if horizontal:
+                        v1, v2 = f"({h - a},{k})", f"({h + a},{k})"
+                        cv1, cv2 = f"({h},{k - b})", f"({h},{k + b})"
+                    else:
+                        v1, v2 = f"({h},{k - a})", f"({h},{k + a})"
+                        cv1, cv2 = f"({h - b},{k})", f"({h + b},{k})"
                     prompt = (
-                        rf"\text{{Write the equation of an ellipse centered at the origin "
-                        rf"with }}a={a}\text{{ and }}b={b}."
+                        rf"\text{{Write the equation of the ellipse with vertices }}{v1},\ {v2}"
+                        rf"\text{{ and co-vertices }}{cv1},\ {cv2}."
+                    )
+                elif mode == "foci_vertex":
+                    leg1, leg2, hyp = random.choice(_triples)
+                    b, c, a = min(leg1, leg2), max(leg1, leg2), hyp
+                    if random.random() < 0.5:
+                        b, c = c, b
+                    eq = _ellipse_std(h, k, a, b, horizontal)
+                    if horizontal:
+                        v1, v2 = f"({h - a},{k})", f"({h + a},{k})"
+                        f1, f2 = f"({h - c},{k})", f"({h + c},{k})"
+                    else:
+                        v1, v2 = f"({h},{k - a})", f"({h},{k + a})"
+                        f1, f2 = f"({h},{k - c})", f"({h},{k + c})"
+                    prompt = (
+                        rf"\text{{Write the equation of the ellipse with vertices }}{v1},\ {v2}"
+                        rf"\text{{ and foci }}{f1},\ {f2}."
+                    )
+                elif mode == "general_to_standard":
+                    h, k = _general_center()
+                    a, b = _general_axes()
+                    eq = _ellipse_std(h, k, a, b, horizontal)
+                    dx = a * a if horizontal else b * b
+                    dy = b * b if horizontal else a * a
+                    gen_eq = _format_general_conic(
+                        dy, dx, -2 * dy * h, -2 * dx * k,
+                        dy * h * h + dx * k * k - dx * dy,
+                    )
+                    prompt = rf"\text{{Write the ellipse equation in standard form: }} {gen_eq}."
+                else:
+                    if h == 0 and k == 0:
+                        prompt = (
+                            rf"\text{{Write the equation of a {'horizontal' if horizontal else 'vertical'} ellipse centered at the origin "
+                            rf"with }}a={a}\text{{ and }}b={b}."
+                        )
+                    else:
+                        prompt = (
+                            rf"\text{{Write the equation of a {'horizontal' if horizontal else 'vertical'} ellipse centered at }}({h},{k})"
+                            rf"\text{{ with }}a={a}\text{{ and }}b={b}."
+                        )
+                return prompt, "ellipse conic", eq if keyed else None
+
+            if graphing:
+                use_general = d >= 10.0 and random.random() < 0.35
+                if use_general:
+                    h, k = _general_center()
+                    a, b = _general_axes()
+                    rx, ry = (a, b) if horizontal else (b, a)
+                    dx, dy = rx * rx, ry * ry
+                    prompt = _format_general_conic(
+                        dy, dx, -2 * dy * h, -2 * dx * k,
+                        dy * h * h + dx * k * k - dx * dy,
                     )
                 else:
-                    prompt = (
-                        rf"\text{{Write the equation of an ellipse centered at }}({h},{k})"
-                        rf"\text{{ with }}a={a}\text{{ and }}b={b}."
-                    )
-                answer = eq
-            elif graphing:
-                prompt = eq
-                answer = rf"a={a},\ b={b}"
+                    prompt = eq
+                rx, ry = (a, b) if horizontal else (b, a)
+                answer = rf"\text{{center }}({h},{k}),\ a={a},\ b={b}"
                 last["meta"] = _conic_blank_and_answer(
                     settings,
-                    curve=f"ellipse({h},{k},{a},{b})",
-                    features=[(h + a, k), (h - a, k), (h, k + b), (h, k - b)],
+                    curve=f"ellipse({h},{k},{rx},{ry})",
+                    features=[(h + rx, k), (h - rx, k), (h, k + ry), (h, k - ry)],
                 )
+                return prompt, "ellipse conic", answer if keyed else None
+
+            ask_prop = random.choice(["axes", "vertices"] if d < 8.0 else ["axes", "vertices", "foci"])
+            if ask_prop == "foci":
+                leg1, leg2, hyp = random.choice(_triples)
+                b, c, a = min(leg1, leg2), max(leg1, leg2), hyp
+                eq = _ellipse_std(h, k, a, b, horizontal)
+                f1 = f"({h - c},{k})" if horizontal else f"({h},{k - c})"
+                f2 = f"({h + c},{k})" if horizontal else f"({h},{k + c})"
+                prompt = rf"\text{{Find the foci of the ellipse }} {eq}."
+                answer = rf"{f1},\ {f2}"
+            elif ask_prop == "vertices":
+                v1 = f"({h - a},{k})" if horizontal else f"({h},{k - a})"
+                v2 = f"({h + a},{k})" if horizontal else f"({h},{k + a})"
+                prompt = rf"\text{{Find the vertices of the ellipse }} {eq}."
+                answer = rf"{v1},\ {v2}"
             else:
-                prompt = rf"\text{{Find }}a\text{{ and }}b\text{{ for }} {eq}."
-                answer = rf"a={a},\ b={b}"
+                prompt = rf"\text{{Find the center, }}a,\text{{ and }}b\text{{ for }} {eq}."
+                answer = rf"\text{{center }}({h},{k}),\ a={a},\ b={b}"
             return prompt, "ellipse conic", answer if keyed else None
 
         if "hyperbola" in tid:
             a, b = random.randint(a_lo, a_hi), random.randint(a_lo, a_hi)
+            h, k = _center() if (d >= 4.0 and allow_translated) else (0, 0)
             horizontal = random.choice([True, False])
-            if horizontal:
-                eq = rf"\frac{{x^2}}{{{a * a}}}-\frac{{y^2}}{{{b * b}}}=1"
-                orient = "horizontal"
-                curve = f"hyperbola_h(0,0,{a},{b})"
-                features = [(a, 0), (-a, 0), (a + 2, b), (-a - 2, b)]
-            else:
-                eq = rf"\frac{{y^2}}{{{a * a}}}-\frac{{x^2}}{{{b * b}}}=1"
-                orient = "vertical"
-                curve = f"hyperbola_v(0,0,{a},{b})"
-                features = [(0, a), (0, -a), (b, a + 2), (b, -a - 2)]
-            if "writing" in tid:
-                prompt = (
-                    rf"\text{{Write the equation of a {orient} hyperbola centered at the "
-                    rf"origin with }}a={a}\text{{ and }}b={b}."
-                )
-                answer = eq
-            elif graphing:
-                prompt = eq
-                answer = rf"a={a},\ b={b},\ \text{{{orient}}}"
+            eq = _hyperbola_std(h, k, a, b, horizontal)
+            orient = "horizontal" if horizontal else "vertical"
+
+            if writing:
+                modes = ["center_axes"]
+                if d >= 6.0:
+                    modes.append("vertices_foci")
+                if d >= 8.0:
+                    modes.append("vertices_asymptotes")
+                if d >= 10.0:
+                    modes.append("general_to_standard")
+                mode = random.choice(modes)
+                if mode == "vertices_foci":
+                    leg1, leg2, c = random.choice(_triples)
+                    a, b = leg1, leg2
+                    eq = _hyperbola_std(h, k, a, b, horizontal)
+                    if horizontal:
+                        v1, v2 = f"({h - a},{k})", f"({h + a},{k})"
+                        f1, f2 = f"({h - c},{k})", f"({h + c},{k})"
+                    else:
+                        v1, v2 = f"({h},{k - a})", f"({h},{k + a})"
+                        f1, f2 = f"({h},{k - c})", f"({h},{k + c})"
+                    prompt = (
+                        rf"\text{{Write the equation of the hyperbola with vertices }}{v1},\ {v2}"
+                        rf"\text{{ and foci }}{f1},\ {f2}."
+                    )
+                elif mode == "vertices_asymptotes":
+                    slope_num, slope_den = (b, a) if horizontal else (a, b)
+                    g = math.gcd(slope_num, slope_den)
+                    sn, sd = slope_num // g, slope_den // g
+                    slope_tex = str(sn) if sd == 1 else rf"\frac{{{sn}}}{{{sd}}}"
+                    v1, v2 = (
+                        (f"({h - a},{k})", f"({h + a},{k})")
+                        if horizontal
+                        else (f"({h},{k - a})", f"({h},{k + a})")
+                    )
+                    asym_lhs = _shift_lin("y", k) if k != 0 else "y"
+                    asym_rhs = _shift_lin("x", h) if h != 0 else "x"
+                    prompt = (
+                        rf"\text{{Write the equation of the hyperbola with vertices }}{v1},\ {v2}"
+                        rf"\text{{ and asymptotes }}{asym_lhs}=\pm {slope_tex}{asym_rhs}."
+                    )
+                elif mode == "general_to_standard":
+                    h, k = _general_center()
+                    a, b = _general_axes()
+                    eq = _hyperbola_std(h, k, a, b, horizontal)
+                    aa, bb = a * a, b * b
+                    if horizontal:
+                        gen_eq = _format_general_conic(
+                            bb, -aa, -2 * bb * h, 2 * aa * k,
+                            bb * h * h - aa * k * k - aa * bb,
+                        )
+                    else:
+                        gen_eq = _format_general_conic(
+                            -aa, bb, 2 * aa * h, -2 * bb * k,
+                            bb * k * k - aa * h * h - aa * bb,
+                        )
+                    prompt = rf"\text{{Write the hyperbola equation in standard form: }} {gen_eq}."
+                else:
+                    if h == 0 and k == 0:
+                        prompt = (
+                            rf"\text{{Write the equation of a {orient} hyperbola centered at the "
+                            rf"origin with }}a={a}\text{{ and }}b={b}."
+                        )
+                    else:
+                        prompt = (
+                            rf"\text{{Write the equation of a {orient} hyperbola centered at }}({h},{k})"
+                            rf"\text{{ with }}a={a}\text{{ and }}b={b}."
+                        )
+                return prompt, "hyperbola conic", eq if keyed else None
+
+            if graphing:
+                use_general = d >= 10.0 and random.random() < 0.35
+                if use_general:
+                    h, k = _general_center()
+                    a, b = _general_axes()
+                    aa, bb = a * a, b * b
+                    prompt = (
+                        _format_general_conic(bb, -aa, -2 * bb * h, 2 * aa * k, bb * h * h - aa * k * k - aa * bb)
+                        if horizontal
+                        else _format_general_conic(-aa, bb, 2 * aa * h, -2 * bb * k, bb * k * k - aa * h * h - aa * bb)
+                    )
+                else:
+                    prompt = eq
+                if horizontal:
+                    curve = f"hyperbola_h({h},{k},{a},{b})"
+                    features = [(h + a, k), (h - a, k), (h + a + 2, k + b), (h - a - 2, k - b)]
+                else:
+                    curve = f"hyperbola_v({h},{k},{a},{b})"
+                    features = [(h, k + a), (h, k - a), (h + b, k + a + 2), (h - b, k - a - 2)]
+                answer = rf"\text{{center }}({h},{k}),\ a={a},\ b={b},\ \text{{{orient}}}"
                 last["meta"] = _conic_blank_and_answer(
                     settings, curve=curve, features=features
                 )
+                return prompt, "hyperbola conic", answer if keyed else None
+
+            ask_prop = random.choice(["axes", "vertices"] if d < 8.0 else ["axes", "vertices", "foci"])
+            if ask_prop == "foci":
+                leg1, leg2, c = random.choice(_triples)
+                a, b = leg1, leg2
+                eq = _hyperbola_std(h, k, a, b, horizontal)
+                f1, f2 = (
+                    (f"({h - c},{k})", f"({h + c},{k})")
+                    if horizontal
+                    else (f"({h},{k - c})", f"({h},{k + c})")
+                )
+                prompt = rf"\text{{Find the foci of the hyperbola }} {eq}."
+                answer = rf"{f1},\ {f2}"
+            elif ask_prop == "vertices":
+                v1, v2 = (
+                    (f"({h - a},{k})", f"({h + a},{k})")
+                    if horizontal
+                    else (f"({h},{k - a})", f"({h},{k + a})")
+                )
+                prompt = rf"\text{{Find the vertices of the hyperbola }} {eq}."
+                answer = rf"{v1},\ {v2}"
             else:
-                prompt = rf"\text{{Identify }}a,\ b,\text{{ and the orientation of }} {eq}."
-                answer = rf"a={a},\ b={b},\ \text{{{orient}}}"
+                prompt = rf"\text{{Identify the center, }}a,\ b,\text{{ and orientation of }} {eq}."
+                answer = rf"\text{{center }}({h},{k}),\ a={a},\ b={b},\ \text{{{orient}}}"
             return prompt, "hyperbola conic", answer if keyed else None
 
-        # Parabola (writing / focus–directrix form)
-        p = random.randint(1, max(1, f_hi))
+        # Parabola (focus–directrix / vertex / general form)
+        p_mag = random.randint(1, max(1, f_hi))
+        p = p_mag * random.choice([1, -1] if d >= 6.0 else [1])
+        h, k = _center() if (d >= 4.0 and allow_translated) else (0, 0)
         vertical = random.choice([True, False])
+        eq = _parabola_std(h, k, p, vertical)
         if vertical:
-            eq = rf"x^2={4 * p}y"
-            focus = f"(0,{p})"
-            features = [(0, 0), (0, p), (2 * p, p), (-2 * p, p)]
-            curve = f"parabola_v(0,0,{p})"
+            focus = f"({h},{k + p})"
+            directrix = f"y={k - p}"
+            features = [(h, k), (h, k + p), (h + 2 * p_mag, k + p), (h - 2 * p_mag, k + p)]
+            curve = f"parabola_v({h},{k},{p})"
         else:
-            eq = rf"y^2={4 * p}x"
-            focus = f"({p},0)"
-            features = [(0, 0), (p, 0), (p, 2 * p), (p, -2 * p)]
-            curve = f"parabola_h(0,0,{p})"
-        if "writing" in tid or not graphing:
-            prompt = (
-                rf"\text{{Write the equation of a parabola with vertex }}(0,0)"
-                rf"\text{{ and focus }}{focus}."
-            )
-            answer = eq
-        else:
-            prompt = eq
-            answer = rf"\text{{vertex }}(0,0),\ \text{{focus }}{focus}"
-            last["meta"] = _conic_blank_and_answer(
-                settings, curve=curve, features=features
-            )
+            focus = f"({h + p},{k})"
+            directrix = f"x={h - p}"
+            features = [(h, k), (h + p, k), (h + p, k + 2 * p_mag), (h + p, k - 2 * p_mag)]
+            curve = f"parabola_h({h},{k},{p})"
+
+        if writing or not graphing:
+            modes = ["vertex_focus"]
+            if d >= 4.0:
+                modes.append("vertex_directrix")
+            if d >= 8.0:
+                modes.append("focus_directrix")
+            if d >= 10.0:
+                modes.append("general_to_standard")
+            mode = random.choice(modes)
+            if mode == "vertex_directrix":
+                prompt = (
+                    rf"\text{{Write the equation of a parabola with vertex }}({h},{k})"
+                    rf"\text{{ and directrix }}{directrix}."
+                )
+            elif mode == "focus_directrix":
+                prompt = (
+                    rf"\text{{Write the equation of a parabola with focus }}{focus}"
+                    rf"\text{{ and directrix }}{directrix}."
+                )
+            elif mode == "general_to_standard":
+                gen_eq = (
+                    _format_general_conic(1, 0, -2 * h, -4 * p, h * h + 4 * p * k)
+                    if vertical
+                    else _format_general_conic(0, 1, -4 * p, -2 * k, k * k + 4 * p * h)
+                )
+                prompt = rf"\text{{Write the parabola equation in standard form: }} {gen_eq}."
+            else:
+                prompt = (
+                    rf"\text{{Write the equation of a parabola with vertex }}({h},{k})"
+                    rf"\text{{ and focus }}{focus}."
+                )
+            return prompt, "parabola conic", eq if keyed else None
+
+        prompt = eq
+        answer = rf"\text{{vertex }}({h},{k}),\ \text{{focus }}{focus}"
+        last["meta"] = _conic_blank_and_answer(
+            settings, curve=curve, features=features
+        )
         return prompt, "parabola conic", answer if keyed else None
 
     def metadata_builder(_prompt: str, _text: str, _answer: str | None) -> dict[str, Any]:

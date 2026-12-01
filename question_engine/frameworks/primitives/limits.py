@@ -343,7 +343,8 @@ def _rng(settings: dict[str, Any]) -> random.Random:
     seed = settings.get("seed")
     if seed is None:
         return random.Random()
-    return random.Random(int(seed) ^ 0x4C494D17)
+    idx = int(settings.get("_batch_index") or 0)
+    return random.Random((int(seed) + idx * 1009) ^ 0x4C494D17)
 
 
 def _band(d: float) -> str:
@@ -1640,10 +1641,20 @@ def _sample_lhopital(
 
     if fid == "lhopital_1_inf_power":
         aa = rng.randint(1, max(1, min(4, spec.coef_abs_max)))
-        prompt = rf"\lim_{{{var} \to \infty}} \left(1+\frac{{{aa}}}{{{var}}}\right)^{{{var}}}"
-        ans = "e" if aa == 1 else rf"e^{{{aa}}}"
+        bb = rng.randint(1, 3) if spec.d_spend >= 14 else 1
+        if rng.random() < 0.45:
+            a_tex = f"{aa}{var}" if aa > 1 else var
+            b_exp = f"1/{var}" if bb == 1 else f"{bb}/{var}"
+            prompt = rf"\lim_{{{var} \to 0}} \left(1+{a_tex}\right)^{{{b_exp}}}"
+            variant = "one_plus_ax_pow_b_over_x"
+        else:
+            b_exp = var if bb == 1 else f"{bb}{var}"
+            prompt = rf"\lim_{{{var} \to \infty}} \left(1+\frac{{{aa}}}{{{var}}}\right)^{{{b_exp}}}"
+            variant = "one_plus_a_over_x"
+        prod = aa * bb
+        ans = "e" if prod == 1 else rf"e^{{{prod}}}"
         return _pack(
-            prompt, ans, form="indet_1_inf", classes=["exp"], variant="one_plus_a_over_x",
+            prompt, ans, form="indet_1_inf", classes=["exp"], variant=variant,
             form_id=fid, indet="1^∞", lh_steps=1,
         )
 
@@ -1695,65 +1706,180 @@ def _sample_lhopital(
         )
 
     if fid == "lhopital_multipass_exp":
-        prompt = rf"\lim_{{{var} \to 0}} \frac{{e^{{{var}}}-1-{var}}}{{{var}^{{2}}}}"
+        k = rng.randint(1, 3) if spec.d_spend >= 14 else 1
+        kx = format_monomial_latex(k, variable=var) or var
+        if rng.random() < 0.45:
+            m = rng.randint(1, 3)
+            mx = format_monomial_latex(m, variable=var) or var
+            prompt = rf"\lim_{{{var} \to 0}} \frac{{e^{{{kx}}}-1-{kx}}}{{1-\cos({mx})}}"
+            ans = frac_latex(Fraction(k * k, m * m))
+            variant = "exp_taylor_over_cos"
+        else:
+            prompt = rf"\lim_{{{var} \to 0}} \frac{{e^{{{kx}}}-1-{kx}}}{{{var}^{{2}}}}"
+            ans = frac_latex(Fraction(k * k, 2))
+            variant = "exp_taylor"
         return _pack(
-            prompt, frac_latex(Fraction(1, 2)), form="indet_0_0", classes=["exp"],
-            variant="exp_taylor", form_id=fid, indet="0/0", lh_steps=2,
+            prompt, ans, form="indet_0_0", classes=["exp"],
+            variant=variant, form_id=fid, indet="0/0", lh_steps=2,
         )
 
     if fid == "lhopital_multipass_trig":
+        k = rng.randint(1, 3) if spec.d_spend >= 16 else 1
+        kx = format_monomial_latex(k, variable=var) or var
         if steps >= 3 or spec.d_spend >= 16:
-            prompt = rf"\lim_{{{var} \to 0}} \frac{{\sin({var})-{var}}}{{{var}^{{3}}}}"
+            if rng.random() < 0.45:
+                prompt = rf"\lim_{{{var} \to 0}} \frac{{\tan({kx})-{kx}}}{{{var}^{{3}}}}"
+                ans = frac_latex(Fraction(k**3, 3))
+                variant = "tan_minus_x"
+            else:
+                prompt = rf"\lim_{{{var} \to 0}} \frac{{\sin({kx})-{kx}}}{{{var}^{{3}}}}"
+                ans = frac_latex(Fraction(-(k**3), 6))
+                variant = "sin_minus_x"
             return _pack(
-                prompt, frac_latex(Fraction(-1, 6)), form="indet_0_0", classes=["trig"],
-                variant="sin_minus_x", form_id=fid, indet="0/0", lh_steps=3,
+                prompt, ans, form="indet_0_0", classes=["trig"],
+                variant=variant, form_id=fid, indet="0/0", lh_steps=3,
             )
-        prompt = rf"\lim_{{{var} \to 0}} \frac{{\sin({var})-{var}}}{{{var}^{{2}}}}"
+        if rng.random() < 0.5:
+            prompt = rf"\lim_{{{var} \to 0}} \frac{{1-\cos({kx})}}{{{var}^{{2}}}}"
+            ans = frac_latex(Fraction(k * k, 2))
+            variant = "one_minus_cos_x2"
+        else:
+            prompt = rf"\lim_{{{var} \to 0}} \frac{{\sin({kx})-{kx}}}{{{var}^{{2}}}}"
+            ans = "0"
+            variant = "sin_minus_x"
         return _pack(
-            prompt, "0", form="indet_0_0", classes=["trig"],
-            variant="sin_minus_x", form_id=fid, indet="0/0", lh_steps=2,
+            prompt, ans, form="indet_0_0", classes=["trig"],
+            variant=variant, form_id=fid, indet="0/0", lh_steps=2,
         )
 
     if fid == "lhopital_poly_over_exp":
         k = min(max(2, steps), rng.randint(2, 3))
-        prompt = rf"\lim_{{{var} \to \infty}} \frac{{{var}^{{{k}}}}}{{e^{{{var}}}}}"
+        m = rng.randint(1, 3) if spec.d_spend >= 16 else 1
+        mx = format_monomial_latex(m, variable=var) or var
+        prompt = rf"\lim_{{{var} \to \infty}} \frac{{{var}^{{{k}}}}}{{e^{{{mx}}}}}"
         return _pack(
             prompt, "0", form="indet_inf_inf", classes=["exp"],
             variant="poly_over_exp", form_id=fid, indet="∞/∞", lh_steps=k,
         )
 
     if fid == "lhopital_inf_inf_poly":
+        if spec.allow_log and rng.random() < 0.35:
+            p = rng.randint(1, 3)
+            prompt = (
+                rf"\lim_{{{var} \to \infty}} \frac{{\ln({var})}}{{{var}}}"
+                if p == 1
+                else rf"\lim_{{{var} \to \infty}} \frac{{\ln({var})}}{{{var}^{{{p}}}}}"
+            )
+            return _pack(
+                prompt, "0", form="indet_inf_inf", classes=["log"],
+                variant="ln_over_pow", form_id=fid, indet="∞/∞", lh_steps=1,
+            )
         aa = rng.randint(1, max(1, spec.coef_abs_max))
         cc = rng.randint(1, max(1, spec.coef_abs_max))
         bb = _coef(rng, spec.coef_abs_max, exclude_zero=False)
         dd = _coef(rng, spec.coef_abs_max, exclude_zero=False)
-        num = format_polynomial_latex([aa, 0, bb], variable=var)
-        den = format_polynomial_latex([cc, 0, dd], variable=var)
+        if spec.d_spend >= 10 and rng.random() < 0.45:
+            e1 = _coef(rng, spec.coef_abs_max, exclude_zero=False)
+            e2 = _coef(rng, spec.coef_abs_max, exclude_zero=False)
+            num = format_polynomial_latex([aa, bb, 0, e1], variable=var)
+            den = format_polynomial_latex([cc, dd, 0, e2], variable=var)
+            lh = 3
+        else:
+            num = format_polynomial_latex([aa, 0, bb], variable=var)
+            den = format_polynomial_latex([cc, 0, dd], variable=var)
+            lh = min(2, max(1, steps))
         prompt = rf"\lim_{{{var} \to \infty}} \frac{{{num}}}{{{den}}}"
         return _pack(
             prompt, frac_latex(Fraction(aa, cc)), form="indet_inf_inf",
             classes=["algebraic"], variant="poly_inf", form_id=fid, indet="∞/∞",
-            lh_steps=min(2, max(1, steps)),
+            lh_steps=lh,
         )
 
     if fid == "lhopital_0_0_trig":
         k = rng.randint(2, max(2, min(6, spec.coef_abs_max)))
         arg = format_monomial_latex(k, variable=var) or f"{k}{var}"
-        prompt = rf"\lim_{{{var} \to 0}} \frac{{\sin({arg})}}{{{var}}}"
+        kind = rng.choice(["sin_kx", "tan_kx", "sin_sin", "one_minus_cos", "arctan_kx"])
+        if kind == "tan_kx":
+            prompt = rf"\lim_{{{var} \to 0}} \frac{{\tan({arg})}}{{{var}}}"
+            ans = str(k)
+            variant = "tan_kx_over_x"
+        elif kind == "sin_sin":
+            m = rng.randint(2, max(2, min(6, spec.coef_abs_max)))
+            while m == k:
+                m = rng.randint(2, max(3, min(7, spec.coef_abs_max)))
+            arg2 = format_monomial_latex(m, variable=var) or f"{m}{var}"
+            prompt = rf"\lim_{{{var} \to 0}} \frac{{\sin({arg})}}{{\sin({arg2})}}"
+            ans = frac_latex(Fraction(k, m))
+            variant = "sin_ax_over_sin_bx"
+        elif kind == "one_minus_cos":
+            prompt = rf"\lim_{{{var} \to 0}} \frac{{1-\cos({arg})}}{{{var}}}"
+            ans = "0"
+            variant = "one_minus_cos_over_x"
+        elif kind == "arctan_kx":
+            prompt = rf"\lim_{{{var} \to 0}} \frac{{\arctan({arg})}}{{{var}}}"
+            ans = str(k)
+            variant = "arctan_kx_over_x"
+        else:
+            prompt = rf"\lim_{{{var} \to 0}} \frac{{\sin({arg})}}{{{var}}}"
+            ans = str(k)
+            variant = "sin_kx_over_x"
         return _pack(
-            prompt, str(k), form="indet_0_0", classes=["trig"],
-            variant="sin_kx_over_x", form_id=fid, indet="0/0", lh_steps=1,
+            prompt, ans, form="indet_0_0", classes=["trig"],
+            variant=variant, form_id=fid, indet="0/0", lh_steps=1,
         )
 
     if fid == "lhopital_0_0_poly":
-        # Prefer classic (e^{kx}-1)/x at low D; power-diff also OK
-        if spec.allow_exp and rng.random() < 0.55:
+        choices = ["power_diff", "poly_ratio_0"]
+        if spec.allow_exp:
+            choices.append("exp_kx")
+        if spec.allow_log:
+            choices.append("ln_1_kx")
+        if spec.allow_roots:
+            choices.append("sqrt_diff")
+        if spec.d_spend >= 4.0:
+            choices.append("cubic_diff")
+        pick = rng.choice(choices)
+        if pick == "exp_kx":
             k = rng.randint(1, max(1, min(5, spec.coef_abs_max)))
             expo = format_monomial_latex(k, variable=var) or var
             prompt = rf"\lim_{{{var} \to 0}} \frac{{e^{{{expo}}}-1}}{{{var}}}"
             return _pack(
                 prompt, str(k), form="indet_0_0", classes=["exp"],
                 variant="exp_kx", form_id=fid, indet="0/0", lh_steps=1,
+            )
+        if pick == "ln_1_kx":
+            k = rng.randint(1, max(1, min(5, spec.coef_abs_max)))
+            arg = format_monomial_latex(k, variable=var) or var
+            prompt = rf"\lim_{{{var} \to 0}} \frac{{\ln(1+{arg})}}{{{var}}}"
+            return _pack(
+                prompt, str(k), form="indet_0_0", classes=["log"],
+                variant="ln_1_kx", form_id=fid, indet="0/0", lh_steps=1,
+            )
+        if pick == "sqrt_diff":
+            a = rng.randint(1, 4)
+            prompt = rf"\lim_{{{var} \to 0}} \frac{{\sqrt{{{var}+{a * a}}}-{a}}}{{{var}}}"
+            return _pack(
+                prompt, frac_latex(Fraction(1, 2 * a)), form="indet_0_0",
+                classes=["algebraic"], variant="sqrt_diff", form_id=fid, indet="0/0", lh_steps=1,
+            )
+        if pick == "cubic_diff":
+            aa = rng.randint(1, max(1, min(4, spec.approach_abs_max)))
+            prompt = rf"\lim_{{{var} \to {aa}}} \frac{{{var}^{{3}}-{aa ** 3}}}{{{var}-{aa}}}"
+            return _pack(
+                prompt, str(3 * aa * aa), form="indet_0_0", classes=["algebraic"],
+                variant="cubic_diff", form_id=fid, indet="0/0", lh_steps=1,
+            )
+        if pick == "poly_ratio_0":
+            a = _coef(rng, max(2, min(4, spec.coef_abs_max)))
+            b = rng.randint(1, max(2, min(6, spec.coef_abs_max)))
+            c = _coef(rng, max(2, min(4, spec.coef_abs_max)))
+            d_c = rng.randint(1, max(2, min(6, spec.coef_abs_max)))
+            num = format_polynomial_latex([a, b, 0], variable=var)
+            den = format_polynomial_latex([c, d_c, 0], variable=var)
+            prompt = rf"\lim_{{{var} \to 0}} \frac{{{num}}}{{{den}}}"
+            return _pack(
+                prompt, frac_latex(Fraction(b, d_c)), form="indet_0_0",
+                classes=["algebraic"], variant="poly_ratio_0", form_id=fid, indet="0/0", lh_steps=1,
             )
         aa = rng.randint(1, max(1, min(4, spec.approach_abs_max)))
         prompt = rf"\lim_{{{var} \to {aa}}} \frac{{{var}^{{2}}-{aa ** 2}}}{{{var}-{aa}}}"

@@ -35,6 +35,7 @@ WORK_JOBS: tuple[tuple[str, str, str, str], ...] = (
 
 # OpenStax EA 3.3 / IA 2.4 percent-mix stories (coins/tickets stay on coin leaf).
 MIX_PERCENT_FRAMES: tuple[str, ...] = ("soil", "nuts", "alcohol")
+MIX_PERCENT_EXTRA_FRAMES: tuple[str, ...] = ("saline", "juice", "antifreeze")
 MIX_COST_PRODUCTS: tuple[str, ...] = ("cinnamon", "coffee", "tea", "trail mix")
 
 
@@ -462,6 +463,33 @@ def mix_percent_blend(
             f"What percent of the new mixture is peanuts?"
         )
         return fid, latex, inner
+    if frame == "saline":
+        fid = "mix_saline_blend"
+        inner = (
+            f"A lab technician combines {a1} mL of a {p1}% saline solution with "
+            f"{a2} mL of a {p2}% saline solution. "
+            f"What is the percent concentration of the combined solution?"
+        )
+        latex = inner.replace("%", r"\%")
+        return fid, latex, inner
+    if frame == "juice":
+        fid = "mix_juice_blend"
+        inner = (
+            f"{name} pours {a1} liters of a {p1}% fruit juice drink into "
+            f"{a2} liters of a {p2}% fruit juice drink. "
+            f"What percent of the final punch is fruit juice?"
+        )
+        latex = inner.replace("%", r"\%")
+        return fid, latex, inner
+    if frame == "antifreeze":
+        fid = "mix_antifreeze_blend"
+        inner = (
+            f"A mechanic mixes {a1} gal of a {p1}% antifreeze coolant with "
+            f"{a2} gal of a {p2}% antifreeze coolant. "
+            f"Find the percent concentration of the resulting coolant."
+        )
+        latex = inner.replace("%", r"\%")
+        return fid, latex, inner
     fid = "mix_alcohol_blend"
     inner = (
         f"{name} mixes {a1} fl oz of a {p1}% alcohol solution with "
@@ -474,6 +502,61 @@ def mix_percent_blend(
         f"What is the concentration of the new mixture?"
     )
     return fid, latex, inner
+
+
+def mix_percent_pure_add(
+    *,
+    frame: str,
+    name: str,
+    a_start: int,
+    p_start: int,
+    a_pure: int,
+    is_water: bool,
+) -> tuple[str, str, str]:
+    """Dilute with pure water (0%) or strengthen with pure solute (100%)."""
+    if is_water:
+        fid = f"mix_{frame}_dilute_water"
+        unit = "mL" if frame == "saline" else ("gal" if frame == "antifreeze" else "fl oz")
+        noun = "saline" if frame == "saline" else ("antifreeze" if frame == "antifreeze" else "alcohol")
+        inner = (
+            f"{name} adds {a_pure} {unit} of pure water to {a_start} {unit} of a "
+            f"{p_start}% {noun} solution. What percent {noun} is the diluted solution?"
+        )
+    else:
+        fid = f"mix_{frame}_strengthen_pure"
+        unit = "mL" if frame == "saline" else ("gal" if frame == "antifreeze" else "fl oz")
+        noun = "saline" if frame == "saline" else ("antifreeze" if frame == "antifreeze" else "alcohol")
+        inner = (
+            f"{name} adds {a_pure} {unit} of pure {noun} (100%) to {a_start} {unit} of a "
+            f"{p_start}% {noun} solution. What is the concentration of the new solution?"
+        )
+    return fid, inner.replace("%", r"\%"), inner
+
+
+def mix_cost_find_price(
+    *,
+    name: str,
+    product: str,
+    w1: int,
+    w2: int,
+    c1: int,
+    target: int,
+) -> tuple[str, str, str]:
+    """Find unknown unit price of second ingredient given blend weight and target $/lb."""
+    fid = f"mix_cost_{product.replace(' ', '_')}_find_price"
+    if product == "trail mix":
+        inner = (
+            f"{name} mixes {w1} lb of raisins at ${c1} per lb with {w2} lb of nuts "
+            f"to make trail mix that sells for ${target} per lb. "
+            f"What is the price per pound of the nuts?"
+        )
+    else:
+        inner = (
+            f"{name} combines {w1} lb of gourmet {product} priced at ${c1} per lb with {w2} lb "
+            f"of house {product} to sell the blend for ${target} per lb. "
+            f"How much does the house {product} cost per pound?"
+        )
+    return fid, inner.replace("$", r"\$"), inner
 
 
 def mix_percent_find_amount(

@@ -510,6 +510,9 @@ export function LandingPresetList() {
       if (window.location.hash !== "#question-examples") return;
       examples()?.scrollIntoView({ block: "start" });
     };
+    const examplesLink = (target: EventTarget | null) =>
+      target instanceof Element &&
+      Boolean(target.closest('a[href="#question-examples"], a[href="/#question-examples"]'));
     const onHash = () => {
       followExamples.current = window.location.hash === "#question-examples";
       align();
@@ -517,13 +520,37 @@ export function LandingPresetList() {
     const disarm = () => {
       followExamples.current = false;
     };
+    const onPointerDown = (event: PointerEvent) => {
+      if (examplesLink(event.target)) {
+        followExamples.current = true;
+        return;
+      }
+      disarm();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === "ArrowUp" ||
+        event.key === "ArrowDown" ||
+        event.key === "PageUp" ||
+        event.key === "PageDown" ||
+        event.key === "Home" ||
+        event.key === "End" ||
+        event.key === " "
+      ) {
+        disarm();
+      }
+    };
     followExamples.current = window.location.hash === "#question-examples";
     align();
     window.addEventListener("hashchange", onHash);
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
     window.addEventListener("wheel", disarm, { passive: true });
     window.addEventListener("touchmove", disarm, { passive: true });
     return () => {
       window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("wheel", disarm);
       window.removeEventListener("touchmove", disarm);
     };

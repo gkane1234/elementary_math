@@ -368,9 +368,26 @@ Re-run the required deterministic checks for `{item_kind}`, commit your fixes on
             final_result["rewrite_reason"] = coder_out.get("rewrite_reason", "")
             break
 
-        ws_dir = Path(coder_out["workspace_dir"])
+        ws_dir = Path(str(coder_out.get("workspace_dir", "")).strip())
         if not ws_dir.exists():
-            raise RuntimeError(f"Coder workspace_dir does not exist: {ws_dir}")
+            # Smaller coder models occasionally mistype the worktree path; recover from git worktree list.
+            wt_rc, wt_out, _ = _run(["git", "worktree", "list", "--porcelain"], REPO_ROOT, timeout=30)
+            recovered = None
+            if wt_rc == 0:
+                cur_wt = None
+                for wt_line in wt_out.splitlines():
+                    if wt_line.startswith("worktree "):
+                        cur_wt = wt_line.split(" ", 1)[1].strip()
+                    elif wt_line.strip() == f"branch refs/heads/{branch_name}" and cur_wt:
+                        cand = Path(cur_wt)
+                        if cand.exists():
+                            recovered = cand
+                            break
+            if recovered is not None:
+                log(f"Recovered Coder workspace_dir from git worktree list: {recovered} (reported: {ws_dir})")
+                ws_dir = recovered
+            else:
+                raise RuntimeError(f"Coder workspace_dir does not exist: {ws_dir}")
 
         # -------------------------------------------------------------------
         # Deterministic verification (executed directly by orchestrator)

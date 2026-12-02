@@ -13,6 +13,8 @@ checks (missing prompts, missing answers, duplicates).
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import re
 import sys
 from pathlib import Path
@@ -83,7 +85,8 @@ def render_type_report(
                 "include_answer_key": True,
             }
             try:
-                qs = _generate_for_type(type_id, settings)
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    qs = _generate_for_type(type_id, settings)
             except Exception as exc:  # noqa: BLE001
                 issues.append(f"`{type_id}` D={d} seed={seed} raised `{type(exc).__name__}: {exc}`")
                 rows.append(f"| {d} | {seed} | ERROR: `{_escape_cell(str(exc))}` | — | — |")

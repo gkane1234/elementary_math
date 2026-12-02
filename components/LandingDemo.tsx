@@ -569,7 +569,50 @@ export function LandingSheet() {
 }
 
 export function LandingPresetList() {
-  const { entries, entry, busy, loadEntry } = useLandingWorksheet();
+  const { entries, entry, busy, loadEntry, questions } = useLandingWorksheet();
+  const followExamples = useRef(false);
+
+  useEffect(() => {
+    const examples = () => document.getElementById("question-examples");
+    const align = () => {
+      if (!followExamples.current) return;
+      if (window.location.hash !== "#question-examples") return;
+      examples()?.scrollIntoView({ block: "start" });
+    };
+    const onHash = () => {
+      followExamples.current = window.location.hash === "#question-examples";
+      align();
+    };
+    const disarm = () => {
+      followExamples.current = false;
+    };
+    followExamples.current = window.location.hash === "#question-examples";
+    align();
+    window.addEventListener("hashchange", onHash);
+    window.addEventListener("wheel", disarm, { passive: true });
+    window.addEventListener("touchmove", disarm, { passive: true });
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("wheel", disarm);
+      window.removeEventListener("touchmove", disarm);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!followExamples.current) return;
+    if (window.location.hash !== "#question-examples") return;
+    const target = document.getElementById("question-examples");
+    target?.scrollIntoView({ block: "start" });
+    const hero = document.querySelector(".landing-hero");
+    if (!hero || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (!followExamples.current) return;
+      if (window.location.hash !== "#question-examples") return;
+      target?.scrollIntoView({ block: "start" });
+    });
+    observer.observe(hero);
+    return () => observer.disconnect();
+  }, [busy, questions.length]);
 
   return (
     <section

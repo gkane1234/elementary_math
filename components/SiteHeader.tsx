@@ -30,12 +30,14 @@ export function SiteHeader() {
       <div className="site-header-row">
         <div>
           <p className="site-wordmark">
-            <Link href="/">Gmath</Link>
+            <Link href="/">GMath Worksheets — Grade 6 through Calculus</Link>
           </p>
           <nav className="site-nav" aria-label="Primary">
-            <Link href={GENERATOR_PATH} aria-current={onGenerate ? "page" : undefined}>
-              Open generator/editor
-            </Link>
+            {onGenerate ? null : (
+              <Link className="header-cta" href={GENERATOR_PATH}>
+                Open generator/editor
+              </Link>
+            )}
             <a href="/#question-examples">Question examples</a>
           </nav>
         </div>

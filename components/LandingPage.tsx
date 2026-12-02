@@ -1,5 +1,4 @@
 import katex from "katex";
-import Link from "next/link";
 import {
   LandingPresetList,
   LandingSheet,
@@ -12,7 +11,6 @@ import {
   EFFORT_FLOW,
   EFFORT_MODELS,
   FACTORING_SAMPLE,
-  GENERATOR_PATH,
   PRODUCT_SHELL,
   QA_CONCERNS,
   formatDifficulty,
@@ -44,16 +42,12 @@ export function LandingPage() {
       <LandingWorksheetProvider>
         <section className="landing-hero">
           <div>
-            <p className="landing-kicker">Grade 6 through Calculus</p>
             <h1 className="landing-title">A worksheet generator that knows how hard the question is.</h1>
             <p className="landing-lede">
               {CATALOG_TYPES_SCORED} problem types on a continuous difficulty scale. The sheet on
               this page is live, and every question is calibrated to its own effort target.
             </p>
             <div className="landing-actions">
-              <Link className="landing-button" href={GENERATOR_PATH}>
-                Open generator/editor
-              </Link>
               <a className="landing-button landing-button-secondary" href="#question-examples">
                 Question examples
               </a>

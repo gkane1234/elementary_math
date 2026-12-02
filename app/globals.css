@@ -2716,8 +2716,15 @@ button:disabled {
 /* —— Example worksheet gallery —— */
 .site-nav {
   display: flex;
+  align-items: center;
   gap: 1rem;
   margin-top: 0.65rem;
+}
+
+.site-nav a.header-cta,
+.site-nav a.header-cta:hover {
+  color: #ffffff;
+  text-decoration: none;
 }
 
 .site-nav a {

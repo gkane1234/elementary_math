@@ -1,0 +1,203 @@
+name: PR Verify & Sample Report
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: pr-verify-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Pytest, TypeScript & Samples
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+
+      - name: Run pytest
+        id: pytest
+        shell: bash
+        run: |
+          set +e
+          PYTHONPATH=. pytest question_engine/tests -q --tb=short > /tmp/pytest.log 2>&1
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          tail -n 60 /tmp/pytest.log
+          exit 0
+
+      - name: Generate PR sample questions
+        id: samples
+        shell: bash
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set +e
+          printf '%s' "$PR_BODY" > /tmp/pr_body.txt
+          PYTHONPATH=. python scripts/ci_pr_samples.py \
+            --pr-body-file /tmp/pr_body.txt \
+            --out /tmp/pr_samples.md > /tmp/samples.log 2>&1
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          cat /tmp/samples.log
+          exit 0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Run TypeScript typecheck
+        id: tsc
+        shell: bash
+        run: |
+          set +e
+          npx tsc --noEmit > /tmp/tsc.log 2>&1
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          tail -n 60 /tmp/tsc.log
+          exit 0
+
+      - name: Post verification report comment on PR
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v7
+        env:
+          PYTEST_EXIT: ${{ steps.pytest.outputs.exit_code }}
+          TSC_EXIT: ${{ steps.tsc.outputs.exit_code }}
+          SAMPLES_EXIT: ${{ steps.samples.outputs.exit_code }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        with:
+          script: |
+            const fs = require("fs");
+            const marker = "<!-- pr-verify-report -->";
+
+            function readTail(path, maxLines = 80) {
+              if (!fs.existsSync(path)) return "";
+              const lines = fs.readFileSync(path, "utf8").split("\n");
+              return lines.slice(-maxLines).join("\n").trim();
+            }
+
+            const pytestOk = process.env.PYTEST_EXIT === "0";
+            const tscOk = process.env.TSC_EXIT === "0";
+            const samplesOk = process.env.SAMPLES_EXIT === "0";
+            const shortSha = (process.env.HEAD_SHA || "").slice(0, 7);
+
+            const parts = [
+              marker,
+              `### PR Verification Report (\`${shortSha}\`)`,
+              "",
+              "| Check | Status |",
+              "|---|---|",
+              `| \`pytest question_engine/tests\` | ${pytestOk ? "PASS" : "FAIL"} |`,
+              `| \`npx tsc --noEmit\` | ${tscOk ? "PASS" : "FAIL"} |`,
+              `| Sample generation | ${samplesOk ? "OK" : "ERROR"} |`,
+              "",
+            ];
+
+            if (!pytestOk) {
+              parts.push(
+                "<details><summary>pytest failure output (tail)</summary>",
+                "",
+                "```text",
+                readTail("/tmp/pytest.log", 80) || "(no output)",
+                "```",
+                "</details>",
+                ""
+              );
+            } else {
+              const summaryLine = readTail("/tmp/pytest.log", 3);
+              if (summaryLine) {
+                parts.push(`> \`pytest\`: \`${summaryLine.replace(/\n/g, " | ")}\``, "");
+              }
+            }
+
+            if (!tscOk) {
+              parts.push(
+                "<details><summary>tsc --noEmit error output (tail)</summary>",
+                "",
+                "```text",
+                readTail("/tmp/tsc.log", 80) || "(no output)",
+                "```",
+                "</details>",
+                ""
+              );
+            }
+
+            parts.push("### Generated Samples", "");
+            if (samplesOk && fs.existsSync("/tmp/pr_samples.md")) {
+              parts.push(fs.readFileSync("/tmp/pr_samples.md", "utf8").trim());
+            } else {
+              parts.push(
+                "```text",
+                readTail("/tmp/samples.log", 40) || "(sample script failed with no output)",
+                "```"
+              );
+            }
+
+            let body = parts.join("\n");
+            if (body.length > 60000) {
+              body = body.slice(0, 59950) + "\n\n*(truncated)*";
+            }
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number,
+              per_page: 100,
+            });
+            const existing = comments.find(
+              (c) => c.body && c.body.includes(marker)
+            );
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number,
+                body,
+              });
+            }
+
+      - name: Enforce check results
+        shell: bash
+        env:
+          PYTEST_EXIT: ${{ steps.pytest.outputs.exit_code }}
+          TSC_EXIT: ${{ steps.tsc.outputs.exit_code }}
+          SAMPLES_EXIT: ${{ steps.samples.outputs.exit_code }}
+        run: |
+          if [ "$PYTEST_EXIT" != "0" ] || [ "$TSC_EXIT" != "0" ] || [ "$SAMPLES_EXIT" != "0" ]; then
+            echo "Verification failed: pytest=$PYTEST_EXIT tsc=$TSC_EXIT samples=$SAMPLES_EXIT"
+            exit 1
+          fi

@@ -1684,10 +1684,6 @@ _RAW_GENERATOR_SETTING_CONFIGS: dict[str, TypeSettingConfig] = {    # Equations
         setting_profile="coordinate_geometry",
         setting_defaults={
             "include_diagram": True,
-            "coord_min": 0,
-            "coord_max": 8,
-            "max_side": 5,
-            "allow_l_shape": False,
         },
     ),
     "geo_angle_addition": TypeSettingConfig(setting_profile="geometry_angles"),

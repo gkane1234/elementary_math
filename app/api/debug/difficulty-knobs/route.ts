@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { promises as fs } from "fs";
 import path from "path";
+import { isDebugEnabled } from "@/lib/debug-gate";
+
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 const KNOBS_REL = path.join(
   "question_engine",
@@ -56,6 +59,9 @@ function flatten(obj: unknown, prefix = ""): FlatRow[] {
 
 function setPath(root: Record<string, unknown>, dotted: string, value: unknown) {
   const parts = dotted.split(".").filter(Boolean);
+  if (parts.length === 0 || parts.some((p) => UNSAFE_KEYS.has(p))) {
+    return;
+  }
   let cur: Record<string, unknown> = root;
   for (let i = 0; i < parts.length - 1; i++) {
     const part = parts[i]!;
@@ -69,6 +75,9 @@ function setPath(root: Record<string, unknown>, dotted: string, value: unknown) 
 }
 
 export async function GET() {
+  if (!isDebugEnabled()) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
   try {
     const filePath = knobsAbsolutePath();
     const text = await fs.readFile(filePath, "utf8");
@@ -87,6 +96,9 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
+  if (!isDebugEnabled()) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
   try {
     const body = (await request.json()) as {
       knobs?: Record<string, unknown>;

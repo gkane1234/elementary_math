@@ -1,5 +1,6 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
+import { isAuthConfigured as checkAuthConfigured, resolveAuthSecret } from "@/lib/auth-config";
 
 const googleConfigured = Boolean(
   process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET,
@@ -16,8 +17,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }),
       ]
     : [],
-  // Avoid MissingSecret crashes when auth env vars are not set yet.
-  secret: process.env.AUTH_SECRET ?? "unconfigured-auth-secret",
+  secret: resolveAuthSecret(),
   session: {
     strategy: "jwt",
   },
@@ -42,5 +42,5 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 });
 
 export function isAuthConfigured(): boolean {
-  return Boolean(process.env.AUTH_SECRET && googleConfigured);
+  return checkAuthConfigured();
 }

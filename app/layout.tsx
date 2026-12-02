@@ -4,6 +4,7 @@ import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import { SiteHeader } from "@/components/SiteHeader";
 import { DifficultyKnobsDebug } from "@/components/DifficultyKnobsDebug";
+import { isDebugEnabled } from "@/lib/debug-gate";
 
 export const metadata: Metadata = {
   title: {
@@ -15,6 +16,7 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const showDebug = isDebugEnabled();
   return (
     <html lang="en">
       <body>
@@ -23,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <SiteHeader />
             {children}
           </main>
-          <DifficultyKnobsDebug />
+          {showDebug ? <DifficultyKnobsDebug /> : null}
         </AuthProvider>
       </body>
     </html>

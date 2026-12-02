@@ -420,6 +420,12 @@ This app uses **Vercel Services** (Next.js frontend + FastAPI Python API).
 4. Configure env vars from `.env.example` (never commit secrets)
 5. Deploy
 
+| Variable | Local dev | Production / Preview | Purpose |
+|---|---|---|---|
+| `AUTH_SECRET` | Optional | **Required** | Auth.js JWT signing secret (app fails closed at runtime if missing) |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Optional | Optional (for Google sign-in) | Google OAuth credentials |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Optional | Required for payments | Stripe API and webhook signature verification |
+
 Python API entrypoint: [`backend/main.py`](backend/main.py)  
 Routing is configured in [`vercel.json`](vercel.json) (`/api/generate` and `/api/question-types` → Python).
 

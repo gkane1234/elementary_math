@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "node scripts/run-web-tests.mjs",
     "dev:api": "python -m question_engine.dev_server",
     "setup:stripe": "powershell -ExecutionPolicy Bypass -File scripts/setup-stripe.ps1",
     "setup:subscription-price": "npx --yes tsx scripts/create-subscription-price.ts",
@@ -24,6 +25,7 @@
     "@types/node": "^22.15.30",
     "@types/react": "^19.1.6",
     "@types/react-dom": "^19.1.6",
+    "tsx": "^4.23.15",
     "typescript": "^5.8.3"
   }
 }

@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { getStripe, getAppOrigin, getPdfPriceCents, isStripeConfigured, stripeKeyError } from "@/lib/stripe";
 import { getWorksheet } from "@/lib/worksheet-store";
+import {
+  MAX_CHECKOUT_BODY_BYTES,
+  MAX_WORKSHEET_ID_LENGTH,
+  readBoundedJsonBody,
+} from "@/lib/worksheet-validation";
 
 type CheckoutBody = {
   worksheet_id?: string;
@@ -20,17 +25,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Stripe is not configured" }, { status: 503 });
   }
 
-  let body: CheckoutBody;
-
-  try {
-    body = (await request.json()) as CheckoutBody;
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  const parsed = await readBoundedJsonBody<CheckoutBody>(request, MAX_CHECKOUT_BODY_BYTES);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
   }
+  const body = parsed.data;
 
-  const worksheetId = body.worksheet_id?.trim();
+  const worksheetId = typeof body?.worksheet_id === "string" ? body.worksheet_id.trim() : "";
   if (!worksheetId) {
     return NextResponse.json({ error: "worksheet_id is required" }, { status: 400 });
+  }
+  if (worksheetId.length > MAX_WORKSHEET_ID_LENGTH) {
+    return NextResponse.json(
+      { error: `worksheet_id exceeds maximum length of ${MAX_WORKSHEET_ID_LENGTH}` },
+      { status: 400 },
+    );
   }
 
   const worksheet = await getWorksheet(worksheetId);

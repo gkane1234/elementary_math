@@ -35,10 +35,21 @@ When the user asks to run Project Improver (e.g. *"Run project-improver"*, *"Wor
      - `reviewer_model` (`str`, default `"inherit"`): `"inherit"`, `"flash"`, or `"pro"`.
 2. Wait for the workflow to finish (do not poll).
 3. Report back to the user concisely:
-   - Which backlog item was worked and the branch / draft PR URL (or dry-run status).
-   - Deterministic verification results (`pytest`, `tsc` if available, `ci_pr_samples.py`).
-   - Summary of the Independent Reviewer's cold-answerability check, rubric grades, and OpenStax textbook comparison.
+   - Which backlog item was worked, its kind (`generation` / `web` / `docs`), and the branch / draft PR URL (or dry-run status).
+   - Deterministic verification results (`pytest` and `ci_pr_samples.py` for generation; `tsc`, `npm test`, and `npm run build` for web; link checks for docs).
+   - Summary of the Independent Reviewer's checks against `QUALITY_RUBRIC.md` (generation) or `UX_RUBRIC.md` (web), plus a reminder when `<!-- human-led -->` is present.
    - If the item failed after `max_rounds` (no PR opened) or was flagged as needing a wholesale rewrite, present the criticisms and ask before modifying `BACKLOG.md` or opening an issue.
+
+---
+
+## Backlog item markers (`kind` and `human-led`)
+
+`run_improver.py` reads optional HTML comments inside each `BACKLOG.md` item:
+- `<!-- kind: generation | web | docs -->` (if omitted, inferred as `generation` when `<!-- sample-types: ... -->` is present, or `web` when `.ts`/`.tsx`/`app/`/`components/`/`lib/` paths appear).
+  - `generation`: Coder writes `question_engine/tests/` tests; verified with `pytest`, `ci_pr_samples.py`, and `QUALITY_RUBRIC.md`.
+  - `web`: Coder writes `lib/*.test.ts` or `app/**/*.test.ts` tests; verified with `npx tsc --noEmit`, `node scripts/run-web-tests.mjs`, `npm run build`, and `UX_RUBRIC.md`.
+  - `docs`: Verified by checking changed Markdown files and local relative links; external citations require human verification.
+- `<!-- human-led -->`: Marks login, payment, persistence, and privacy items so the draft PR displays a warning calling for line-by-line human review before merge.
 
 ---
 

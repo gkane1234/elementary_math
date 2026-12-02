@@ -1,30 +1,23 @@
 import { NextResponse } from "next/server";
-import type { WorksheetDraft } from "@/lib/types";
 import { createWorksheet } from "@/lib/worksheet-store";
-
-type SaveWorksheetBody = {
-  title?: string;
-  worksheet?: WorksheetDraft;
-};
+import {
+  MAX_WORKSHEET_BODY_BYTES,
+  readBoundedJsonBody,
+  validateSaveWorksheetBody,
+} from "@/lib/worksheet-validation";
 
 export async function POST(request: Request) {
-  let body: SaveWorksheetBody;
-
-  try {
-    body = (await request.json()) as SaveWorksheetBody;
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  const parsed = await readBoundedJsonBody<unknown>(request, MAX_WORKSHEET_BODY_BYTES);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
   }
 
-  if (!body.worksheet || !Array.isArray(body.worksheet.questions) || body.worksheet.questions.length === 0) {
-    return NextResponse.json({ error: "Worksheet with questions is required" }, { status: 400 });
+  const validated = validateSaveWorksheetBody(parsed.data);
+  if (!validated.ok) {
+    return NextResponse.json({ error: validated.error }, { status: validated.status });
   }
 
-  const title = body.title?.trim() || body.worksheet.title || "Math Practice";
-  const record = await createWorksheet(title, {
-    ...body.worksheet,
-    title,
-  });
+  const record = await createWorksheet(validated.title, validated.worksheet);
 
   return NextResponse.json({
     worksheet_id: record.id,

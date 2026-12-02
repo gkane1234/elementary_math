@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isAuthConfigured } from "@/auth";
+import { isAuthConfigured } from "@/lib/auth-config";
 import {
   getPdfPriceCents,
   getSubscriptionPriceCents,

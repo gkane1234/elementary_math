@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth, isAuthConfigured } from "@/auth";
+import { isAuthConfigured } from "@/lib/auth-config";
 import { getSubscriptionByUserId, isEntitled } from "@/lib/subscription-store";
 
 export async function GET() {
@@ -22,6 +22,7 @@ export async function GET() {
     });
   }
 
+  const { auth } = await import("@/auth");
   const session = await auth();
   const userId = session?.user?.id;
   if (!userId) {

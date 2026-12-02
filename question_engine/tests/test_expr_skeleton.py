@@ -40,8 +40,8 @@ def test_all_implemented_forms_have_patterns() -> None:
         status = str(form.get("generation_status") or "")
         if status == "stub" or not fid:
             continue
-        # Implicit / log-diff use structured packs, not Diff expr_skeleton patterns.
-        if fid.startswith("implicit_") or fid.startswith("logdiff_"):
+        # Implicit / log-diff / other-base / inverse-fn use structured packs, not Diff expr_skeleton patterns.
+        if fid.startswith(("implicit_", "logdiff_", "other_base_", "invfn_")):
             continue
         assert has_form_pattern(fid), f"missing pattern for {fid}"
         assert pattern_for_form(fid) is not None

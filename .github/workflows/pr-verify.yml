@@ -84,13 +84,37 @@ jobs:
           tail -n 60 /tmp/tsc.log
           exit 0
 
+      - name: Run web unit tests
+        id: webtest
+        shell: bash
+        run: |
+          set +e
+          npm test > /tmp/webtest.log 2>&1
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          tail -n 60 /tmp/webtest.log
+          exit 0
+
+      - name: Run Next.js build
+        id: nextbuild
+        shell: bash
+        run: |
+          set +e
+          npm run build > /tmp/nextbuild.log 2>&1
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          tail -n 60 /tmp/nextbuild.log
+          exit 0
+
       - name: Post verification report comment on PR
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v7
         env:
           PYTEST_EXIT: ${{ steps.pytest.outputs.exit_code }}
           TSC_EXIT: ${{ steps.tsc.outputs.exit_code }}
-          SAMPLES_EXIT: ${{ steps.samples.outputs.exit_code }}
+          WEBTEST_EXIT: ${{ steps.webtest.outputs.exit_code }}
+          NEXTBUILD_EXIT: ${{ steps.nextbuild.outputs.exit_code }}
+          SAMPLES_EXIT: ${{ steps.samples.outputs.exit_code || '0' }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         with:
           script: |
@@ -105,6 +129,8 @@ jobs:
 
             const pytestOk = process.env.PYTEST_EXIT === "0";
             const tscOk = process.env.TSC_EXIT === "0";
+            const webtestOk = process.env.WEBTEST_EXIT === "0";
+            const nextbuildOk = process.env.NEXTBUILD_EXIT === "0";
             const samplesOk = process.env.SAMPLES_EXIT === "0";
             const shortSha = (process.env.HEAD_SHA || "").slice(0, 7);
 
@@ -114,8 +140,10 @@ jobs:
               "",
               "| Check | Status |",
               "|---|---|",
-              `| \`pytest question_engine/tests\` | ${pytestOk ? "PASS" : "FAIL"} |`,
+              `| \`pytest\` | ${pytestOk ? "PASS" : "FAIL"} |`,
               `| \`npx tsc --noEmit\` | ${tscOk ? "PASS" : "FAIL"} |`,
+              `| \`npm test\` | ${webtestOk ? "PASS" : "FAIL"} |`,
+              `| \`npm run build\` | ${nextbuildOk ? "PASS" : "FAIL"} |`,
               `| Sample generation | ${samplesOk ? "OK" : "ERROR"} |`,
               "",
             ];
@@ -149,14 +177,61 @@ jobs:
               );
             }
 
-            parts.push("### Generated Samples", "");
-            if (samplesOk && fs.existsSync("/tmp/pr_samples.md")) {
-              parts.push(fs.readFileSync("/tmp/pr_samples.md", "utf8").trim());
-            } else {
+            if (!webtestOk) {
               parts.push(
+                "<details><summary>npm test failure output (tail)</summary>",
+                "",
+                "```text",
+                readTail("/tmp/webtest.log", 80) || "(no output)",
+                "```",
+                "</details>",
+                ""
+              );
+            } else {
+              const webSummary = readTail("/tmp/webtest.log", 8);
+              if (webSummary) {
+                const compact = webSummary
+                  .split("\n")
+                  .filter((l) => l.startsWith("# ") || l.startsWith("ℹ "))
+                  .slice(-4)
+                  .join(" | ");
+                if (compact) {
+                  parts.push(`> \`npm test\`: \`${compact}\``, "");
+                }
+              }
+            }
+
+            if (!nextbuildOk) {
+              parts.push(
+                "<details><summary>npm run build failure output (tail)</summary>",
+                "",
+                "```text",
+                readTail("/tmp/nextbuild.log", 80) || "(no output)",
+                "```",
+                "</details>",
+                ""
+              );
+            }
+
+            const samplesText =
+              samplesOk && fs.existsSync("/tmp/pr_samples.md")
+                ? fs.readFileSync("/tmp/pr_samples.md", "utf8").trim()
+                : "";
+            const hasGeneratedTables = samplesText.includes("| D | Seed |");
+
+            if (!samplesOk) {
+              parts.push(
+                "### Generated Samples",
+                "",
                 "```text",
                 readTail("/tmp/samples.log", 40) || "(sample script failed with no output)",
                 "```"
+              );
+            } else if (hasGeneratedTables) {
+              parts.push("### Generated Samples", "", samplesText);
+            } else {
+              parts.push(
+                "> Sample generation: skipped (no `<!-- sample-types: ... -->` tag in PR description)."
               );
             }
 
@@ -198,9 +273,11 @@ jobs:
         env:
           PYTEST_EXIT: ${{ steps.pytest.outputs.exit_code }}
           TSC_EXIT: ${{ steps.tsc.outputs.exit_code }}
+          WEBTEST_EXIT: ${{ steps.webtest.outputs.exit_code }}
+          NEXTBUILD_EXIT: ${{ steps.nextbuild.outputs.exit_code }}
           SAMPLES_EXIT: ${{ steps.samples.outputs.exit_code || '0' }}
         run: |
-          if [ "$PYTEST_EXIT" != "0" ] || [ "$TSC_EXIT" != "0" ] || [ "$SAMPLES_EXIT" != "0" ]; then
-            echo "Verification failed: pytest=$PYTEST_EXIT tsc=$TSC_EXIT samples=$SAMPLES_EXIT"
+          if [ "$PYTEST_EXIT" != "0" ] || [ "$TSC_EXIT" != "0" ] || [ "$WEBTEST_EXIT" != "0" ] || [ "$NEXTBUILD_EXIT" != "0" ] || [ "$SAMPLES_EXIT" != "0" ]; then
+            echo "Verification failed: pytest=$PYTEST_EXIT tsc=$TSC_EXIT webtest=$WEBTEST_EXIT nextbuild=$NEXTBUILD_EXIT samples=$SAMPLES_EXIT"
             exit 1
           fi

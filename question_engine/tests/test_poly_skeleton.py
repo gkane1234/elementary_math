@@ -144,8 +144,13 @@ def test_a2_factoring_leaves_default_to_factor_product():
             },
         )
         assert len(qs) == 2
+        allowed_patterns = (
+            {"FactorProduct", "FactorGcf"}
+            if tid == "a2_polynomial_functions_factoring_all_techniques"
+            else {"FactorProduct"}
+        )
         for q in qs:
-            assert q.metadata.get("skeleton_pattern") == "FactorProduct"
+            assert q.metadata.get("skeleton_pattern") in allowed_patterns
             assert q.metadata.get("primitive_engine") == "poly_skeleton"
             assert q.answer_latex
 

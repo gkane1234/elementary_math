@@ -478,13 +478,19 @@ def more_on_slope(topic: str, settings: dict) -> list[Question]:
 
 
 def writing_linear_equations(topic: str, settings: dict) -> list[Question]:
-    count = int(settings.get("count", 10))
-    include_answer_key = bool(settings.get("include_answer_key", False))
+    local_settings = dict(settings)
+    if str(topic or "").startswith("a2_") and local_settings.get("seed") is not None:
+        try:
+            local_settings["seed"] = int(local_settings["seed"]) + 1009
+        except (TypeError, ValueError):
+            pass
+    count = int(local_settings.get("count", 10))
+    include_answer_key = bool(local_settings.get("include_answer_key", False))
     last: dict[str, Any] = {"meta": {}}
 
     def build() -> tuple[str, str, str | None]:
         ctx = build_context(
-            settings,
+            local_settings,
             [PRIM_NUMBERS, PRIM_VARIABLE, PRIM_EQUATIONS],
             policy=LINEAR_POLICY,
             leaf_id="writing_linear_equations",
@@ -502,7 +508,7 @@ def writing_linear_equations(topic: str, settings: dict) -> list[Question]:
 
     return make_questions(
         topic, count, include_answer_key, build,
-        metadata_builder=_meta_builder(last), settings=settings,
+        metadata_builder=_meta_builder(last), settings=local_settings,
     )
 
 

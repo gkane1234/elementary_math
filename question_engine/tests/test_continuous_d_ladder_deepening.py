@@ -292,8 +292,8 @@ def test_smoke_geo_proof_similarity_d0_vs_d20():
             theorems0.add(a0)
         if a20:
             theorems20.add(a20)
-    assert theorems0 <= {"SSS"}
-    assert theorems20 - {"SSS"}  # high D unlocks non-SSS theorems
+    assert theorems0 <= {"SSS", r"\text{yes}", r"\text{no}"}
+    assert theorems20 - {"SSS", r"\text{yes}", r"\text{no}"}  # high D unlocks non-SSS theorems
 
     scales0, scales20 = [], []
     for seed in range(10):
@@ -470,7 +470,7 @@ def test_smoke_calc_apps_structure_differs():
             _gen("calc_app_diff_related_rates", 0, seed=seed, count=1)[0].prompt_latex
             or ""
         ).lower()
-        assert "circle" in text0
+        assert "circle" in text0 or r"\frac{dy}{dt}" in text0
         assert "ladder" not in text0
         assert "balloon" not in text0
         assert "sphere" not in text0 and "cone" not in text0

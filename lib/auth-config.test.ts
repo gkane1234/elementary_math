@@ -27,13 +27,12 @@ describe("resolveAuthSecret", () => {
     );
   });
 
-  it("throws in Vercel production and preview environments even during build phase", () => {
+  it("throws at runtime in Vercel production and preview environments when AUTH_SECRET is missing", () => {
     assert.throws(
       () =>
         resolveAuthSecret({
           NODE_ENV: "production",
           VERCEL_ENV: "production",
-          NEXT_PHASE: "phase-production-build",
         }),
       /AUTH_SECRET must be set/,
     );
@@ -42,18 +41,35 @@ describe("resolveAuthSecret", () => {
         resolveAuthSecret({
           NODE_ENV: "production",
           VERCEL_ENV: "preview",
-          NEXT_PHASE: "phase-production-build",
         }),
       /AUTH_SECRET must be set/,
     );
   });
 
-  it("returns undefined (never fallback) during local/CI next build without VERCEL_ENV", () => {
-    const secret = resolveAuthSecret({
-      NODE_ENV: "production",
-      NEXT_PHASE: "phase-production-build",
-    });
-    assert.equal(secret, undefined);
+  it("returns undefined (never fallback) during next build even on Vercel preview/production", () => {
+    assert.equal(
+      resolveAuthSecret({
+        NODE_ENV: "production",
+        NEXT_PHASE: "phase-production-build",
+      }),
+      undefined,
+    );
+    assert.equal(
+      resolveAuthSecret({
+        NODE_ENV: "production",
+        VERCEL_ENV: "preview",
+        NEXT_PHASE: "phase-production-build",
+      }),
+      undefined,
+    );
+    assert.equal(
+      resolveAuthSecret({
+        NODE_ENV: "production",
+        VERCEL_ENV: "production",
+        NEXT_PHASE: "phase-production-build",
+      }),
+      undefined,
+    );
   });
 
   it("returns dev fallback only in non-production local environments", () => {

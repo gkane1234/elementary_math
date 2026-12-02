@@ -23,12 +23,9 @@ export function resolveAuthSecret(env: NodeJS.ProcessEnv = process.env): string 
   }
 
   if (isProductionAuthEnv(env)) {
-    // Allow local/CI `next build` without secrets while never embedding a fallback secret.
-    if (
-      env.NEXT_PHASE === "phase-production-build" &&
-      env.VERCEL_ENV !== "production" &&
-      env.VERCEL_ENV !== "preview"
-    ) {
+    // Allow `next build` (local, CI, and Vercel preview/production builds) to
+    // collect page/route metadata without secrets while never embedding a fallback secret.
+    if (env.NEXT_PHASE === "phase-production-build") {
       return undefined;
     }
 

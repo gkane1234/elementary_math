@@ -328,8 +328,9 @@ def test_angle_generator_emits_diagram():
         import re
 
         assert re.search(r"\d+\u00b0", svg), "labeled piece measures required on measure figures"
-        # Several rays from the vertex — not a lone two-ray angle.
-        assert svg.count("<line") >= 3
+        # Multi-ray / multi-piece figure (180° straight shells draw opposite rays as one <line>).
+        assert svg.count("<line") >= 2
+        assert len(spec.get("angles") or []) >= 2
 
 
 def test_angles_mix_draw_and_measure_modes():

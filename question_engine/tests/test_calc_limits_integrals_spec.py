@@ -1501,12 +1501,16 @@ def test_dress_preserves_core_form_id_and_costs():
             if wraps:
                 dressed_seen += 1
                 assert meta.get("core_form_id") == fid, (key, seed, wraps, meta)
-            costs = meta.get("difficulty_costs")
-            assert isinstance(costs, list) and costs, (key, seed, meta)
-            assert meta.get("difficulty_cost_total") is not None
-            for row in costs:
-                assert set(row) >= {"source", "feature", "cost"}
-                assert row["source"] in {"form", "dress", "spec"}
+            # Derivatives use expr_skeleton rather than complexity_wrap difficulty_costs.
+            if _domain != "deriv":
+                costs = meta.get("difficulty_costs")
+                assert isinstance(costs, list) and costs, (key, seed, meta)
+                assert meta.get("difficulty_cost_total") is not None
+                for row in costs:
+                    assert set(row) >= {"source", "feature", "cost"}
+                    assert row["source"] in {"form", "dress", "spec"}
+            else:
+                assert meta.get("skeleton_pattern"), (key, seed, meta)
             # Power-rule dress must not inject product factors
             if key == "derivative_power_rule":
                 assert "spec_product_dress" not in wraps, (seed, wraps)

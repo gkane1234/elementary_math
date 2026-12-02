@@ -782,7 +782,7 @@ def _polynomial_factoring(topic: str, settings: dict, method_overrides: dict) ->
                 answer_latex=factors if include_answer_key else None,
                 metadata=merge_enrichment_metadata(
                     settings,
-                    {"factoring_method": result.method},
+                    {"factoring_method": result.method, "degree": poly.degree},
                     answer=factors if include_answer_key else None,
                 ),
             )

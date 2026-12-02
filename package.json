@@ -1,12 +1,12 @@
 {
-  "name": "polynomial-worksheet-generator",
+  "name": "gmath-worksheets",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
     "test": "node scripts/run-web-tests.mjs",
     "dev:api": "python -m question_engine.dev_server",
     "setup:stripe": "powershell -ExecutionPolicy Bypass -File scripts/setup-stripe.ps1",

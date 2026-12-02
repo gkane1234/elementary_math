@@ -8,11 +8,17 @@ import { isDebugEnabled } from "@/lib/debug-gate";
 
 export const metadata: Metadata = {
   title: {
-    default: "Math Worksheet Generator",
-    template: "%s · Math Worksheet Generator",
+    default: "Gmath — Adaptive Math Worksheet Generator",
+    template: "%s · Gmath",
   },
   description:
-    "Printable math worksheets from Grade 6 through Calculus, with continuous difficulty and progressive topic ramps.",
+    "Printable math worksheets from Grade 6 through Calculus across 615 problem types, with ML-calibrated continuous difficulty and progressive topic ramps.",
+  openGraph: {
+    title: "Gmath — Adaptive Math Worksheet Generator",
+    description:
+      "Printable math worksheets from Grade 6 through Calculus across 615 problem types, with ML-calibrated continuous difficulty.",
+    type: "website",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

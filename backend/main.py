@@ -8,7 +8,7 @@ from fastapi.responses import Response
 import question_engine.types  # noqa: F401 — register question types
 from question_engine.api_handler import handle_generate, handle_question_types
 
-app = FastAPI(title="Elementary Math API")
+app = FastAPI(title="Gmath API")
 
 
 def _from_handler(status: int, headers: dict[str, str], body: str) -> Response:

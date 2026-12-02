@@ -1367,14 +1367,13 @@ export function WorksheetGenerator() {
                       onError={setError}
                     />
                     {!stripeConfigured && (
-                      <p className="error">
-                        {stripeKeyError ??
-                          "Stripe is not configured. Add sk_test_... to STRIPE_SECRET_KEY in .env.local and restart the dev server."}
+                      <p className="plan-summary">
+                        Online checkout is currently unavailable.
                       </p>
                     )}
                     {stripeConfigured && !subscriptionEnabled && (
                       <p className="plan-summary">
-                        Subscription checkout needs Google auth + STRIPE_SUBSCRIPTION_PRICE_ID.
+                        Subscriptions are currently unavailable; single-worksheet unlock is active.
                       </p>
                     )}
                   </>

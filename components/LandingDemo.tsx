@@ -24,8 +24,6 @@ import { resolveColumnCount } from "@/lib/columns";
 import { collapseRedundantLeftGroups } from "@/lib/latex";
 import { formatDifficulty } from "@/lib/landing";
 import {
-  DEMO_DIFFICULTY_MAX,
-  DEMO_DIFFICULTY_MIN,
   OPEN_WORKSHEET_IN_EDITOR_LABEL,
   canShiftSheetDifficulties,
   clampDemoDifficulty,
@@ -85,11 +83,6 @@ const NO_QUESTION_TYPES: QuestionTypeInfo[] = [];
 
 function ignoreWorksheetEdit(_worksheet: WorksheetDraft) {}
 
-const DIFFICULTY_OPTIONS = Array.from(
-  { length: DEMO_DIFFICULTY_MAX - DEMO_DIFFICULTY_MIN + 1 },
-  (_, index) => DEMO_DIFFICULTY_MIN + index,
-);
-
 function sentDifficulty(question: Question): number | null {
   const settings = question.metadata?.generation_settings;
   if (settings && typeof settings === "object" && "difficulty" in settings) {
@@ -97,17 +90,6 @@ function sentDifficulty(question: Question): number | null {
     if (typeof value === "number" && Number.isFinite(value)) return value;
   }
   return null;
-}
-
-function difficultyChoices(current: number): number[] {
-  const choices = new Set<number>(DIFFICULTY_OPTIONS);
-  if (Number.isFinite(current)) choices.add(current);
-  return [...choices].sort((left, right) => left - right);
-}
-
-function difficultyValue(value: number): string {
-  const rounded = Math.round(value * 10000) / 10000;
-  return String(rounded);
 }
 
 function diagramKey(metadata: Question["metadata"]): string {
@@ -527,7 +509,6 @@ export function LandingSheet() {
               const difficulty = sentDifficulty(question);
               const prompt = collapseRedundantLeftGroups(question.prompt_latex || question.prompt_text);
               const topicName = typeNames[question.topic];
-              const choices = slot ? difficultyChoices(slot.difficulty) : DIFFICULTY_OPTIONS;
               return (
                 <li
                   key={question.id || index}
@@ -541,23 +522,9 @@ export function LandingSheet() {
                     {index + 1}. {formatTopicLabel(question.topic, topicName)}
                   </span>
                   {slot ? (
-                    <label className="landing-difficulty">
-                      <span>D</span>
-                      <select
-                        aria-label={`Difficulty for question ${index + 1}`}
-                        value={difficultyValue(slot.difficulty)}
-                        disabled={busy}
-                        onChange={(event) => {
-                          setDifficulty(index, clampDemoDifficulty(Number(event.target.value)));
-                        }}
-                      >
-                        {choices.map((option) => (
-                          <option key={difficultyValue(option)} value={difficultyValue(option)}>
-                            {difficultyValue(option)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <span className="landing-difficulty">
+                      D {formatDifficulty(slot.difficulty)}
+                    </span>
                   ) : null}
                 </li>
               );

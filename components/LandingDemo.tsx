@@ -508,6 +508,12 @@ export function LandingSheet() {
             loading={busy && questions.length === 0}
             emptyLabel={error ? "This sheet could not be generated." : "Opening a worksheet…"}
             onChange={ignoreWorksheetEdit}
+            difficultyBusy={busy}
+            onQuestionDifficulty={(questionId, difficulty) => {
+              const index = questions.findIndex((question) => question.id === questionId);
+              if (index < 0) return;
+              void setDifficulty(index, clampDemoDifficulty(difficulty));
+            }}
           />
         </WorksheetPageLayout>
       </LandingWorksheetPage>

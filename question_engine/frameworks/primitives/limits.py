@@ -1358,7 +1358,14 @@ def _sample_essential(
         allowed = ("sign", "constant_multiple", "cancel_factor", "unfactored_form")
     elif fid == "essential_1_over_x" or (not fid and d <= 10):
         core_fid = "essential_1_over_x"
-        core = CoreExpr(kind="rational_pow", var=var, coef=1, power=1, center=0, approach=0)
+        core = CoreExpr(
+            kind="rational_pow",
+            var=var,
+            coef=rng.choice((1, -1)),
+            power=1,
+            center=0,
+            approach=0,
+        )
         answer = r"\text{DNE}"
         classes = ["algebraic"]
         allowed = ("sign", "constant_multiple", "horizontal_shift", "cancel_factor", "unfactored_form")

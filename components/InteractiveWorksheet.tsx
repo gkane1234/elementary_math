@@ -72,6 +72,13 @@ type InteractiveWorksheetProps = {
   variant?: "editor" | "page";
   onChange: (worksheet: WorksheetDraft) => void;
   onError?: (message: string) => void;
+  /**
+   * Change one question's difficulty on a read-only page (the landing example).
+   * The generator uses the in-place edit path instead.
+   */
+  onQuestionDifficulty?: (questionId: string, difficulty: number) => void;
+  /** Disables every difficulty pill while a sheet-wide update is in flight. */
+  difficultyBusy?: boolean;
 };
 
 type ContextMenuState = {
@@ -168,12 +175,17 @@ function WorksheetPrintMeasure({
   columnCount,
   questionScale,
   edit = null,
+  onSetDifficulty = null,
+  difficultyBusy = false,
 }: {
   worksheet: WorksheetDraft;
   columnCount: number;
   questionScale: number;
   /** When set, this print page is the surface being edited. */
   edit?: PrintEditProps | null;
+  /** Difficulty changes when the page is not the full editor. */
+  onSetDifficulty?: ((questionId: string, difficulty: number) => void) | null;
+  difficultyBusy?: boolean;
 }) {
   const headerInstruction = sharedHeaderInstruction(worksheet.questions);
   const instructionGroups = groupQuestionsByInstruction(worksheet.questions);
@@ -199,6 +211,7 @@ function WorksheetPrintMeasure({
                     const index = worksheet.questions.findIndex((entry) => entry.id === question.id);
                     const choices = getMultipleChoiceChoices(question.metadata);
                     const difficulty = readQuestionDifficulty(question);
+                    const setDifficulty = edit?.onSetDifficulty ?? onSetDifficulty;
                     const selected = edit?.selectedId === question.id;
                     const dragging = edit?.dragIndex === index;
                     const dropBefore = edit?.dropIndex === index;
@@ -250,10 +263,10 @@ function WorksheetPrintMeasure({
                           <div className="question-prompt-row">
                             <QuestionDifficultyBadge
                               difficulty={difficulty}
-                              busy={edit?.busyId === question.id}
+                              busy={edit ? edit.busyId === question.id : difficultyBusy}
                               onChangeDifficulty={
-                                edit
-                                  ? (next) => edit.onSetDifficulty(question.id, next)
+                                setDifficulty
+                                  ? (next) => setDifficulty(question.id, next)
                                   : undefined
                               }
                             />
@@ -294,6 +307,8 @@ export function InteractiveWorksheet({
   variant = "editor",
   onChange,
   onError,
+  onQuestionDifficulty,
+  difficultyBusy = false,
 }: InteractiveWorksheetProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -514,6 +529,8 @@ export function InteractiveWorksheet({
             worksheet={worksheet}
             columnCount={columnCount}
             questionScale={questionScale}
+            onSetDifficulty={onQuestionDifficulty}
+            difficultyBusy={difficultyBusy}
           />
         </div>
       </section>

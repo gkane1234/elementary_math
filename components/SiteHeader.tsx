@@ -31,7 +31,7 @@ export function SiteHeader() {
       <div className="site-header-row">
         <div>
           <p className="site-wordmark">
-            <Link href="/">Math Worksheet Generator</Link>
+            <Link href="/">Gmath</Link>
           </p>
           <nav className="site-nav" aria-label="Primary">
             <Link href={GENERATOR_PATH} aria-current={onGenerate ? "page" : undefined}>

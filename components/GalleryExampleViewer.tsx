@@ -167,7 +167,7 @@ export function GalleryExampleViewer({ entryId }: { entryId: string }) {
               disabled={loading || regenerating}
               onClick={() => void regenerate()}
             >
-              {regenerating ? "Regenerating…" : "Regenerate via API"}
+              {regenerating ? "Generating…" : "Generate new set"}
             </button>
           </div>
         </div>

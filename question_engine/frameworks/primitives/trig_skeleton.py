@@ -1123,6 +1123,30 @@ _PTS_EASY: tuple[TrigRule, ...] = (
         "product_to_sum",
         "sin_cos",
     ),
+    TrigRule(
+        r"\sin(3x)\cos(x)",
+        r"\frac{1}{2}\left[\sin(4x)+\sin(2x)\right]",
+        "product_to_sum",
+        "sin_cos",
+    ),
+    TrigRule(
+        r"\sin(4x)\cos(2x)",
+        r"\frac{1}{2}\left[\sin(6x)+\sin(2x)\right]",
+        "product_to_sum",
+        "sin_cos",
+    ),
+    TrigRule(
+        r"\sin(5x)\cos(x)",
+        r"\frac{1}{2}\left[\sin(6x)+\sin(4x)\right]",
+        "product_to_sum",
+        "sin_cos",
+    ),
+    TrigRule(
+        r"\sin(5x)\cos(3x)",
+        r"\frac{1}{2}\left[\sin(8x)+\sin(2x)\right]",
+        "product_to_sum",
+        "sin_cos",
+    ),
 )
 
 _PTS_FULL: tuple[TrigRule, ...] = (
@@ -1212,9 +1236,33 @@ _FACTOR_EQ_TEMPLATES: dict[str, tuple[str, str, str, int]] = {
         "quadratic_in_trig",
         0,
     ),
+    "quadratic_cos_fact": (
+        r"\text{Solve }2\cos^2\theta-\cos\theta=0\text{ for }0\le\theta<2\pi.",
+        r"\theta=\frac{\pi}{3},\frac{\pi}{2},\frac{3\pi}{2},\frac{5\pi}{3}",
+        "quadratic_in_trig",
+        0,
+    ),
+    "quadratic_sin_plus": (
+        r"\text{Solve }2\sin^2\theta+\sin\theta=0\text{ for }0\le\theta<2\pi.",
+        r"\theta=0,\pi,\frac{7\pi}{6},\frac{11\pi}{6}",
+        "quadratic_in_trig",
+        0,
+    ),
+    "quadratic_tan": (
+        r"\text{Solve }\tan^2\theta-1=0\text{ for }0\le\theta<2\pi.",
+        r"\theta=\frac{\pi}{4},\frac{3\pi}{4},\frac{5\pi}{4},\frac{7\pi}{4}",
+        "quadratic_in_trig",
+        0,
+    ),
     "factor_fundamental": (
         r"\text{Solve }2\sin\theta\cos\theta=0\text{ for }0\le\theta<2\pi.",
         r"\theta=0,\frac{\pi}{2},\pi,\frac{3\pi}{2}",
+        "factor_fundamental",
+        0,
+    ),
+    "factor_cos_sin": (
+        r"\text{Solve }\cos\theta(2\sin\theta-1)=0\text{ for }0\le\theta<2\pi.",
+        r"\theta=\frac{\pi}{6},\frac{\pi}{2},\frac{5\pi}{6},\frac{3\pi}{2}",
         "factor_fundamental",
         0,
     ),
@@ -1228,7 +1276,19 @@ _FACTOR_EQ_TEMPLATES: dict[str, tuple[str, str, str, int]] = {
         r"\text{Solve }\sin(2\theta)=0\text{ for }0\le\theta<\pi.",
         r"\theta=0,\frac{\pi}{2}",
         "double_angle_equation",
-        1,
+        0,
+    ),
+    "double_angle_sin_one": (
+        r"\text{Solve }\sin(2\theta)=1\text{ for }0\le\theta<\pi.",
+        r"\theta=\frac{\pi}{4}",
+        "double_angle_equation",
+        0,
+    ),
+    "double_angle_cos_half": (
+        r"\text{Solve }\cos(2\theta)=\frac{1}{2}\text{ for }0\le\theta<\pi.",
+        r"\theta=\frac{\pi}{6},\frac{5\pi}{6}",
+        "double_angle_equation",
+        0,
     ),
 }
 
@@ -1252,24 +1312,40 @@ def sample_trig_factor_eq_item(
 
     # Prefer form_id over ambiguous constraint ``choice`` (quadratic also uses choice=factor).
     if form_id == "double_angle_equation" or choice == "cos2":
-        keys = ["double_angle_equation"]
-        if ft >= 1:
-            keys.append("double_angle_sin")
+        keys = [
+            "double_angle_equation",
+            "double_angle_sin",
+            "double_angle_sin_one",
+            "double_angle_cos_half",
+        ]
     elif form_id == "factor_fundamental" or choice == "sin2":
-        keys = ["factor_fundamental"]
+        keys = ["factor_fundamental", "factor_cos_sin"]
     elif form_id == "quadratic_in_trig":
-        keys = ["quadratic_in_trig"]
-        if nt >= 1 or d >= 6.0:
-            keys.append("quadratic_cos")
+        keys = [
+            "quadratic_in_trig",
+            "quadratic_cos",
+            "quadratic_cos_fact",
+            "quadratic_sin_plus",
+            "quadratic_tan",
+        ]
     else:
         # D-gated default pool when form is ambiguous / missing.
-        keys = ["quadratic_in_trig"]
-        if d >= 6.0:
-            keys.append("quadratic_cos")
+        keys = [
+            "quadratic_in_trig",
+            "quadratic_cos",
+            "quadratic_cos_fact",
+            "quadratic_sin_plus",
+            "quadratic_tan",
+        ]
         if d >= 8.0:
-            keys.extend(["factor_fundamental", "double_angle_equation"])
-        if ft >= 1 and d >= 8.0:
-            keys.append("double_angle_sin")
+            keys.extend([
+                "factor_fundamental",
+                "factor_cos_sin",
+                "double_angle_equation",
+                "double_angle_sin",
+                "double_angle_sin_one",
+                "double_angle_cos_half",
+            ])
 
     eligible = [
         k

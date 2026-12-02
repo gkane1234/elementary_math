@@ -198,7 +198,7 @@ class AngleAdditionFramework(GeometryFramework):
             ]
             prompt = (
                 f"\\text{{In the diagram, }} "
-                + "\\text{{ and }} ".join(given_bits)
+                + "\\text{ and } ".join(given_bits)
                 + f".\\ \\text{{Find }} m\\angle {tips[0]}{vertex}{tips[-1]}."
             )
         elif mode == "find_part":
@@ -219,7 +219,7 @@ class AngleAdditionFramework(GeometryFramework):
                 f" = {sum(pieces)}{symbol}"
             )
             if labeled:
-                prompt += "\\text{{ and }} " + "\\text{{, }} ".join(labeled)
+                prompt += "\\text{ and } " + "\\text{, } ".join(labeled)
             prompt += (
                 f".\\ \\text{{Find }} m\\angle {tips[miss]}{vertex}{tips[miss + 1]}."
             )
@@ -687,10 +687,16 @@ class ExteriorAngleFramework(GeometryFramework):
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
         symbol = _angle_symbol(settings)
-        a = _random_angle(settings)
-        b = _random_angle(settings)
-        while a + b >= 170:
-            b = _random_angle(settings)
+        a, b = 50, 60
+        for _ in range(40):
+            cand_a = _random_angle(settings)
+            cand_b = _random_angle(settings)
+            if cand_a >= 10 and cand_b >= 10 and cand_a + cand_b <= 170:
+                a, b = cand_a, cand_b
+                break
+        else:
+            a = random.randint(20, 120)
+            b = random.randint(15, min(145, 165 - a))
         exterior = a + b
         labels = list(_TRIANGLE_LABELS)
         prompt = (
@@ -739,14 +745,23 @@ class ClassifyingTrianglesFramework(GeometryFramework):
             elif kind == "isosceles":
                 a = _random_side(settings)
                 b = _random_side(settings)
-                while b == a:
+                for _ in range(25):
+                    if b != a and 2 * a > b:
+                        break
                     b = _random_side(settings)
+                else:
+                    b = a + 2 if 2 * a > a + 2 else max(1, a - 1)
+                    if b == a:
+                        b = a + 1
                 sides = (a, a, b)
                 angles = (70, 70, 40)
             else:
-                a, b, c = _random_side(settings), _random_side(settings), _random_side(settings)
-                while len({a, b, c}) < 3 or a + b <= c:
-                    c = _random_side(settings)
+                a, b, c = 5, 7, 9
+                for _ in range(40):
+                    ca, cb, cc = _random_side(settings), _random_side(settings), _random_side(settings)
+                    if len({ca, cb, cc}) == 3 and ca + cb > cc and ca + cc > cb and cb + cc > ca:
+                        a, b, c = ca, cb, cc
+                        break
                 sides = (a, b, c)
                 angles = (50, 60, 70)
             prompt = (
@@ -1609,10 +1624,19 @@ class ArcLengthSectorFramework(GeometryFramework):
         self._last: dict[str, Any] = {}
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
+        from fractions import Fraction
+
         unit = _measurement_unit(settings)
         r = random.randint(3, 12)
         central = random.choice([45, 60, 90, 120, 180])
         from ..diagrams import circle_figure
+
+        def _pi_frac(val: Fraction) -> str:
+            if val.denominator == 1:
+                n = val.numerator
+                return r"\pi" if n == 1 else rf"{n}\pi"
+            num = r"\pi" if val.numerator == 1 else rf"{val.numerator}\pi"
+            return rf"\frac{{{num}}}{{{val.denominator}}}"
 
         if random.choice([True, False]):
             prompt = (
@@ -1620,15 +1644,16 @@ class ArcLengthSectorFramework(GeometryFramework):
                 f"\\text{{ and a central angle of }} {central}^\\circ.\\ "
                 f"\\text{{Find the arc length.}}"
             )
-            # (theta/360)*2*pi*r
-            answer = f"\\frac{{{central}}}{{360}} \\cdot 2\\pi \\cdot {r}"
+            # Exact simplified (theta/360) * 2 * pi * r
+            answer = _pi_frac(Fraction(central * 2 * r, 360))
         else:
             prompt = (
                 f"\\text{{A circle has radius }} {r}\\text{{ {unit}}} "
                 f"\\text{{ and a central angle of }} {central}^\\circ.\\ "
                 f"\\text{{Find the sector area.}}"
             )
-            answer = f"\\frac{{{central}}}{{360}} \\cdot \\pi \\cdot {r}^{{2}}"
+            # Exact simplified (theta/360) * pi * r^2
+            answer = _pi_frac(Fraction(central * r * r, 360))
         self._last = {"figure": circle_figure(float(r), unit=unit), "r": r}
         return prompt, "arc length / sector", answer
 
@@ -2319,11 +2344,87 @@ class RemainingGeometryFramework(GeometryFramework):
             )
         if mode == "medians":
             self._last = {"figure": triangle_figure(labels, (50, 60, 70)), "labels": labels}
+            tier = proof_structure["band"] if proof_structure is not None else _difficulty_tier(settings)
+            if tier == "hard":
+                # Algebraic centroid 2:1 ratio or full median length
+                if random.choice([True, False]):
+                    x_val = random.randint(2, 9)
+                    b = random.randint(1, 8)
+                    # GD = x + b, AG = 2*GD = 2x + 2b; express AG as 3x + (2b - x_val)
+                    c_ag = 2 * (x_val + b) - 3 * x_val
+                    ag_rhs = f"3x + {c_ag}" if c_ag > 0 else (f"3x - {abs(c_ag)}" if c_ag < 0 else "3x")
+                    return (
+                        rf"\text{{In }}\triangle ABC,\ G\text{{ is the centroid and }}\overline{{AD}}\text{{ is a median. "
+                        rf"If }} AG = {ag_rhs}\text{{ and }} GD = x + {b},\ \text{{find }} x.",
+                        "centroid algebraic equation",
+                        str(x_val),
+                    )
+                gd = random.randint(3, 14)
+                ag = 2 * gd
+                ad = 3 * gd
+                if random.choice([True, False]):
+                    return (
+                        rf"\text{{In }}\triangle ABC,\ G\text{{ is the centroid on median }}\overline{{AD}}. "
+                        rf"\text{{If }} AG = {ag}\text{{ {unit}, find }} AD.",
+                        "centroid median length from AG",
+                        f"{ad}\\text{{ {unit}}}",
+                    )
+                return (
+                    rf"\text{{In }}\triangle ABC,\ G\text{{ is the centroid on median }}\overline{{AD}}. "
+                    rf"\text{{If }} AD = {ad}\text{{ {unit}, find }} AG.",
+                    "centroid AG from AD",
+                    f"{ag}\\text{{ {unit}}}",
+                )
+            if tier == "medium":
+                gd = random.randint(2, 10)
+                ag = 2 * gd
+                ad = 3 * gd
+                variant = random.choice(["ad_to_ag", "ad_to_gd", "gd_to_ag"])
+                if variant == "ad_to_ag":
+                    return (
+                        rf"\text{{In }}\triangle ABC,\ G\text{{ is the centroid on median }}\overline{{AD}}. "
+                        rf"\text{{If }} AD = {ad}\text{{ {unit}, find }} AG.",
+                        "centroid segment AG",
+                        f"{ag}\\text{{ {unit}}}",
+                    )
+                if variant == "ad_to_gd":
+                    return (
+                        rf"\text{{In }}\triangle ABC,\ G\text{{ is the centroid on median }}\overline{{AD}}. "
+                        rf"\text{{If }} AD = {ad}\text{{ {unit}, find }} GD.",
+                        "centroid segment GD",
+                        f"{gd}\\text{{ {unit}}}",
+                    )
+                return (
+                    rf"\text{{In }}\triangle ABC,\ G\text{{ is the centroid on median }}\overline{{AD}}. "
+                    rf"\text{{If }} GD = {gd}\text{{ {unit}, find }} AG.",
+                    "centroid segment AG from GD",
+                    f"{ag}\\text{{ {unit}}}",
+                )
+            # Easy: varied midpoint bisection & median identification
+            variant = random.choice(["half_side", "full_side", "name_median"])
+            v1, v2, v3 = random.sample(["A", "B", "C"], 3)
+            mid = random.choice(["D", "E", "M"])
+            if variant == "half_side":
+                half = random.randint(3, 12)
+                return (
+                    rf"\text{{In }}\triangle ABC,\ \overline{{{v1}{mid}}}\text{{ is a median to }}\overline{{{v2}{v3}}}. "
+                    rf"\text{{If }} {v2}{v3} = {2 * half}\text{{ {unit}, find }} {v2}{mid}.",
+                    "median bisects side",
+                    f"{half}\\text{{ {unit}}}",
+                )
+            if variant == "full_side":
+                half = random.randint(3, 12)
+                return (
+                    rf"\text{{In }}\triangle ABC,\ \overline{{{v1}{mid}}}\text{{ is a median to }}\overline{{{v2}{v3}}}. "
+                    rf"\text{{If }} {v2}{mid} = {half}\text{{ {unit}, find }} {v2}{v3}.",
+                    "side length from median",
+                    f"{2 * half}\\text{{ {unit}}}",
+                )
             return (
-                "\\text{In }\\triangle ABC,\\ D\\text{ is the midpoint of }\\overline{BC}. "
-                "\\text{Name the median from }A.",
+                rf"\text{{In }}\triangle ABC,\ {mid}\text{{ is the midpoint of }}\overline{{{v2}{v3}}}. "
+                rf"\text{{Name the median from }}{v1}.",
                 "triangle median",
-                "\\overline{AD}",
+                rf"\overline{{{v1}{mid}}}",
             )
         if mode == "centroid":
             x1, y1 = random.randint(-6, 4), random.randint(-4, 5)
@@ -2486,18 +2587,54 @@ class RemainingGeometryFramework(GeometryFramework):
                     f"{dist}\\text{{ {unit}}}",
                 )
             if band == "medium":
+                variant = random.choice(["bisect", "congruent_arc", "center_dist"])
+                if variant == "bisect":
+                    half = random.randint(4, 14)
+                    return (
+                        rf"\text{{A radius is perpendicular to chord }}\overline{{AB}}\text{{ of length }}{2 * half}\text{{ {unit}. "
+                        rf"Find the length of each half of the chord.}}",
+                        "perpendicular radius bisects chord",
+                        f"{half}\\text{{ {unit}}}",
+                    )
+                if variant == "congruent_arc":
+                    arc_deg = random.choice([50, 65, 72, 80, 95, 110, 124])
+                    chord_len = random.randint(5, 15)
+                    return (
+                        rf"\text{{In a circle, chords }}\overline{{AB}}\text{{ and }}\overline{{CD}}\text{{ both have length }}{chord_len}\text{{ {unit}. "
+                        rf"If }} m\widehat{{AB}} = {arc_deg}^\circ,\ \text{{find }} m\widehat{{CD}}.",
+                        "congruent chords equal arcs",
+                        rf"{arc_deg}^\circ",
+                    )
+                dist = random.randint(3, 9)
+                chord_len = random.randint(6, 16)
                 return (
-                    rf"\text{{A diameter of a circle is }}{2 * r}\text{{ {unit}. }} "
-                    rf"\text{{A chord of length }}{r}\text{{ {unit} }} "
-                    rf"\text{{is perpendicular to a radius at its midpoint. "
-                    rf"Is the midpoint of the chord the center of the circle?}}",
-                    "chord midpoint vs center",
-                    r"\text{No}",
+                    rf"\text{{Two chords of a circle are each }}{dist}\text{{ {unit} from the center. "
+                    rf"If one chord has length }}{chord_len}\text{{ {unit}, find the length of the other chord.}}",
+                    "equidistant chords congruent",
+                    f"{chord_len}\\text{{ {unit}}}",
                 )
+            variant = random.choice(["arc_measure", "chord_bisect", "chord_length"])
+            if variant == "arc_measure":
+                arc_deg = random.choice([40, 55, 60, 75, 85, 100, 120])
+                return (
+                    rf"\text{{Two congruent chords }}\overline{{AB}}\text{{ and }}\overline{{CD}}\text{{ lie in the same circle. "
+                    rf"If }} m\widehat{{AB}} = {arc_deg}^\circ,\ \text{{find }} m\widehat{{CD}}.",
+                    "congruent chords arc measure",
+                    rf"{arc_deg}^\circ",
+                )
+            if variant == "chord_bisect":
+                half = random.randint(3, 10)
+                return (
+                    rf"\text{{A diameter is perpendicular to a chord of length }}{2 * half}\text{{ {unit}. "
+                    rf"Find the length of each bisected segment of the chord.}}",
+                    "diameter bisects chord",
+                    f"{half}\\text{{ {unit}}}",
+                )
+            chord_len = random.randint(4, 14)
             return (
-                r"\text{Two congruent chords of a circle intercept what kind of arcs?}",
-                "congruent chords arcs",
-                "congruent arcs",
+                rf"\text{{In a circle, }} m\widehat{{AB}} = m\widehat{{CD}}.\text{{ If }} AB = {chord_len}\text{{ {unit}, find }} CD.",
+                "congruent arcs chord length",
+                f"{chord_len}\\text{{ {unit}}}",
             )
         if mode == "tangents":
             r = _random_radius(settings)
@@ -2507,30 +2644,70 @@ class RemainingGeometryFramework(GeometryFramework):
             else:
                 band = _difficulty_tier(settings)
             if band == "hard":
-                # Two tangents from external point are equal
-                a_lo = max(5, int(settings.get("side_min", 5)))
-                a_hi = max(a_lo + 1, int(settings.get("side_max", 12)))
-                a = random.randint(a_lo, min(a_hi, 20))
+                variant = random.choice(["pythag", "two_tangents_eq"])
+                if variant == "pythag":
+                    rad, tang, dist = random.choice([(3, 4, 5), (5, 12, 13), (6, 8, 10), (8, 15, 17), (9, 12, 15)])
+                    if random.choice([True, False]):
+                        return (
+                            rf"\text{{A tangent segment from point }}P\text{{ to a circle of radius }}{rad}\text{{ {unit} has length }}{tang}\text{{ {unit}. "
+                            rf"Find the distance from }}P\text{{ to the center of the circle.}}",
+                            "tangent pythagorean hypotenuse",
+                            f"{dist}\\text{{ {unit}}}",
+                        )
+                    return (
+                        rf"\text{{Point }}P\text{{ is }}{dist}\text{{ {unit} from the center of a circle of radius }}{rad}\text{{ {unit}. "
+                        rf"Find the length of the tangent segment from }}P\text{{ to the circle.}}",
+                        "tangent pythagorean leg",
+                        f"{tang}\\text{{ {unit}}}",
+                    )
+                x_val = random.randint(3, 12)
+                coef = random.choice([2, 3, 4])
+                const = random.randint(1, 9)
+                rhs = coef * x_val + const
                 return (
-                    rf"\text{{Two tangent segments from an external point to a circle "
-                    rf"measure }}{a}\text{{ {unit} }} "
-                    rf"\text{{and }}x\text{{ {unit}. Find }}x.",
-                    "two tangents theorem",
-                    f"{a}\\text{{ {unit}}}",
+                    rf"\text{{Two tangent segments from an external point measure }} {coef}x + {const}\text{{ {unit} "
+                    rf"and }}{rhs}\text{{ {unit}. Find }} x.",
+                    "two tangents equation",
+                    str(x_val),
                 )
             if band == "medium":
+                rad, tang, dist = random.choice([(3, 4, 5), (6, 8, 10), (5, 12, 13)])
+                if random.choice([True, False]):
+                    return (
+                        rf"\text{{A tangent segment from point }}P\text{{ to a circle of radius }}{rad}\text{{ {unit} has length }}{tang}\text{{ {unit}. "
+                        rf"Find the distance from }}P\text{{ to the center.}}",
+                        "tangent right triangle",
+                        f"{dist}\\text{{ {unit}}}",
+                    )
+                a = random.randint(5, 18)
                 return (
-                    rf"\text{{A tangent segment and a radius meet at the point of tangency. "
-                    rf"If the radius is }}{r}\text{{ {unit} }} "
-                    rf"\text{{and the tangent segment is }}{r + 3}\text{{ {unit}, }} "
-                    rf"\text{{what is the measure of the angle between them?}}",
-                    "radius-tangent angle",
-                    r"90^\circ",
+                    rf"\text{{Two tangent segments }}\overline{{PA}}\text{{ and }}\overline{{PB}}\text{{ are drawn from external point }}P\text{{ to a circle. "
+                    rf"If }} PA = {a}\text{{ {unit}, find }} PB.",
+                    "two tangents equal",
+                    f"{a}\\text{{ {unit}}}",
+                )
+            variant = random.choice(["two_tangents", "pythag_easy", "right_angle"])
+            if variant == "two_tangents":
+                a = random.randint(4, 15)
+                return (
+                    rf"\text{{Two tangent segments }}\overline{{PA}}\text{{ and }}\overline{{PB}}\text{{ meet a circle from point }}P. "
+                    rf"\text{{If }} PA = {a}\text{{ {unit}, find }} PB.",
+                    "two tangents equal",
+                    f"{a}\\text{{ {unit}}}",
+                )
+            if variant == "pythag_easy":
+                rad, tang, dist = random.choice([(3, 4, 5), (6, 8, 10)])
+                return (
+                    rf"\text{{A radius of length }}{rad}\text{{ {unit} meets a tangent of length }}{tang}\text{{ {unit} at a right angle. "
+                    rf"Find the distance from the center to the external endpoint.}}",
+                    "tangent triangle distance",
+                    f"{dist}\\text{{ {unit}}}",
                 )
             return (
-                r"\text{What is the relationship between a radius and a tangent at the point of tangency?}",
-                "radius tangent relationship",
-                "perpendicular",
+                rf"\text{{A radius of length }}{r}\text{{ {unit} meets a tangent line at the point of tangency. "
+                rf"What is the measure of the angle formed?}}",
+                "radius tangent angle",
+                r"90^\circ",
             )
         if mode == "secant_tangent":
             outside, whole = random.choice([(3, 12), (4, 16), (5, 20)])

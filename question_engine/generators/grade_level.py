@@ -459,9 +459,11 @@ def trigonometry_and_area(topic: str, settings: dict) -> list[Question]:
         b = random.randint(3, side_hi)
         angle, _sin_val = random.choice(angles)
         if angle in (45, 135):
-            area_latex = rf"\frac{{{a * b}}}{{4}}\sqrt{{2}}"
+            coef = Fraction(a * b, 4)
+            area_latex = r"\sqrt{2}" if coef == 1 else rf"{frac_latex(coef)}\sqrt{{2}}"
         elif angle in (60, 120):
-            area_latex = rf"\frac{{{a * b}}}{{4}}\sqrt{{3}}"
+            coef = Fraction(a * b, 4)
+            area_latex = r"\sqrt{3}" if coef == 1 else rf"{frac_latex(coef)}\sqrt{{3}}"
         elif angle == 90:
             area_val = Fraction(a * b, 2)
             area_latex = frac_latex(area_val)

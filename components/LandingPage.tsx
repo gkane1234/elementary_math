@@ -50,8 +50,8 @@ export function LandingPage() {
             <p className="landing-kicker">Grade 6 through Calculus</p>
             <h1 className="landing-title">A worksheet generator that knows how hard the question is.</h1>
             <p className="landing-lede">
-              {CATALOG_TYPES_SCORED} question types and a continuous difficulty scale. This preview is
-              a saved worksheet, with each question at its own difficulty.
+              {CATALOG_TYPES_SCORED} problem types on a continuous difficulty scale. Switch presets
+              below to live-generate worksheets with every question calibrated to its own effort target.
             </p>
             <div className="landing-actions">
               <Link className="landing-button" href={GENERATOR_PATH}>
@@ -143,9 +143,9 @@ export function LandingPage() {
             ))}
           </div>
           <p className="landing-caption">
-            {formatTopicLabel(FACTORING_SAMPLE.typeId, FACTORING_SAMPLE.name)}, seed{" "}
-            {FACTORING_SAMPLE.seed}. D 0 is a monic trinomial, D 8 has a leading coefficient other
-            than 1, and D 22 is unsorted and still needs like terms combined.
+            Quadratic factoring across three effort targets: D 0 is a monic trinomial, D 8 introduces
+            a non-unit leading coefficient, and D 22 is unsorted, requires combining like terms, and
+            contains a common factor before factoring a non-monic quadratic.
           </p>
         </div>
         <div className="landing-table-wrap">
@@ -294,10 +294,17 @@ export function LandingPage() {
       </section>
 
       <footer className="landing-footer">
-        <p>Next.js, a Python question engine, KaTeX, Auth.js, and Stripe.</p>
+        <p>Gmath — Next.js, Python/FastAPI question engine, KaTeX, Auth.js, and Stripe.</p>
         <p className="landing-inline-links">
           <Link href={GENERATOR_PATH}>Generator</Link>
           <Link href="/gallery">Examples</Link>
+          <a
+            href="https://github.com/gkane1234/elementary_math"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
         </p>
       </footer>
     </div>

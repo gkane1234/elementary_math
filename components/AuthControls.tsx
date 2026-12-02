@@ -19,11 +19,7 @@ export function AuthControls({
   const [portalLoading, setPortalLoading] = useState(false);
 
   if (!authConfigured) {
-    return (
-      <div className="auth-controls">
-        <span className="auth-hint">Auth not configured</span>
-      </div>
-    );
+    return null;
   }
 
   if (status === "loading") {

@@ -941,7 +941,7 @@ def sample_figure(
     *,
     rng: random.Random | None = None,
     seed: int | None = None,
-    batch_index: int = 0,
+    batch_index: int | None = None,
     build: bool = False,
     settings: dict[str, Any] | None = None,
     **kwargs: Any,

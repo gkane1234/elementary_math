@@ -2074,14 +2074,20 @@ class ComparingRatesFramework(NumberFramework):
             )
             top_label, bottom_label = "dollars", "pounds"
         else:
+            def _mi_phrase(n: int) -> str:
+                return f"{n} mile" if n == 1 else f"{n} miles"
+
+            def _min_phrase(n: int) -> str:
+                return f"{n} minute" if n == 1 else f"{n} minutes"
+
             q = "Whose car went faster?" if ask_higher else "Whose car went slower?"
             prompt = (
-                f"\\text{{{name1}'s car went {t1} miles in {b1} minutes. "
-                f"{name2}'s car went {t2} miles in {b2} minutes. {q}}}"
+                f"\\text{{{name1}'s car went {_mi_phrase(t1)} in {_min_phrase(b1)}. "
+                f"{name2}'s car went {_mi_phrase(t2)} in {_min_phrase(b2)}. {q}}}"
             )
             text = (
-                f"{name1}'s car went {t1} miles in {b1} minutes. "
-                f"{name2}'s car went {t2} miles in {b2} minutes. {q}"
+                f"{name1}'s car went {_mi_phrase(t1)} in {_min_phrase(b1)}. "
+                f"{name2}'s car went {_mi_phrase(t2)} in {_min_phrase(b2)}. {q}"
             )
             top_label, bottom_label = "miles", "minutes"
 
@@ -4319,6 +4325,19 @@ class IntegerArithmeticFramework(NumberFramework):
 
         a = random.randint(lo, hi)
         b = random.randint(lo, hi)
+        if op in {"+", "-"} and lo < hi:
+            # Avoid trivial "+ 0" / "- 0" or "0 + b" problems.
+            for _ in range(8):
+                if a != 0 and b != 0:
+                    break
+                if a == 0:
+                    a = random.randint(lo, hi)
+                if b == 0:
+                    b = random.randint(lo, hi)
+            if a == 0:
+                a = 1 if hi >= 1 else lo
+            if b == 0:
+                b = 1 if hi >= 1 else lo
         if op == "-" and not allow_negative and b > a:
             a, b = b, a
         elif op == "*":

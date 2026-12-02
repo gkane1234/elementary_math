@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-const WATERMARK_LABEL = "Polynomial Preview";
+const WATERMARK_LABEL = "Gmath Preview";
 /** Tile pitch for the repeating diagonal stamp. Large enough for the full label. */
 const PATTERN_WIDTH = 340;
 const PATTERN_HEIGHT = 168;
@@ -20,7 +20,7 @@ export function WorksheetWatermark() {
     <div
       className="worksheet-preview-watermark"
       aria-hidden="true"
-      data-watermark="polynomial-preview"
+      data-watermark="gmath-preview"
     >
       <svg
         className="worksheet-preview-watermark__svg"

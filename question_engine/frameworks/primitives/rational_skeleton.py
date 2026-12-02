@@ -1942,12 +1942,14 @@ def _sample_mul_div_three_operand(
     n_ops = max(3, int(operand_count))
     caps = rational_skeleton_caps(eff, settings)
     if cancel_count is not None:
-        k = max(1, min(int(cancel_count), caps.max_cancel_k))
+        k = max(n_ops, min(int(cancel_count), max(n_ops, caps.max_cancel_k)))
     else:
-        k = max(1, resolve_rational_cancel_count(settings, d=eff, rng=ctx.rng))
-        k = min(k, caps.max_cancel_k)
+        k = max(n_ops, resolve_rational_cancel_count(settings, d=eff, rng=ctx.rng))
+        k = min(k, max(n_ops, caps.max_cancel_k))
 
-    pool_size = k + 2 * n_ops
+    n_remain_den = max(1, min(MAX_DEN_DEGREE, int(ctx.rng.choice([1, 2]))))
+    n_remain_num = max(1, min(MAX_DEN_DEGREE, int(ctx.rng.choice([1, 2]))))
+    pool_size = k + n_remain_num + n_remain_den
     roots: set[Fraction] = set()
     pool: list[LinearFactor] = []
     for i in range(pool_size):
@@ -1962,25 +1964,22 @@ def _sample_mul_div_three_operand(
         roots.add(fac.root())
 
     shared = pool[:k]
-    rest = pool[k:]
-    slots: list[tuple[list[LinearFactor], list[LinearFactor]]] = []
-    idx = 0
-    for _ in range(n_ops):
-        slots.append(([rest[idx]], [rest[idx + 1]]))
-        idx += 2
+    remain_num = pool[k : k + n_remain_num]
+    remain_den = pool[k + n_remain_num : k + n_remain_num + n_remain_den]
+    slots: list[tuple[list[LinearFactor], list[LinearFactor]]] = [
+        ([], []) for _ in range(n_ops)
+    ]
 
+    # Place cancelling pairs in a cycle so every operand gets >= 1 num & >= 1 den factor.
     for i, fac in enumerate(shared):
-        a_num, a_den = slots[i % n_ops]
-        b_num, b_den = slots[(i + 1) % n_ops]
-        if i % 3 == 0:
-            a_num.append(fac)
-            b_den.append(fac)
-        elif i % 3 == 1:
-            b_num.append(fac)
-            slots[(i + 2) % n_ops][1].append(fac)
-        else:
-            a_den.append(fac)
-            slots[(i + 2) % n_ops][0].append(fac)
+        slots[i % n_ops][0].append(fac)
+        slots[(i + 1) % n_ops][1].append(fac)
+
+    # Distribute the <= MAX_DEN_DEGREE uncancelled factors across operands.
+    for i, fac in enumerate(remain_num):
+        slots[i % n_ops][0].append(fac)
+    for i, fac in enumerate(remain_den):
+        slots[(i + 1) % n_ops][1].append(fac)
 
     style_draw = sample_factor_product(ctx, n_factors=1, d=eff, constraints=cons)
     dens_style = style_draw.dens_style

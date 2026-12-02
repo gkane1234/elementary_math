@@ -582,8 +582,8 @@ def simplify_polynomials(topic: str, settings: dict) -> list[Question]:
             leaf_id=str(topic or "simplify_polynomials"),
         )
         d = float(ctx.topic_d)
-        # D=0 may be almost-simplified; D>0 must look unsimplified.
-        min_inflators = 0 if d <= 0 else 1
+        # Always require at least one simplification step so prompts are never no-ops.
+        min_inflators = 1
         prefer_single: bool | None = None
         if "prefer_single_hot" in local:
             prefer_single = bool(local["prefer_single_hot"])
@@ -598,15 +598,13 @@ def simplify_polynomials(topic: str, settings: dict) -> list[Question]:
         for _ in range(12):
             candidate = construct_poly(
                 ctx,
-                d=d,
+                d=max(1.0, d),
                 scope=scope,
                 prefer_distribute=True,
                 min_inflators=min_inflators,
             )
             assert verify_poly(candidate, candidate.target)
             surface = candidate
-            if d <= 0:
-                break
             if _visibly_unsimplified(candidate.latex, candidate.simplified_latex or ""):
                 break
             min_inflators = max(min_inflators + 1, 2)
@@ -614,7 +612,7 @@ def simplify_polynomials(topic: str, settings: dict) -> list[Question]:
         assert surface is not None
 
         # Last-resort classroom distribute wrap if inflate still looked simplified.
-        if d > 0 and not _visibly_unsimplified(
+        if not _visibly_unsimplified(
             surface.latex, surface.simplified_latex or ""
         ):
             coeffs = dict(surface.poly_coeffs or {})

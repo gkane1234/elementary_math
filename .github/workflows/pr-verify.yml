@@ -1,6 +1,8 @@
 name: PR Verify & Sample Report
 
 on:
+  push:
+    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, edited]
 
@@ -9,7 +11,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: pr-verify-${{ github.event.pull_request.number }}
+  group: pr-verify-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -39,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          PYTHONPATH=. pytest question_engine/tests -q --tb=short > /tmp/pytest.log 2>&1
+          PYTHONPATH=. pytest question_engine/tests packages/polynomial_core/tests -q --tb=short > /tmp/pytest.log 2>&1
           code=$?
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
           tail -n 60 /tmp/pytest.log
@@ -47,6 +49,7 @@ jobs:
 
       - name: Generate PR sample questions
         id: samples
+        if: github.event_name == 'pull_request'
         shell: bash
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
@@ -104,14 +107,14 @@ jobs:
           exit 0
 
       - name: Post verification report comment on PR
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v7
         env:
           PYTEST_EXIT: ${{ steps.pytest.outputs.exit_code }}
           TSC_EXIT: ${{ steps.tsc.outputs.exit_code }}
           WEBTEST_EXIT: ${{ steps.webtest.outputs.exit_code }}
           NEXTBUILD_EXIT: ${{ steps.nextbuild.outputs.exit_code }}
-          SAMPLES_EXIT: ${{ steps.samples.outputs.exit_code }}
+          SAMPLES_EXIT: ${{ steps.samples.outputs.exit_code || '0' }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         with:
           script: |
@@ -137,7 +140,7 @@ jobs:
               "",
               "| Check | Status |",
               "|---|---|",
-              `| \`pytest question_engine/tests\` | ${pytestOk ? "PASS" : "FAIL"} |`,
+              `| \`pytest\` | ${pytestOk ? "PASS" : "FAIL"} |`,
               `| \`npx tsc --noEmit\` | ${tscOk ? "PASS" : "FAIL"} |`,
               `| \`npm test\` | ${webtestOk ? "PASS" : "FAIL"} |`,
               `| \`npm run build\` | ${nextbuildOk ? "PASS" : "FAIL"} |`,
@@ -272,7 +275,7 @@ jobs:
           TSC_EXIT: ${{ steps.tsc.outputs.exit_code }}
           WEBTEST_EXIT: ${{ steps.webtest.outputs.exit_code }}
           NEXTBUILD_EXIT: ${{ steps.nextbuild.outputs.exit_code }}
-          SAMPLES_EXIT: ${{ steps.samples.outputs.exit_code }}
+          SAMPLES_EXIT: ${{ steps.samples.outputs.exit_code || '0' }}
         run: |
           if [ "$PYTEST_EXIT" != "0" ] || [ "$TSC_EXIT" != "0" ] || [ "$WEBTEST_EXIT" != "0" ] || [ "$NEXTBUILD_EXIT" != "0" ] || [ "$SAMPLES_EXIT" != "0" ]; then
             echo "Verification failed: pytest=$PYTEST_EXIT tsc=$TSC_EXIT webtest=$WEBTEST_EXIT nextbuild=$NEXTBUILD_EXIT samples=$SAMPLES_EXIT"

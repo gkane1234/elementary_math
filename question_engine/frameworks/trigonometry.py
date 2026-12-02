@@ -67,6 +67,9 @@ class RightTriangleTrigFramework(QuestionFramework):
         }
         angle_labels = {"A": "θ"}
 
+        from fractions import Fraction
+        from ..generators.utils import frac_latex
+
         if mode == "ratio":
             fn = random.choice(["sin", "cos", "tan"])
             prompt = (
@@ -74,14 +77,14 @@ class RightTriangleTrigFramework(QuestionFramework):
                 f"\\ \\text{{find }} \\{fn} A."
             )
             if fn == "sin":
-                answer = f"\\frac{{{opp}}}{{{hyp}}}"
+                answer = frac_latex(Fraction(opp, hyp))
             elif fn == "cos":
-                answer = f"\\frac{{{adj}}}{{{hyp}}}"
+                answer = frac_latex(Fraction(adj, hyp))
             else:
-                answer = f"\\frac{{{opp}}}{{{adj}}}"
+                answer = frac_latex(Fraction(opp, adj))
             text = f"{fn} A"
         elif mode == "angle":
-            # Give two sides, ask for angle (leave as inverse trig expression)
+            # Give two sides, ask for angle (leave as reduced inverse trig expression)
             fn = random.choice(["sin", "cos", "tan"])
             if fn == "sin":
                 prompt = (
@@ -89,7 +92,7 @@ class RightTriangleTrigFramework(QuestionFramework):
                     f"\\ BC = {format_with_unit(opp, unit)},\\ AB = {format_with_unit(hyp, unit)}.\\ "
                     f"\\text{{Find }} m\\angle A."
                 )
-                answer = f"\\sin^{{-1}}\\left(\\frac{{{opp}}}{{{hyp}}}\\right)"
+                answer = f"\\sin^{{-1}}\\left({frac_latex(Fraction(opp, hyp))}\\right)"
                 side_labels = {
                     "BC": format_measurement_text(opp, unit),
                     "AB": format_measurement_text(hyp, unit),
@@ -100,7 +103,7 @@ class RightTriangleTrigFramework(QuestionFramework):
                     f"\\ AC = {format_with_unit(adj, unit)},\\ AB = {format_with_unit(hyp, unit)}.\\ "
                     f"\\text{{Find }} m\\angle A."
                 )
-                answer = f"\\cos^{{-1}}\\left(\\frac{{{adj}}}{{{hyp}}}\\right)"
+                answer = f"\\cos^{{-1}}\\left({frac_latex(Fraction(adj, hyp))}\\right)"
                 side_labels = {
                     "AC": format_measurement_text(adj, unit),
                     "AB": format_measurement_text(hyp, unit),
@@ -111,7 +114,7 @@ class RightTriangleTrigFramework(QuestionFramework):
                     f"\\ BC = {format_with_unit(opp, unit)},\\ AC = {format_with_unit(adj, unit)}.\\ "
                     f"\\text{{Find }} m\\angle A."
                 )
-                answer = f"\\tan^{{-1}}\\left(\\frac{{{opp}}}{{{adj}}}\\right)"
+                answer = f"\\tan^{{-1}}\\left({frac_latex(Fraction(opp, adj))}\\right)"
                 side_labels = {
                     "BC": format_measurement_text(opp, unit),
                     "AC": format_measurement_text(adj, unit),

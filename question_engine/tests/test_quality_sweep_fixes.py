@@ -262,3 +262,19 @@ def test_geo_properties_medians_scales_from_d0_to_d20():
     p20 = {q.prompt_latex for q in _gen("geo_properties_medians", 20, count=6, seed=121)}
     assert p0 != p20
     assert any("centroid" in p for p in p20)
+
+
+def test_g6_distributive_property_numeric_allow_negative_false():
+    for d in (0, 5, 10, 15, 20, 25):
+        for seed in (42, 100, 2026):
+            qs = _gen("g6_distributive_property_numeric", d, count=5, seed=seed)
+            for q in qs:
+                # No negative signs, no fractions, no decimals
+                assert "-" not in q.prompt_latex, f"Negative in prompt for D={d}, seed={seed}: {q.prompt_latex}"
+                assert "-" not in q.answer_latex, f"Negative in answer for D={d}, seed={seed}: {q.answer_latex}"
+                assert r"\frac" not in q.prompt_latex, f"Fraction in prompt for D={d}, seed={seed}: {q.prompt_latex}"
+                assert r"\frac" not in q.answer_latex, f"Fraction in answer for D={d}, seed={seed}: {q.answer_latex}"
+                assert not re.search(r"\d\.\d", q.prompt_latex), f"Decimal in prompt for D={d}, seed={seed}: {q.prompt_latex}"
+                assert not re.search(r"\d\.\d", q.answer_latex), f"Decimal in answer for D={d}, seed={seed}: {q.answer_latex}"
+                assert q.answer_latex, f"Empty answer for D={d}, seed={seed}"
+

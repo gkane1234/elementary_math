@@ -100,6 +100,13 @@ def distributive_property(topic: str, settings: dict) -> list[Question]:
         if PRIM_NUMBERS not in ctx.prereq_settings:
             ctx.prereq_settings[PRIM_NUMBERS] = {}
         ctx.prereq_settings[PRIM_NUMBERS].setdefault("exclude_zero", True)
+        if not settings.get("allow_negative", True):
+            ctx.prereq_settings[PRIM_NUMBERS]["allow_negatives"] = False
+        if topic == "g6_distributive_property_numeric":
+            ctx.prereq_settings[PRIM_NUMBERS]["integers_only"] = True
+            ctx.prereq_settings[PRIM_NUMBERS]["allow_fractions"] = False
+            ctx.prereq_settings[PRIM_NUMBERS]["allow_decimals"] = False
+            ctx.prereq_settings[PRIM_NUMBERS]["number_profile"] = "friendly_wholes"
         expr = sample_distributive_numeric(ctx)
         answer = expr.expanded_latex if include_answer_key else None
         last["meta"] = {

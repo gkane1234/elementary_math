@@ -48,7 +48,7 @@ Added at the human's request (2026-12-01) to run before every other item. Login,
 
 ## Question-generation fixes (original human items)
 
-- [ ] **Fix `g6_distributive_property_numeric` number lane and `allow_negative=False` preset**
+- [x] **Fix `g6_distributive_property_numeric` number lane and `allow_negative=False` preset**
   - **Problem:** `distributive_property` in `question_engine/generators/primitive_g6.py` ignores `allow_negative=False` from `GENERATOR_DIFFICULTY_PRESETS["g6_distributive_property_numeric"]` (`question_engine/settings/presets.py`), allowing negative numbers, fractions, or decimals to appear in Grade 6 numeric distributive questions.
   - **Scope:** Single topic (`g6_distributive_property_numeric`) and its primitive call path — do not change algebraic distributive or other grade levels.
   - **Acceptance criteria:**

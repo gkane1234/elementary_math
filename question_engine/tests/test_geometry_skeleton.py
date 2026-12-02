@@ -165,12 +165,16 @@ def test_perimeter_has_vertices_and_svg():
 
 
 def test_perimeter_difficulty_ramps_allow_l_shape_and_coords():
-    # Low difficulty D=0 -> Quadrant I rectangles, allow_l_shape=False
-    q_low = _q("g6_shapes_and_perimeter_on_the_coordinate_plane", 0.0, seed=123)
-    meta_low = q_low.metadata or {}
-    # Check vertices are in quadrant I (coord_min=0, coord_max=6)
-    for p in meta_low.get("coordinate_points", []):
-        assert int(p["x"]) >= 0 and int(p["y"]) >= 0
+    # Low difficulty D=0 and D=5 -> Quadrant I rectangles, allow_l_shape=False across multiple seeds
+    for d in (0.0, 5.0):
+        for seed in range(100, 130):
+            q = _q("g6_shapes_and_perimeter_on_the_coordinate_plane", d, seed=seed)
+            meta = q.metadata or {}
+            pts = meta.get("coordinate_points", [])
+            assert len(pts) == 4, f"Expected 4-vertex rectangle at D={d}, seed={seed}, got {len(pts)}"
+            assert "L-shaped" not in (q.prompt_latex or ""), f"Unexpected L-shape at D={d}, seed={seed}"
+            for p in pts:
+                assert int(p["x"]) >= 0 and int(p["y"]) >= 0, f"Expected Quadrant I coordinates at D={d}, seed={seed}, got {p}"
 
     # Medium/high difficulty D=20 -> allow_l_shape=True and wider coordinate ranges
     l_shapes_found = False

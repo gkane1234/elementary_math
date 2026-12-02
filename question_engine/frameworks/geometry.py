@@ -1462,20 +1462,30 @@ class CoordinatePerimeterFramework(GeometryFramework):
         self._last: dict[str, Any] = {}
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
+        diff = float(settings.get("difficulty", 0.0))
         allow_l = bool(settings.get("allow_l_shape", False))
+        if diff <= 5.0:
+            allow_l = False
+            # Ensure coord bounds stay >= 0 for D <= 5 if preset/settings allow negatives
+            if "coord_min" in settings and int(settings["coord_min"]) < 0:
+                settings = dict(settings)
+                settings["coord_min"] = 0
+
         if allow_l and random.random() < 0.55:
             points = _random_axis_aligned_l_shape(settings)
             shape = "L-shaped polygon"
+            article = "An"
         else:
             points = _random_axis_aligned_rectangle(settings)
             shape = "rectangle" if len(points) == 4 else "polygon"
+            article = "An" if shape == "L-shaped polygon" else "A"
         labels = list("ABCDEF")[: len(points)]
         perimeter = _axis_aligned_perimeter(points)
         verts = ",\\ ".join(
             f"{lab}({x}, {y})" for lab, (x, y) in zip(labels, points)
         )
         prompt = (
-            f"\\text{{A {shape} on the coordinate plane has vertices }} "
+            f"\\text{{{article} {shape} on the coordinate plane has vertices }} "
             f"{verts}\\text{{. Find the perimeter.}}"
         )
         from ..diagrams.grade6_figures import coordinate_polygon_svg

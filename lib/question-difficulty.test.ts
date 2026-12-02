@@ -188,6 +188,15 @@ describe("print CSS", () => {
     assert.match(css.slice(live, live + 240), /pointer-events:\s*auto/);
   });
 
+  it("lets the landing worksheet difficulty pill receive clicks", () => {
+    const css = readFileSync(cssPath, "utf8");
+    const inert = css.indexOf(".worksheet-print-preview-shell.is-worksheet-page {");
+    const pill = css.indexOf(".is-worksheet-page .question-difficulty-badge");
+    assert.ok(inert >= 0, "letter page shell disables pointer events");
+    assert.ok(pill > inert, "landing pill re-enables clicks after that rule");
+    assert.match(css.slice(pill, pill + 280), /pointer-events:\s*auto/);
+  });
+
   it("hides the difficulty badge in @media print", () => {
     const css = readFileSync(cssPath, "utf8");
     const print = printCss(css);

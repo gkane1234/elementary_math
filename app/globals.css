@@ -2593,8 +2593,13 @@ button:disabled {
 /* The letter-page rule above wins over the earlier editable-page rule
    (same specificity, later source). The generator page must still receive
    clicks for the difficulty pill, selection, and drag. The landing miniature
-   stays is-worksheet-page without is-editable-page, so it remains inert. */
+   stays is-worksheet-page without is-editable-page, so the sheet stays inert
+   except the difficulty pill. */
 #worksheet-preview.worksheet-page--print .worksheet-print-preview-shell.is-worksheet-page.is-editable-page {
+  pointer-events: auto;
+}
+
+#worksheet-preview.worksheet-page--print .worksheet-print-preview-shell.is-worksheet-page .question-difficulty-badge {
   pointer-events: auto;
 }
 

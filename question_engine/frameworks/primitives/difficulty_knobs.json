@@ -195,8 +195,8 @@
       "enabled": true,
       "min_d": 8.0,
       "chance": 0.35,
-      "symbol": "*",
-      "_note": "symbol * → text *; latex uses * (or set cdot for \\cdot)"
+      "symbol": "cdot",
+      "_note": "symbol cdot → text *; latex uses \\cdot (or set * for literal *)"
     },
     "clutter": {
       "_description": "Redundant/identity presentation traps. amount is a soft scale in [0, ∞); 0 disables entirely. Per-site chance ≈ 1-exp(-amount·d_factor) with d_factor from topic D vs min_d. ops weights are relative (omit an op or set 0 to disable that trap).",

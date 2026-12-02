@@ -1245,9 +1245,11 @@ def _package_proportion(ctx: PrimitiveContext) -> WordProblemItem:
         hidden = rf"\frac{{{n1}}}{{{amt1}}} = \frac{{{n2}}}{{x}}"
     elif fid == "prop_calories":
         drink = rng.choice(_CALORIE_DRINKS)
+        art1 = "An" if (n1 in {8, 11, 18} or 80 <= n1 <= 89) else "A"
+        art2 = "an" if (n2 in {8, 11, 18} or 80 <= n2 <= 89) else "a"
         latex, text = compose_story(
-            f"A {n1}-ounce {drink} has {amt1} calories. "
-            f"How many calories are in a {n2}-ounce {drink}?"
+            f"{art1} {n1}-ounce {drink} has {amt1} calories. "
+            f"How many calories are in {art2} {n2}-ounce {drink}?"
         )
         ans = _answer_eq(Fraction(amt2), units="calories")
         units = "calories"

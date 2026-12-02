@@ -182,6 +182,7 @@ def richness_from_conceptual(
         power_min, poly_deg_min = 4, 2
         prefer_poly = True
     allow_form_min_nest = True
+    power_max = 2 if d < 4 else (3 if d < 10 else (5 if d < 18 else 7))
     # Higher-order: shallow holes only (2nd/3rd derivatives explode with nests).
     if order >= 2:
         nest, force_nest = 0, 0
@@ -190,7 +191,8 @@ def richness_from_conceptual(
         power_min = min(power_min, 2)
         allow_form_min_nest = False
         if order >= 3:
-            power_min = 2
+            power_min = 3
+            power_max = min(power_max, 5)
     return Richness(
         conceptual_d=d,
         nest_budget=nest,
@@ -202,7 +204,7 @@ def richness_from_conceptual(
         power_min=power_min,
         poly_degree_min=poly_deg_min,
         coef_abs_max=3 if d < 4 else (5 if d < 12 else (8 if d < 20 else 10)),
-        power_max=2 if d < 4 else (3 if d < 10 else (5 if d < 18 else 7)),
+        power_max=power_max,
         band=band,
     )
 
@@ -565,6 +567,12 @@ def _sample_inner(
 ) -> ExprAST:
     """Sample an inner ``u``; band + nest budget drive structure (not soft collapse)."""
     non_poly = [a for a in atom_pool if a != "poly"]
+    invtrig_only = bool(non_poly) and all(a in ("arcsin", "arccos", "arctan") for a in non_poly)
+    # Never stack invtrig(invtrig(...)) or triple-nested polynomial-power towers.
+    if invtrig_only:
+        nest_left = 0
+    elif not non_poly:
+        nest_left = min(nest_left, 1)
     # Force / prefer nest while budget remains and force_min_nest not yet met.
     need_force = nest_spent < int(richness.force_min_nest) and nest_left > 0
     nest_p = {
@@ -588,7 +596,7 @@ def _sample_inner(
         # Poly-only: prefer poly-of-sub over Pow(sub,n) to avoid compose towers.
         if allow_pow_compose and richness.band in ("high", "elite") and rng.random() < 0.35:
             n_lo = max(2, int(richness.power_min))
-            n_hi = max(n_lo, min(int(richness.power_max), 5))
+            n_hi = max(n_lo, min(int(richness.power_max), 4))
             return Pow(sub, Fraction(int(rng.randint(n_lo, n_hi))))
         return _poly_of_u(sub, richness, rng)
 
@@ -597,6 +605,7 @@ def _sample_inner(
     if (
         nest_left == 0
         and non_poly
+        and not invtrig_only
         and richness.band in ("mid", "high", "elite")
         and rng.random() < (0.50 if richness.band == "mid" else 0.22)
     ):
@@ -1300,21 +1309,31 @@ def sample_expr_from_pattern(
 
     # Pure power-rule forms: never spend nest as compose-pow towers.
     if pattern.forbid_pow_nest:
+        is_order3 = "order3" in (pattern.pattern_label or "")
         rich = Richness(
             conceptual_d=richness.conceptual_d,
             nest_budget=0,
             allow_affine_u=True,
-            allow_poly_u=richness.allow_poly_u
-            or richness.band in ("mid", "high", "elite"),
-            prefer_poly_u=richness.prefer_poly_u
-            or richness.band in ("high", "elite")
-            or (richness.band == "mid" and richness.conceptual_d >= 6),
+            allow_poly_u=(
+                False
+                if is_order3
+                else (richness.allow_poly_u or richness.band in ("mid", "high", "elite"))
+            ),
+            prefer_poly_u=(
+                False
+                if is_order3
+                else (
+                    richness.prefer_poly_u
+                    or richness.band in ("high", "elite")
+                    or (richness.band == "mid" and richness.conceptual_d >= 6)
+                )
+            ),
             force_min_nest=0,
             allow_form_min_nest=False,
             power_min=richness.power_min,
             poly_degree_min=richness.poly_degree_min,
             coef_abs_max=richness.coef_abs_max,
-            power_max=richness.power_max,
+            power_max=min(richness.power_max, 5) if is_order3 else richness.power_max,
             band=richness.band,
         )
         nest = 0
@@ -1386,6 +1405,24 @@ def sample_expr_from_pattern(
                 poly_degree_min=rich.poly_degree_min,
                 coef_abs_max=rich.coef_abs_max,
                 power_max=rich.power_max,
+                band=rich.band,
+            )
+        elif pattern.kind in ("diff_prod_fg_u", "diff_quot_fg_u"):
+            # Shared-u appears in both factors and 4+ times in the derivative;
+            # keep u un-nested (affine or polynomial) so answers stay readable.
+            nest = 0
+            rich = Richness(
+                conceptual_d=rich.conceptual_d,
+                nest_budget=0,
+                allow_affine_u=rich.allow_affine_u,
+                allow_poly_u=rich.allow_poly_u,
+                prefer_poly_u=rich.prefer_poly_u,
+                force_min_nest=0,
+                allow_form_min_nest=False,
+                power_min=rich.power_min,
+                poly_degree_min=rich.poly_degree_min,
+                coef_abs_max=rich.coef_abs_max,
+                power_max=min(rich.power_max, 3),
                 band=rich.band,
             )
 

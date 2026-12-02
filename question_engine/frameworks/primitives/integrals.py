@@ -1588,37 +1588,47 @@ def _sample_trig(
         # sin A cos B = [sin(A+B)+sin(A−B)]/2
         prompt = rf"\int \sin({a}{var})\cos({b}{var})\,d{var}"
         sp, sm = a + b, a - b
-        # ∫ = −cos(a+b)/(2(a+b)) − cos(a−b)/(2(a−b))   (sm may be negative)
+        sm_abs = abs(sm)
+        sm_arg = var if sm_abs == 1 else f"{sm_abs}{var}"
+        # ∫ = −cos((a+b)x)/(2(a+b)) − cos((a−b)x)/(2(a−b)); cos(-u)=cos(u)
         if sm == 0:
             answer = _plus_c(
                 rf"-\frac{{1}}{{{2 * sp}}}\cos({sp}{var})",
                 include=include,
             )
+        elif sm > 0:
+            answer = _plus_c(
+                rf"-\frac{{1}}{{{2 * sp}}}\cos({sp}{var})"
+                rf"-\frac{{1}}{{{2 * sm_abs}}}\cos({sm_arg})",
+                include=include,
+            )
         else:
             answer = _plus_c(
                 rf"-\frac{{1}}{{{2 * sp}}}\cos({sp}{var})"
-                rf"-\frac{{1}}{{{2 * sm}}}\cos({sm}{var})",
+                rf"+\frac{{1}}{{{2 * sm_abs}}}\cos({sm_arg})",
                 include=include,
             )
 
     elif form_id == "product_cos_a_cos_b":
         a, b = rng.sample([2, 3, 4, 5, 6], 2)
-        # cos A cos B = [cos(A+B)+cos(A−B)]/2
+        # cos A cos B = [cos(A+B)+cos(A−B)]/2; sin(-u)/(-k) = +sin(u)/k
         prompt = rf"\int \cos({a}{var})\cos({b}{var})\,d{var}"
-        sp, sm = a + b, a - b
+        sp, sm_abs = a + b, abs(a - b)
+        sm_arg = var if sm_abs == 1 else f"{sm_abs}{var}"
         answer = _plus_c(
             rf"\frac{{1}}{{{2 * sp}}}\sin({sp}{var})"
-            rf"+\frac{{1}}{{{2 * sm}}}\sin({sm}{var})",
+            rf"+\frac{{1}}{{{2 * sm_abs}}}\sin({sm_arg})",
             include=include,
         )
 
     elif form_id == "product_sin_a_sin_b":
         a, b = rng.sample([2, 3, 4, 5, 6], 2)
-        # sin A sin B = [cos(A−B) − cos(A+B)]/2
+        # sin A sin B = [cos(A−B) − cos(A+B)]/2; sin(-u)/(-k) = +sin(u)/k
         prompt = rf"\int \sin({a}{var})\sin({b}{var})\,d{var}"
-        sp, sm = a + b, a - b
+        sp, sm_abs = a + b, abs(a - b)
+        sm_arg = var if sm_abs == 1 else f"{sm_abs}{var}"
         answer = _plus_c(
-            rf"\frac{{1}}{{{2 * sm}}}\sin({sm}{var})"
+            rf"\frac{{1}}{{{2 * sm_abs}}}\sin({sm_arg})"
             rf"-\frac{{1}}{{{2 * sp}}}\sin({sp}{var})",
             include=include,
         )
@@ -1960,8 +1970,10 @@ def _sample_invtrig(
     a2, b2 = a * a, b * b
 
     if form_id == "arctan_basic":
-        prompt = rf"\int \frac{{1}}{{1+{var}^{{2}}}}\,d{var}"
-        answer = _plus_c(rf"\arctan({var})", include=include)
+        c = rng.choice((1, 2, 3, 4, 5))
+        prompt = rf"\int \frac{{{c}}}{{1+{var}^{{2}}}}\,d{var}"
+        body = rf"\arctan({var})" if c == 1 else rf"{c}\arctan({var})"
+        answer = _plus_c(body, include=include)
     elif form_id == "arctan_a2":
         prompt = rf"\int \frac{{1}}{{{a2}+{var}^{{2}}}}\,d{var}"
         answer = _plus_c(
@@ -3016,19 +3028,21 @@ def _sample_trig_sub(
     elif family == "pow_3_2_a2_minus":
         # OpenStax: ∫ (a²−x²)^{3/2} dx after x=a sinθ
         power = Fraction(3, 2)
+        c_arc = frac_latex(Fraction(a2_i * a2_i, 8))
         prompt = rf"\int \left({a2}-{u2}\right)^{{\frac{{3}}{{2}}}}\,d{var}"
         answer = _plus_c(
             rf"\frac{{{u_disp}}}{{8}}\left(2{u2}+{a2}\right)\sqrt{{{a2}-{u2}}}"
-            rf"+\frac{{{a2_i * a2_i}}}{{8}}\arcsin\left(\frac{{{u}}}{{{a}}}\right)",
+            rf"+{c_arc}\arcsin\left(\frac{{{u}}}{{{a}}}\right)",
             include=spec.include_plus_c,
         )
         sub = "sin"
     elif family == "pow_3_2_a2_plus":
         power = Fraction(3, 2)
+        c_ln = frac_latex(Fraction(a2_i * a2_i, 8))
         prompt = rf"\int \left({a2}+{u2}\right)^{{\frac{{3}}{{2}}}}\,d{var}"
         answer = _plus_c(
             rf"\frac{{{u_disp}}}{{8}}\left(2{u2}+{a2}\right)\sqrt{{{a2}+{u2}}}"
-            rf"+\frac{{{a2_i * a2_i}}}{{8}}\ln\left|{u}+\sqrt{{{a2}+{u2}}}\right|",
+            rf"+{c_ln}\ln\left|{u}+\sqrt{{{a2}+{u2}}}\right|",
             include=spec.include_plus_c,
         )
         sub = "tan"
@@ -3066,11 +3080,12 @@ def _sample_trig_sub(
         sub = "tan"
     elif family == "pow_5_2_a2_minus":
         power = Fraction(5, 2)
+        c_arc5 = frac_latex(Fraction(a2_i ** 3, 16))
         prompt = rf"\int \left({a2}-{u2}\right)^{{\frac{{5}}{{2}}}}\,d{var}"
         answer = _plus_c(
             rf"\frac{{{u_disp}}}{{48}}\left(8{u2}^{{2}}+10{a2}{u2}+15{a2}^{{2}}\right)"
             rf"\sqrt{{{a2}-{u2}}}"
-            rf"+\frac{{{a2_i ** 3}}}{{16}}\arcsin\left(\frac{{{u}}}{{{a}}}\right)",
+            rf"+{c_arc5}\arcsin\left(\frac{{{u}}}{{{a}}}\right)",
             include=spec.include_plus_c,
         )
         sub = "sin"

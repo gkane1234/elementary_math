@@ -918,26 +918,71 @@ class CompoundIndependentProbabilityFramework(StatisticsFramework):
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
         include_answer = bool(settings.get("include_answer_key", False))
-        coin = random.choice([True, False])
-        if coin:
+        scenario = random.choice(["coin_die", "marbles", "spinner_coin", "two_dice"])
+        if scenario == "coin_die":
+            side = random.choice(["heads", "tails"])
+            die_event, die_prob = random.choice([
+                ("rolling an even number", Fraction(1, 2)),
+                ("rolling an odd number", Fraction(1, 2)),
+                ("rolling a number greater than 4", Fraction(2, 6)),
+                ("rolling a number less than 3", Fraction(2, 6)),
+                ("rolling a 6", Fraction(1, 6)),
+                ("rolling a number greater than 2", Fraction(4, 6)),
+            ])
             prompt = (
-                "\\text{{A fair coin is flipped and a fair die is rolled. "
-                "What is the probability of getting heads and rolling an even number?}}"
+                f"\\text{{A fair coin is flipped and a fair die is rolled. "
+                f"What is the probability of getting {side} and {die_event}?}}"
             )
-            probability = Fraction(1, 2) * Fraction(1, 2)
-            text = "P(heads and even)"
+            probability = Fraction(1, 2) * die_prob
+            text = f"P({side} and {die_event})"
+        elif scenario == "spinner_coin":
+            sections = random.choice([4, 5, 6, 8])
+            target = random.randint(1, sections)
+            side = random.choice(["heads", "tails"])
+            prompt = (
+                f"\\text{{A fair coin is flipped and a spinner with {sections} equal sections "
+                f"(numbered 1 to {sections}) is spun. "
+                f"What is the probability of getting {side} and spinning a {target}?}}"
+            )
+            probability = Fraction(1, 2) * Fraction(1, sections)
+            text = f"P({side} and {target})"
+        elif scenario == "two_dice":
+            ev1, p1 = random.choice([
+                ("an even number", Fraction(1, 2)),
+                ("a number greater than 4", Fraction(1, 3)),
+                ("a 5 or 6", Fraction(1, 3)),
+                ("a number less than 5", Fraction(2, 3)),
+            ])
+            ev2, p2 = random.choice([
+                ("an odd number", Fraction(1, 2)),
+                ("a 3", Fraction(1, 6)),
+                ("a number greater than 2", Fraction(2, 3)),
+                ("a 1 or 2", Fraction(1, 3)),
+            ])
+            prompt = (
+                f"\\text{{Two fair six-sided dice are rolled. "
+                f"What is the probability of rolling {ev1} on the first die and {ev2} on the second die?}}"
+            )
+            probability = p1 * p2
+            text = f"P({ev1} and {ev2})"
         else:
-            red = random.randint(2, 5)
-            blue = random.randint(2, 5)
-            green = random.randint(2, 5)
+            red = random.randint(2, 6)
+            blue = random.randint(2, 6)
+            green = random.randint(2, 6)
             total = red + blue + green
+            c1, n1 = random.choice([("red", red), ("blue", blue), ("green", green)])
+            c2, n2 = random.choice([("red", red), ("blue", blue), ("green", green)])
+            if c1 == c2:
+                ask = f"drawing {c1} both times"
+            else:
+                ask = f"drawing {c1} first and {c2} second"
             prompt = (
                 f"\\text{{A bag has {red} red, {blue} blue, and {green} green marbles. "
                 f"You draw one marble, replace it, then draw again. "
-                f"What is the probability of drawing red both times?}}"
+                f"What is the probability of {ask}?}}"
             )
-            probability = Fraction(red, total) ** 2
-            text = "P(red and red)"
+            probability = Fraction(n1, total) * Fraction(n2, total)
+            text = f"P({c1} and {c2})"
         answer = _format_probability(probability, settings) if include_answer else None
         return prompt, text, answer
 

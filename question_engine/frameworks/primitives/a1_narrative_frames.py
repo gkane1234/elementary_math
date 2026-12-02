@@ -428,6 +428,12 @@ def work_starts_later(
     return f"{fid}_starts_later", inner, inner
 
 
+def _num_article(n: int) -> str:
+    """Return 'an' before spoken vowel-sound numbers (8, 11, 18, 80-89), else 'a'."""
+    val = abs(int(n))
+    return "an" if (val in {8, 11, 18} or 80 <= val <= 89) else "a"
+
+
 def mix_percent_blend(
     *,
     frame: str,
@@ -437,6 +443,7 @@ def mix_percent_blend(
     p1: int,
     p2: int,
 ) -> tuple[str, str, str]:
+    art1, art2 = _num_article(p1), _num_article(p2)
     if frame == "soil":
         fid = "mix_soil_blend"
         inner = (
@@ -466,8 +473,8 @@ def mix_percent_blend(
     if frame == "saline":
         fid = "mix_saline_blend"
         inner = (
-            f"A lab technician combines {a1} mL of a {p1}% saline solution with "
-            f"{a2} mL of a {p2}% saline solution. "
+            f"A lab technician combines {a1} mL of {art1} {p1}% saline solution with "
+            f"{a2} mL of {art2} {p2}% saline solution. "
             f"What is the percent concentration of the combined solution?"
         )
         latex = inner.replace("%", r"\%")
@@ -475,8 +482,8 @@ def mix_percent_blend(
     if frame == "juice":
         fid = "mix_juice_blend"
         inner = (
-            f"{name} pours {a1} liters of a {p1}% fruit juice drink into "
-            f"{a2} liters of a {p2}% fruit juice drink. "
+            f"{name} pours {a1} liters of {art1} {p1}% fruit juice drink into "
+            f"{a2} liters of {art2} {p2}% fruit juice drink. "
             f"What percent of the final punch is fruit juice?"
         )
         latex = inner.replace("%", r"\%")
@@ -484,21 +491,21 @@ def mix_percent_blend(
     if frame == "antifreeze":
         fid = "mix_antifreeze_blend"
         inner = (
-            f"A mechanic mixes {a1} gal of a {p1}% antifreeze coolant with "
-            f"{a2} gal of a {p2}% antifreeze coolant. "
+            f"A mechanic mixes {a1} gal of {art1} {p1}% antifreeze coolant with "
+            f"{a2} gal of {art2} {p2}% antifreeze coolant. "
             f"Find the percent concentration of the resulting coolant."
         )
         latex = inner.replace("%", r"\%")
         return fid, latex, inner
     fid = "mix_alcohol_blend"
     inner = (
-        f"{name} mixes {a1} fl oz of a {p1}% alcohol solution with "
-        f"{a2} fl oz of a {p2}% alcohol solution. "
+        f"{name} mixes {a1} fl oz of {art1} {p1}% alcohol solution with "
+        f"{a2} fl oz of {art2} {p2}% alcohol solution. "
         f"What is the concentration of the new mixture?"
     )
     latex = (
-        f"{name} mixes {a1} fl oz of a {p1}\\% alcohol solution with "
-        f"{a2} fl oz of a {p2}\\% alcohol solution. "
+        f"{name} mixes {a1} fl oz of {art1} {p1}\\% alcohol solution with "
+        f"{a2} fl oz of {art2} {p2}\\% alcohol solution. "
         f"What is the concentration of the new mixture?"
     )
     return fid, latex, inner
@@ -514,12 +521,13 @@ def mix_percent_pure_add(
     is_water: bool,
 ) -> tuple[str, str, str]:
     """Dilute with pure water (0%) or strengthen with pure solute (100%)."""
+    art = _num_article(p_start)
     if is_water:
         fid = f"mix_{frame}_dilute_water"
         unit = "mL" if frame == "saline" else ("gal" if frame == "antifreeze" else "fl oz")
         noun = "saline" if frame == "saline" else ("antifreeze" if frame == "antifreeze" else "alcohol")
         inner = (
-            f"{name} adds {a_pure} {unit} of pure water to {a_start} {unit} of a "
+            f"{name} adds {a_pure} {unit} of pure water to {a_start} {unit} of {art} "
             f"{p_start}% {noun} solution. What percent {noun} is the diluted solution?"
         )
     else:
@@ -527,7 +535,7 @@ def mix_percent_pure_add(
         unit = "mL" if frame == "saline" else ("gal" if frame == "antifreeze" else "fl oz")
         noun = "saline" if frame == "saline" else ("antifreeze" if frame == "antifreeze" else "alcohol")
         inner = (
-            f"{name} adds {a_pure} {unit} of pure {noun} (100%) to {a_start} {unit} of a "
+            f"{name} adds {a_pure} {unit} of pure {noun} (100%) to {a_start} {unit} of {art} "
             f"{p_start}% {noun} solution. What is the concentration of the new solution?"
         )
     return fid, inner.replace("%", r"\%"), inner

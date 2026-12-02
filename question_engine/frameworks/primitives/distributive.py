@@ -242,6 +242,17 @@ def _group_sum(
     return DisplayPiece(latex=rf"\left({inner_l}\right)", text=f"({inner_t})")
 
 
+def _reduced_answer_latex(orig_latex: str, val: Fraction) -> str:
+    """Reduce unreduced fraction displays (e.g. difficult_rations \\frac{48}{20}) for answers."""
+    if r"\frac" not in orig_latex:
+        return orig_latex
+    if val.denominator == 1:
+        return str(val.numerator)
+    if val < 0:
+        return rf"-\frac{{{abs(val.numerator)}}}{{{val.denominator}}}"
+    return rf"\frac{{{val.numerator}}}{{{val.denominator}}}"
+
+
 def expand_product_of_sums_latex(
     left: Sequence[tuple[str, Fraction]],
     right: Sequence[tuple[str, Fraction]],
@@ -249,10 +260,12 @@ def expand_product_of_sums_latex(
     """FOIL-style expand ``(a±b)(c±d)`` as ``a·c + a·d + …`` (always ``\\cdot``)."""
     parts: list[str] = []
     for l_l, l_v in left:
+        l_clean = _reduced_answer_latex(l_l, l_v)
         for r_l, r_v in right:
+            r_clean = _reduced_answer_latex(r_l, r_v)
             neg = (l_v < 0) != (r_v < 0)
-            l_body = l_l[1:] if l_v < 0 and l_l.startswith("-") else l_l
-            r_body = r_l[1:] if r_v < 0 and r_l.startswith("-") else r_l
+            l_body = l_clean[1:] if l_v < 0 and l_clean.startswith("-") else l_clean
+            r_body = r_clean[1:] if r_v < 0 and r_clean.startswith("-") else r_clean
             piece = f"{l_body}\\cdot {r_body}"
             parts.append(f"- {piece}" if neg else piece)
     if not parts:
@@ -361,7 +374,10 @@ def _render_scaled_numeric(
     style = _style_for_side(ctx, eff, factor_side)
     outer = DisplayPiece(outer_latex, outer_latex)
     latex, text = render_scaled_sum(outer, terms, style, ctx.rng)
-    expanded = expand_scaled_sum_latex(outer_latex, [(t[0], t[2]) for t in terms])
+    outer_ans = _reduced_answer_latex(outer_latex, outer_val)
+    expanded = expand_scaled_sum_latex(
+        outer_ans, [(_reduced_answer_latex(t[0], t[2]), t[2]) for t in terms]
+    )
     total_inside = sum((t[2] for t in terms), Fraction(0))
     n_terms = len(terms)
     _log_form(
@@ -412,7 +428,9 @@ def _build_algebraic_scaled_sum(
             )
         outer = DisplayPiece(var.latex, var.name)
         latex, text = render_scaled_sum(outer, inners, style, ctx.rng)
-        expanded = expand_scaled_sum_latex(var.latex, [(t[0], t[2]) for t in inners])
+        expanded = expand_scaled_sum_latex(
+            var.latex, [(_reduced_answer_latex(t[0], t[2]), t[2]) for t in inners]
+        )
         form = "var_outer"
         value_check = sum((t[2] for t in inners), Fraction(0))
         n_terms = len(inners)

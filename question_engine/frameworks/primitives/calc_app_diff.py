@@ -2667,9 +2667,12 @@ def _raa_item(
     )
 
 
-def _sample_raa_linear(_rng: random.Random) -> AppDiffItem:
-    """Old-path D=0 leftover: midpoint, 2 intervals, f(x)=x on [0,4]."""
-    return _raa_item("linear", "midpoint", 2, 4, "raa_linear")
+def _sample_raa_linear(rng: random.Random) -> AppDiffItem:
+    """Easy band: f(x)=x on [0,L] with varied method, intervals, and upper bound."""
+    method = rng.choice(("left", "right", "midpoint"))
+    n = rng.choice((2, 4))
+    L = rng.choice((2, 4, 6, 8))
+    return _raa_item("linear", method, n, L, "raa_linear")
 
 
 def _sample_raa_affine(rng: random.Random) -> AppDiffItem:
@@ -2907,17 +2910,7 @@ def _sample_abc_diag_axis(rng: random.Random, x: str) -> AppDiffItem:
 
 
 def _sample_abc_linear_quad(rng: random.Random, x: str, *, d: float) -> AppDiffItem:
-    """Two-curve crossing-bounds area (dx and dy). D>=20 preserves y=x vs y=x^2."""
-    if d >= 20.0:
-        prompt = (
-            rf"\text{{Find the area of the region bounded by }}"
-            rf"y={x}\text{{ and }}y={x}^{{2}}."
-        )
-        return AppDiffItem(
-            prompt, frac_latex(Fraction(1, 6)), "area between curves",
-            "abc_linear_quad",
-            {},
-        )
+    """Two-curve crossing-bounds area (dx and dy)."""
     kind = rng.choice(["kx_x2", "ky_y2", "two_parabolas", "x_x2"])
     if kind == "kx_x2":
         k = rng.randint(2, 4)
@@ -3708,13 +3701,17 @@ def _sample_sep_exp(rng: random.Random) -> AppDiffItem:
     )
 
 
-def _sample_sep_homogeneous(_rng: random.Random) -> AppDiffItem:
-    """Old exclusive D≥16: dy/dx=y/x for x>0, y(1)=4."""
-    prompt = r"\text{Solve }\frac{dy}{dx}=\frac{y}{x}\text{ for }x>0,\ y(1)=4."
-    answer = r"y=4x"
+def _sample_sep_homogeneous(rng: random.Random) -> AppDiffItem:
+    """D>=16: dy/dx = k*y/x for x>0, y(1)=c0 => y = c0*x^k."""
+    k = rng.choice((1, 2, 3))
+    c0 = rng.randint(2, 7)
+    num = "y" if k == 1 else f"{k}y"
+    prompt = rf"\text{{Solve }}\frac{{dy}}{{dx}}=\frac{{{num}}}{{x}}\text{{ for }}x>0,\ y(1)={c0}."
+    x_pow = "x" if k == 1 else rf"x^{{{k}}}"
+    answer = rf"y={c0}{x_pow}"
     return AppDiffItem(
         prompt, answer, "separable DE", "sep_homogeneous",
-        {"c0": 4},
+        {"k": k, "c0": c0},
     )
 
 
@@ -3808,9 +3805,10 @@ def _sample_egd_growth_story(rng: random.Random) -> AppDiffItem:
     y0 = rng.choice([10, 20, 50, 100])
     t = rng.randint(1, 3)
     art, name, unit, time_unit = rng.choice(_EGD_GROWTH_CONTEXTS)
+    ky = "y" if k == 1 else f"{k}y"
     prompt = (
         rf"\text{{{art} {name} of }}{y0}\text{{ {unit} grows continuously according to }}"
-        rf"y'={k}y.\text{{ Find }}y({t})\text{{ ({time_unit}).}}"
+        rf"y'={ky}.\text{{ Find }}y({t})\text{{ ({time_unit}).}}"
     )
     answer = rf"{y0}e^{{{k * t}}}"
     return AppDiffItem(
@@ -3825,9 +3823,10 @@ def _sample_egd_decay_story(rng: random.Random) -> AppDiffItem:
     y0 = rng.choice([80, 100, 200])
     t = rng.randint(1, 4)
     art, name, unit, time_unit = rng.choice(_EGD_DECAY_CONTEXTS)
+    ky = "-y" if k == 1 else f"-{k}y"
     prompt = (
         rf"\text{{{art} {name} of }}{y0}\text{{ {unit} decays continuously according to }}"
-        rf"y'=-{k}y.\text{{ Find }}y({t})\text{{ ({time_unit}).}}"
+        rf"y'={ky}.\text{{ Find }}y({t})\text{{ ({time_unit}).}}"
     )
     answer = rf"{y0}e^{{-{k * t}}}"
     return AppDiffItem(

@@ -27,18 +27,26 @@ def _is_perfect_square(value: int) -> bool:
 def _create_simplifiable_radicand(radicand_min: int, radicand_max: int) -> int:
     min_value, max_value = _normalize_range(radicand_min, radicand_max)
 
+    # Collect valid k^2 * s (k >= 2, s square-free >= 2) inside [min_value, max_value].
+    candidates: list[int] = []
+    max_k = int((max_value // 2) ** 0.5)
+    for k in range(2, max(2, max_k) + 1):
+        k2 = k * k
+        for s in _SQUARE_FREE_BASES:
+            val = k2 * s
+            if min_value <= val <= max_value and not _is_perfect_square(val):
+                candidates.append(val)
+    if candidates:
+        return random.choice(candidates)
+
     for _ in range(200):
         outer = random.randint(2, 12)
-        inner_square = random.randint(2, 8) ** 2
         inner = random.choice(_SQUARE_FREE_BASES)
-        radicand = outer * outer * inner_square * inner
+        radicand = outer * outer * inner
         if min_value <= radicand <= max_value and not _is_perfect_square(radicand):
             return radicand
 
-    outer = random.randint(2, 8)
-    inner = random.choice(_SQUARE_FREE_BASES)
-    radicand = outer * outer * 4 * inner
-    return max(min_value, min(max_value, radicand))
+    return random.choice([8, 12, 18, 20, 24, 27, 28, 32, 45, 50])
 
 
 def _create_square_free_radicand(radicand_min: int, radicand_max: int) -> int:

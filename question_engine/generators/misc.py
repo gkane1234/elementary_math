@@ -484,6 +484,9 @@ def _combining_like_terms(topic: str, settings: dict) -> list[Question]:
 
 
 def _properties_of_exponents(topic: str, settings: dict) -> list[Question]:
+    from fractions import Fraction
+    from .utils import frac_latex
+
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
     local = dict(settings)
@@ -491,39 +494,76 @@ def _properties_of_exponents(topic: str, settings: dict) -> list[Question]:
     if bounds is not None:
         local["exponent_min"], local["exponent_max"] = bounds
     params = misc_expression_params_from_settings(local)
-    ops = allowed_rational_operations(local)
     d_cont = None
     if "difficulty" in local and local["difficulty"] is not None:
         try:
             d_cont = float(local["difficulty"])
         except (TypeError, ValueError):
             d_cont = None
+    topic_l = (topic or "").lower()
+    is_connect_rad = "connecting_radical" in topic_l
+    is_eval_rat_exp = "evaluating_rational_exponent" in topic_l
 
     def build() -> tuple[str, str, str | None]:
+        base = random.choice([params.variable, "y", "a"])
+        exp_lo, exp_hi = params.exponent_min, params.exponent_max
+
+        if is_connect_rad:
+            n = random.choice([2, 3, 4] if (d_cont or 0) < 12 else [2, 3, 4, 5])
+            m = random.choice([k for k in range(1, n + 4) if k != n and (k % n != 0)])
+            frac = Fraction(m, n)
+            rad_idx = "" if frac.denominator == 2 else f"[{frac.denominator}]"
+            inner = base if frac.numerator == 1 else f"{base}^{{{frac.numerator}}}"
+            rad_tex = rf"\sqrt{rad_idx}{{{inner}}}"
+            exp_tex = rf"{base}^{{{frac.numerator}/{frac.denominator}}}"
+            if random.random() < 0.5:
+                prompt = rf"\text{{Write }}{rad_tex}\text{{ using a rational exponent.}}"
+                answer = exp_tex
+            else:
+                prompt = rf"\text{{Write }}{exp_tex}\text{{ in radical form.}}"
+                answer = rad_tex
+            return prompt, prompt.replace("\\", ""), answer if include_answer_key else None
+
+        if is_eval_rat_exp:
+            import math
+
+            choices = [(2, 2), (2, 3), (3, 2), (3, 3), (4, 2), (5, 2)]
+            if (d_cont or 0) >= 10:
+                choices += [(2, 4), (3, 4), (4, 3), (6, 2), (7, 2)]
+            root_val, n = random.choice(choices)
+            b_val = root_val**n
+            m_cap = 3 if root_val <= 4 else 2
+            m_pool = [k for k in range(1, m_cap + 1) if math.gcd(k, n) == 1]
+            if not m_pool:
+                m_pool = [1]
+            m = random.choice(m_pool)
+            neg = (d_cont or 0) >= 12 and random.random() < 0.4
+            exp_str = f"-{m}/{n}" if neg else f"{m}/{n}"
+            val = root_val**m
+            prompt = rf"\text{{Evaluate }}{b_val}^{{{exp_str}}}."
+            answer = frac_latex(Fraction(1, val)) if neg else str(val)
+            return prompt, prompt.replace("\\", ""), answer if include_answer_key else None
+
         # Continuous D unlocks pattern ladder; EMH keeps the full pool.
         if d_cont is None:
-            patterns = ["product", "quotient", "power", "negative"]
-            if "+" in ops or "-" in ops:
-                patterns.append("sum")
+            patterns = ["product", "quotient", "power", "negative", "combined"]
         elif d_cont < 5.0:
             patterns = ["product", "quotient"]
         elif d_cont < 12.0:
             patterns = ["product", "quotient", "power"]
         elif d_cont < 18.0:
-            patterns = ["product", "quotient", "power", "negative"]
+            patterns = ["product", "quotient", "power", "negative", "product_power"]
         else:
-            patterns = ["product", "quotient", "power", "negative"]
-            if "+" in ops or "-" in ops:
-                patterns.append("sum")
+            patterns = ["product", "quotient", "power", "negative", "product_power", "combined"]
         pattern = random.choice(patterns)
-        base = random.choice([params.variable, "y", "a"])
-        exp_lo, exp_hi = params.exponent_min, params.exponent_max
 
         def power_latex(exponent: int) -> str:
             if exponent == 0:
                 return "1"
             if exponent == 1:
                 return base
+            if exponent < 0:
+                return f"\\frac{{1}}{{{base}^{{{abs(exponent)}}}}}" if abs(exponent) > 1 else f"\\frac{{1}}{{{base}}}"
             return f"{base}^{{{exponent}}}"
 
         if pattern == "product":
@@ -535,16 +575,23 @@ def _properties_of_exponents(topic: str, settings: dict) -> list[Question]:
             prompt = f"\\frac{{{power_latex(m)}}}{{{power_latex(n)}}}"
             answer = power_latex(m - n) if include_answer_key else None
         elif pattern == "power":
-            m, n = random.randint(exp_lo, exp_hi), random.randint(exp_lo, min(exp_hi, 4))
+            m, n = random.randint(max(2, exp_lo), max(2, exp_hi)), random.randint(max(2, exp_lo), max(2, min(exp_hi, 4)))
             prompt = f"\\left({power_latex(m)}\\right)^{{{n}}}"
             answer = power_latex(m * n) if include_answer_key else None
-        elif pattern == "sum":
-            m, n = random.randint(exp_lo, exp_hi), random.randint(exp_lo, exp_hi)
-            op = random.choice(ops)
-            prompt = f"{base}^{{{m}}} {op} {base}^{{{n}}}"
-            answer = prompt if include_answer_key else None
+        elif pattern == "product_power":
+            c = random.choice([2, 3, 4, 5])
+            m = random.randint(max(2, exp_lo), min(exp_hi, 5))
+            n = random.choice([2, 3])
+            prompt = rf"\left({c}{base}^{{{m}}}\right)^{{{n}}}"
+            answer = rf"{c**n}{base}^{{{m * n}}}" if include_answer_key else None
+        elif pattern == "combined":
+            m = random.randint(max(2, exp_lo), exp_hi)
+            n = random.randint(max(2, exp_lo), exp_hi)
+            p = random.randint(max(2, exp_lo), m + n + 2)
+            prompt = rf"\frac{{{power_latex(m)} \cdot {power_latex(n)}}}{{{power_latex(p)}}}"
+            answer = power_latex(m + n - p) if include_answer_key else None
         else:
-            n = random.randint(exp_lo, exp_hi)
+            n = random.randint(max(2, exp_lo), exp_hi)
             prompt = f"{base}^{{-{n}}}"
             answer = f"\\frac{{1}}{{{base}^{{{n}}}}}" if include_answer_key else None
         return prompt, prompt.replace("\\", ""), answer

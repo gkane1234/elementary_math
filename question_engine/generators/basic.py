@@ -895,11 +895,12 @@ def _quadratic_square_roots(topic: str, settings: dict) -> list[Question]:
 
     def _pick_radicand() -> int:
         """Positive value under the square root after isolating the square."""
+        root_hi = max(6, _coef_bound())
         if integer_only:
-            root = random.randint(2, max(2, _coef_bound()))
+            root = random.randint(2, root_hi)
             return root * root
         if random.random() < 0.45:
-            root = random.randint(2, max(2, _coef_bound()))
+            root = random.randint(2, root_hi)
             return root * root
         return random.choice([2, 3, 5, 6, 7, 8, 10, 12, 13, 18, 20])
 

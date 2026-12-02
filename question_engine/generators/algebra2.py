@@ -992,6 +992,8 @@ def _matrix_operations(topic: str, settings: dict) -> list[Question]:
 
 
 def _inverse_function_basic(topic: str, settings: dict) -> list[Question]:
+    from fractions import Fraction
+    from .utils import frac_latex
     from question_engine.settings.params import apply_relations_continuous_knobs
 
     count = int(settings.get("count", 10))
@@ -1006,20 +1008,25 @@ def _inverse_function_basic(topic: str, settings: dict) -> list[Question]:
         m = random_int_range(slope_lo, slope_hi, exclude={0})
         b = random.randint(min(int_lo, int_hi), max(int_lo, int_hi))
         prompt = f"\\text{{Find the inverse of }} f(x) = {format_linear_latex(m, b)}"
-        inv_b = -b / m
-        inv_sign = "+" if inv_b >= 0 else "-"
-        if abs(m) == 1:
-            answer = f"f^{{-1}}(x) = x {inv_sign} {abs(inv_b):g}" if include_answer_key else None
+        # For y = m*x + b, inverse is y = (1/m)*x - b/m
+        inv_m = Fraction(1, m)
+        inv_b = Fraction(-b, m)
+        if inv_m == 1:
+            slope_tex = "x"
+        elif inv_m == -1:
+            slope_tex = "-x"
         else:
-            inv_slope = f"\\frac{{1}}{{{m}}}"
-            answer = (
-                f"f^{{-1}}(x) = {inv_slope}(x {inv_sign} {abs(inv_b):g})"
-                if include_answer_key
-                else None
-            )
+            slope_tex = f"{frac_latex(inv_m)}x"
+        if inv_b == 0:
+            rhs = slope_tex
+        elif inv_b > 0:
+            rhs = f"{slope_tex} + {frac_latex(inv_b)}"
+        else:
+            rhs = f"{slope_tex} - {frac_latex(abs(inv_b))}"
+        answer = f"f^{{-1}}(x) = {rhs}" if include_answer_key else None
         return prompt, "inverse linear", answer
 
-    return _make_questions(topic, count, include_answer_key, build)
+    return _make_questions(topic, count, include_answer_key, build, settings=settings)
 
 
 def _function_evaluate(topic: str, settings: dict) -> list[Question]:
@@ -1255,12 +1262,20 @@ def _matrix_inverse(topic: str, settings: dict) -> list[Question]:
             if determinant != 0 and abs(determinant) <= det_max:
                 break
         adjugate = ((matrix[1][1], -matrix[0][1]), (-matrix[1][0], matrix[0][0]))
-        answer = (
-            rf"\frac{{1}}{{{determinant}}}{_matrix_latex(adjugate)}" if keyed else None
-        )
+        if not keyed:
+            answer = None
+        elif determinant == 1:
+            answer = _matrix_latex(adjugate)
+        elif determinant == -1:
+            neg_adj = tuple(tuple(-v for v in row) for row in adjugate)
+            answer = _matrix_latex(neg_adj)
+        elif determinant < 0:
+            answer = rf"-\frac{{1}}{{{abs(determinant)}}}{_matrix_latex(adjugate)}"
+        else:
+            answer = rf"\frac{{1}}{{{determinant}}}{_matrix_latex(adjugate)}"
         return rf"\text{{Find the inverse of }} {_matrix_latex(matrix)}.", "matrix inverse", answer
 
-    return _make_questions(topic, count, keyed, build)
+    return _make_questions(topic, count, keyed, build, settings=settings)
 
 
 def _matrix_cramers_rule(topic: str, settings: dict) -> list[Question]:
@@ -1450,17 +1465,73 @@ def _fundamental_theorem_algebra(topic: str, settings: dict) -> list[Question]:
     keyed = bool(settings.get("include_answer_key", False))
     local = apply_polynomial_theory_continuous_knobs(settings)
     deg_lo = int(local.get("poly_theory_degree_min", 3))
-    deg_hi = int(local.get("poly_theory_degree_max", 8))
+    deg_hi = max(deg_lo + 3, int(local.get("poly_theory_degree_max", 8)))
+    try:
+        d_val = float(settings.get("difficulty", 6.0))
+    except (TypeError, ValueError):
+        d_val = 6.0
 
     def build() -> tuple[str, str, str | None]:
-        degree = random.randint(max(3, deg_lo), max(3, deg_hi))
+        modes = ["poly_zeros", "conjugate", "nonreal_count"]
+        if d_val >= 8.0:
+            modes.append("min_degree")
+        mode = random.choice(modes)
+        if mode == "poly_zeros":
+            degree = random.randint(max(2, deg_lo), max(5, deg_hi))
+            lead = random_int_range(-5, 5, exclude={0})
+            c1 = random_int_range(-7, 7, exclude={0})
+            c0 = random_int_range(-9, 9, exclude={0})
+            mid_exp = max(1, degree - 2)
+            lead_str = "" if lead == 1 else ("-" if lead == -1 else str(lead))
+            c1_str = f" + {c1}" if c1 > 0 else f" - {abs(c1)}"
+            c0_str = f" + {c0}" if c0 > 0 else f" - {abs(c0)}"
+            mid_term = f"{c1_str}x" if mid_exp == 1 else f"{c1_str}x^{{{mid_exp}}}"
+            poly = f"{lead_str}x^{{{degree}}}{mid_term}{c0_str}"
+            return (
+                rf"\text{{By the Fundamental Theorem of Algebra, how many complex zeros (counting multiplicity) does }} f(x) = {poly} \text{{ have?}}",
+                "number of complex zeros",
+                str(degree) if keyed else None,
+            )
+        if mode == "conjugate":
+            a = random_int_range(-6, 6, exclude={0})
+            b = random.randint(1, 7)
+            sign_given = random.choice(["+", "-"])
+            sign_conj = "-" if sign_given == "+" else "+"
+            b_tex = "i" if b == 1 else f"{b}i"
+            given = f"{a} {sign_given} {b_tex}"
+            conj = f"{a} {sign_conj} {b_tex}"
+            return (
+                rf"\text{{A polynomial with real coefficients has a zero at }} {given}.\ \text{{What other complex zero must it have?}}",
+                "complex conjugate zero",
+                conj if keyed else None,
+            )
+        if mode == "nonreal_count":
+            nonreal = random.choice([2, 4])
+            real_count = random.randint(1, max(3, deg_hi - nonreal))
+            degree = real_count + nonreal
+            return (
+                rf"\text{{A degree-}}{degree}\text{{ polynomial with real coefficients has exactly }}{real_count}\text{{ real zeros (counting multiplicity). How many non-real complex zeros does it have?}}",
+                "non-real complex zeros count",
+                str(nonreal) if keyed else None,
+            )
+        # min_degree
+        n_real = random.randint(1, 3)
+        n_complex = random.choice([1, 2])
+        reals = random.sample([-4, -3, -2, -1, 1, 2, 3, 4, 5], n_real)
+        a1, b1 = random_int_range(-4, 4, exclude={0}), random.randint(1, 5)
+        zeros = [str(r) for r in reals] + [f"{a1} + {'' if b1 == 1 else b1}i"]
+        if n_complex == 2:
+            b2 = random.randint(2, 6)
+            zeros.append(f"{b2}i")
+        min_deg = n_real + 2 * n_complex
+        z_list = ",\\ ".join(zeros)
         return (
-            rf"\text{{By the Fundamental Theorem of Algebra, how many complex zeros, counting multiplicity, does a degree-}}{degree}\text{{ polynomial have?}}",
-            "number of complex zeros",
-            str(degree) if keyed else None,
+            rf"\text{{What is the minimum degree of a polynomial with real coefficients that has zeros }} {z_list}?",
+            "minimum degree from zeros",
+            str(min_deg) if keyed else None,
         )
 
-    return _make_questions(topic, count, keyed, build)
+    return _make_questions(topic, count, keyed, build, settings=settings)
 
 
 def _rational_zero_root_theorem(topic: str, settings: dict) -> list[Question]:
@@ -1770,19 +1841,33 @@ def _inverse_exponential_logarithmic(topic: str, settings: dict) -> list[Questio
     bases = tuple(local.get("inv_base_choices") or (2, 3, 5))
     shift_max = int(local.get("inv_shift_max", 4))
 
+    def _shift_x(delta: int) -> str:
+        if delta == 0:
+            return "x"
+        if delta > 0:
+            return f"x + {delta}"
+        return f"x - {abs(delta)}"
+
+    def _shift_tail(delta: int) -> str:
+        if delta == 0:
+            return ""
+        if delta > 0:
+            return f" + {delta}"
+        return f" - {abs(delta)}"
+
     def build() -> tuple[str, str, str | None]:
         base = random.choice(list(bases))
         h = random.randint(-shift_max, shift_max) if shift_max else 0
         k = random.randint(-shift_max, shift_max) if shift_max else 0
         if random.choice([True, False]):
-            prompt = rf"\text{{Find the inverse of }} f(x)={base}^{{x {h:+}}} {k:+}."
-            answer = rf"f^{{-1}}(x)=\log_{{{base}}}(x {(-k):+}) {-h:+}"
+            prompt = rf"\text{{Find the inverse of }} f(x)={base}^{{{_shift_x(h)}}}{_shift_tail(k)}."
+            answer = rf"f^{{-1}}(x)=\log_{{{base}}}({_shift_x(-k)}){_shift_tail(-h)}"
         else:
-            prompt = rf"\text{{Find the inverse of }} f(x)=\log_{{{base}}}(x {h:+}) {k:+}."
-            answer = rf"f^{{-1}}(x)={base}^{{x {(-k):+}}} {-h:+}"
+            prompt = rf"\text{{Find the inverse of }} f(x)=\log_{{{base}}}({_shift_x(h)}){_shift_tail(k)}."
+            answer = rf"f^{{-1}}(x)={base}^{{{_shift_x(-k)}}}{_shift_tail(-h)}"
         return prompt, "inverse exponential or logarithm", answer if keyed else None
 
-    return _make_questions(topic, count, keyed, build)
+    return _make_questions(topic, count, keyed, build, settings=settings)
 
 
 GENERATORS: dict[str, Callable[[str, dict], list[Question]]] = {

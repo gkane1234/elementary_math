@@ -1659,22 +1659,73 @@ def _trig_factoring_equations(topic: str, settings: dict) -> list[Question]:
     difficulty = float(settings["difficulty"] if settings.get("difficulty") is not None else 6)
     last: dict[str, Any] = {"meta": {}}
 
-    templates = {
-        "sin2": (
-            r"\text{Solve }2\sin\theta\cos\theta=0\text{ for }0\le\theta<2\pi.",
-            r"\theta=0,\frac{\pi}{2},\pi,\frac{3\pi}{2}",
-            "factor_fundamental",
-        ),
-        "cos2": (
-            r"\text{Solve }\cos(2\theta)=0\text{ for }0\le\theta<\pi.",
-            r"\theta=\frac{\pi}{4},\frac{3\pi}{4}",
-            "double_angle_equation",
-        ),
-        "factor": (
-            r"\text{Solve }2\sin^2\theta-\sin\theta=0\text{ for }0\le\theta<2\pi.",
-            r"\theta=0,\frac{\pi}{6},\pi,\frac{5\pi}{6}",
-            "quadratic_in_trig",
-        ),
+    templates: dict[str, list[tuple[str, str, str]]] = {
+        "sin2": [
+            (
+                r"\text{Solve }2\sin\theta\cos\theta=0\text{ for }0\le\theta<2\pi.",
+                r"\theta=0,\frac{\pi}{2},\pi,\frac{3\pi}{2}",
+                "factor_fundamental",
+            ),
+            (
+                r"\text{Solve }\cos\theta(2\sin\theta-1)=0\text{ for }0\le\theta<2\pi.",
+                r"\theta=\frac{\pi}{6},\frac{\pi}{2},\frac{5\pi}{6},\frac{3\pi}{2}",
+                "factor_fundamental",
+            ),
+            (
+                r"\text{Solve }\sin\theta(2\cos\theta-1)=0\text{ for }0\le\theta<2\pi.",
+                r"\theta=0,\frac{\pi}{3},\pi,\frac{5\pi}{3}",
+                "factor_fundamental",
+            ),
+        ],
+        "cos2": [
+            (
+                r"\text{Solve }\cos(2\theta)=0\text{ for }0\le\theta<\pi.",
+                r"\theta=\frac{\pi}{4},\frac{3\pi}{4}",
+                "double_angle_equation",
+            ),
+            (
+                r"\text{Solve }\sin(2\theta)=0\text{ for }0\le\theta<\pi.",
+                r"\theta=0,\frac{\pi}{2}",
+                "double_angle_equation",
+            ),
+            (
+                r"\text{Solve }\sin(2\theta)=1\text{ for }0\le\theta<\pi.",
+                r"\theta=\frac{\pi}{4}",
+                "double_angle_equation",
+            ),
+            (
+                r"\text{Solve }\cos(2\theta)=\frac{1}{2}\text{ for }0\le\theta<\pi.",
+                r"\theta=\frac{\pi}{6},\frac{5\pi}{6}",
+                "double_angle_equation",
+            ),
+            (
+                r"\text{Solve }\sin(3\theta)=0\text{ for }0\le\theta<\pi.",
+                r"\theta=0,\frac{\pi}{3},\frac{2\pi}{3}",
+                "double_angle_equation",
+            ),
+        ],
+        "factor": [
+            (
+                r"\text{Solve }2\sin^2\theta-\sin\theta=0\text{ for }0\le\theta<2\pi.",
+                r"\theta=0,\frac{\pi}{6},\pi,\frac{5\pi}{6}",
+                "quadratic_in_trig",
+            ),
+            (
+                r"\text{Solve }2\cos^2\theta-\cos\theta=0\text{ for }0\le\theta<2\pi.",
+                r"\theta=\frac{\pi}{3},\frac{\pi}{2},\frac{3\pi}{2},\frac{5\pi}{3}",
+                "quadratic_in_trig",
+            ),
+            (
+                r"\text{Solve }2\cos^2\theta-1=0\text{ for }0\le\theta<2\pi.",
+                r"\theta=\frac{\pi}{4},\frac{3\pi}{4},\frac{5\pi}{4},\frac{7\pi}{4}",
+                "quadratic_in_trig",
+            ),
+            (
+                r"\text{Solve }\tan^2\theta-1=0\text{ for }0\le\theta<2\pi.",
+                r"\theta=\frac{\pi}{4},\frac{3\pi}{4},\frac{5\pi}{4},\frac{7\pi}{4}",
+                "quadratic_in_trig",
+            ),
+        ],
     }
 
     def build() -> tuple[str, str, str | None]:
@@ -1706,7 +1757,7 @@ def _trig_factoring_equations(topic: str, settings: dict) -> list[Question]:
                     choice = random.choice(list(templates))
         else:
             choice = random.choice(list(templates))
-        prompt, answer, mode = templates[choice]
+        prompt, answer, mode = random.choice(templates[choice])
         last["meta"] = {
             "primitive_engine": "trig_factoring_equations",
             "mode": mode,
@@ -1798,10 +1849,10 @@ def _conic_rotation_identify(topic: str, settings: dict) -> list[Question]:
                 f"\\text{{find }} \\cot 2\\theta \\text{{ used to eliminate the }} xy "
                 f"\\text{{ term.}}"
             )
-            answer = f"\\frac{{{a - c}}}{{{b}}}"
+            answer = frac_latex(Fraction(a - c, b))
         return prompt, "conic rotation", answer if include_answer_key else None
 
-    return _make_questions(topic, count, include_answer_key, build)
+    return _make_questions(topic, count, include_answer_key, build, settings=settings)
 
 
 def _polar_graph_meta(

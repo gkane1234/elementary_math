@@ -221,6 +221,7 @@ def test_distributive_algebraic_live_generator_varies_at_d0():
                 "integers_only": True,
                 "only_x": True,
                 "exclude_zero": True,
+                "use_affine_inflate_skeleton": False,
             },
         )
         q = qs[0]

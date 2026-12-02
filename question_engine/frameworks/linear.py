@@ -592,7 +592,7 @@ def _point_slope_latex(m: int, x1: int, y1: int) -> str:
     elif m == -1:
         right = f"-1{x_part}" if wrapped else f"-{x_part}"
     else:
-        right = f"{m}{x_part}" if wrapped else f"{m}({x_part})"
+        right = f"{m}{x_part}"
     return f"{left} = {right}"
 
 

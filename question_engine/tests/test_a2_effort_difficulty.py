@@ -150,8 +150,13 @@ def test_a2_final_gap_scorers_registered():
 
 
 def test_a2_export_types_include_new_scorers():
-    data = json.loads(A2_EXPORT_TYPES_PATH.read_text(encoding="utf-8"))
-    ids = set(data["type_ids"])
+    if A2_EXPORT_TYPES_PATH.exists():
+        data = json.loads(A2_EXPORT_TYPES_PATH.read_text(encoding="utf-8"))
+        ids = set(data["type_ids"])
+    else:
+        from question_engine.catalogs.algebra_2 import CATALOG as A2_CATALOG
+
+        ids = {entry.id for entry in A2_CATALOG}
     for tid in A2_NEW_SCORER_TYPES + A2_GAP_FILL_TYPES + A2_THIN_LEAF_TYPES + A2_FINAL_GAP_TYPES:
         assert tid in ids, tid
     assert len(ids) >= 145

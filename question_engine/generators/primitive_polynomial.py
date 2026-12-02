@@ -757,6 +757,15 @@ def factor_gcf_poly(topic: str, settings: dict) -> list[Question]:
 
 
 def quadratic_factoring(topic: str, settings: dict) -> list[Question]:
+    if bool(settings.get("difference_of_squares_only")) or (
+        "difficulty_tier" in settings and "difficulty" not in settings
+    ):
+        from question_engine.generators.basic import _polynomial_factoring
+
+        return _polynomial_factoring(
+            topic, settings, {"min_degree": 2, "max_degree": 2}
+        )
+
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
     last: dict[str, Any] = {"meta": {}}

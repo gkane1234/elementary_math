@@ -10,8 +10,11 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from question_engine.core.models import Question
+from question_engine.generators.advanced import GENERATORS as _ADV
 from question_engine.generators.algebra2 import GENERATORS as _A2
+from question_engine.generators.geometry import GENERATORS as _GEO
 from question_engine.generators.grade_level import GENERATORS as _GRADE
+from question_engine.generators.precalc import GENERATORS as _PRE
 from question_engine.generators.primitive_linear import (
     _system_generator,
     _wp_generator,
@@ -88,9 +91,46 @@ def _variation(topic: str, settings: dict) -> list[Question]:
     )
 
 
+_BINOMIAL_THEOREM = _stamp(_ADV["binomial_theorem"], "BinomialTheorem", "a2_poly")
+_REMAINDER_THEOREM = _stamp(_ADV["remainder_theorem"], "RemainderTheorem", "a2_poly")
+_CONJUGATE_WRITE = _stamp(
+    _A2["polynomial_conjugate_writing"], "ConjugateWrite", "a2_poly"
+)
+_LOG_EVALUATE = _stamp(_PRE["log_evaluate"], "LogEvaluate", "a2_exp_log")
+_ARITH_SEQ = _stamp(
+    _PRE["sequence_arithmetic_nth_term"], "ArithSequence", "a2_sequences"
+)
+_GEOM_SEQ = _stamp(
+    _PRE["sequence_geometric_nth_term"], "GeomSequence", "a2_sequences"
+)
+_TRIG_EVAL = _stamp(_PRE["trig_evaluate"], "TrigEvaluate", "a2_trig")
+_RIGHT_TRI_RATIO = _stamp(
+    _GEO["geo_right_triangle_trig_ratio"], "RightTriRatio", "a2_trig"
+)
+_LAW_OF_SINES = _stamp(_ADV["law_of_sines"], "LawOfSines", "a2_trig")
+
+
 GENERATORS: dict[str, Callable[[str, dict], list[Question]]] = {
     "direct_inverse_variation": _variation,
     "a2_direct_and_inverse_variation_direct_and_inverse_variation": _variation,
+    "binomial_theorem": _BINOMIAL_THEOREM,
+    "a2_polynomial_functions_the_binomial_theorem": _BINOMIAL_THEOREM,
+    "remainder_theorem": _REMAINDER_THEOREM,
+    "a2_polynomial_functions_the_remainder_theorem": _REMAINDER_THEOREM,
+    "polynomial_conjugate_writing": _CONJUGATE_WRITE,
+    "a2_polynomial_functions_conjugate_roots_and_writing_functions": _CONJUGATE_WRITE,
+    "log_evaluate": _LOG_EVALUATE,
+    "a2_exponential_and_logarithmic_expressions_evaluating_logarithms": _LOG_EVALUATE,
+    "sequence_arithmetic_nth_term": _ARITH_SEQ,
+    "a2_sequences_and_series_arithmetic_sequences": _ARITH_SEQ,
+    "sequence_geometric_nth_term": _GEOM_SEQ,
+    "a2_sequences_and_series_geometric_sequences": _GEOM_SEQ,
+    "trig_evaluate": _TRIG_EVAL,
+    "a2_trigonometry_trig_functions_of_any_angle": _TRIG_EVAL,
+    "geo_right_triangle_trig_ratio": _RIGHT_TRI_RATIO,
+    "a2_trigonometry_right_triangle_trig_finding_ratios": _RIGHT_TRI_RATIO,
+    "law_of_sines": _LAW_OF_SINES,
+    "a2_trigonometry_the_law_of_sines": _LAW_OF_SINES,
     "complex_operations": _stamp(_A2["complex_operations"], "ComplexOp", "complex_algebra"),
     "a2_complex_numbers_operations": _stamp(
         _A2["complex_operations"], "ComplexOp", "complex_algebra"

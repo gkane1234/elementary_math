@@ -598,17 +598,16 @@ def test_mid_d_product_factor_budget() -> None:
 
 
 def test_specialty_high_d_order2_rate() -> None:
-    """Mid-high D specialty/general should ask for 2nd derivatives often enough."""
+    """First-derivative leaves stay order 1; higher-order leaf emits 2nd/3rd derivatives cleanly."""
     from question_engine.api.handler import _generate_for_type
     import question_engine.types  # noqa: F401
 
-    order2 = 0
     for tid in (
         "calc_diff_inverse_trigonometric",
         "calc_diff_trigonometric",
         "calc_diff_general",
     ):
-        for seed in range(25):
+        for seed in range(10):
             qs = _generate_for_type(
                 tid,
                 {
@@ -619,11 +618,25 @@ def test_specialty_high_d_order2_rate() -> None:
                 },
             )
             prompt = qs[0].prompt_latex or ""
-            if r"d^{2}" in prompt or r"d^2" in prompt:
-                order2 += 1
-                ans = qs[0].answer_latex or ""
-                assert len(ans) < 900, f"exploded answer len={len(ans)} tid={tid}"
-    assert order2 >= 12, f"order2 count={order2}"
+            assert r"d^{2}" not in prompt and r"d^2" not in prompt
+
+    higher_count = 0
+    for seed in range(25):
+        qs = _generate_for_type(
+            "calc_diff_higher_order_derivatives",
+            {
+                "count": 1,
+                "difficulty": 20.0,
+                "seed": seed,
+                "include_answer_key": True,
+            },
+        )
+        prompt = qs[0].prompt_latex or ""
+        if any(tok in prompt for tok in (r"d^{2}", r"d^2", r"d^{3}", r"d^3")):
+            higher_count += 1
+            ans = qs[0].answer_latex or ""
+            assert len(ans) < 900, f"exploded answer len={len(ans)}"
+    assert higher_count >= 12, f"higher_count={higher_count}"
 
 
 def test_exponent_kinds_spec_api() -> None:

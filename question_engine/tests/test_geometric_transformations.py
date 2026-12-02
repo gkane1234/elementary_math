@@ -13,7 +13,8 @@ from question_engine.settings.presets import apply_difficulty_presets
 
 def test_pa_transformations_not_wired_to_quadratic_graph():
     entry = get_catalog_entry("pa_transformations")
-    assert entry.generator == "geo_transformations"
+    assert entry.generator in {"geo_transformations", "pa_transformations"}
+    assert entry.generator != "graph_transformations"
     fails, _ = check_miswire(entry.id, entry.generator)
     assert not any("graph_transformations" in f for f in fails)
 

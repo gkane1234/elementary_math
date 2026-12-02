@@ -200,6 +200,7 @@ def test_g6_algebraic_uses_primitive_not_ladder():
                 "integers_only": True,
                 "only_x": True,
                 "exclude_zero": True,
+                "use_affine_inflate_skeleton": False,
             },
         )
         meta = qs[0].metadata or {}

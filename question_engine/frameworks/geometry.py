@@ -779,10 +779,16 @@ class TriangleAngleSumFramework(GeometryFramework):
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
         symbol = _angle_symbol(settings)
-        a = _random_angle(settings)
-        b = _random_angle(settings)
-        while a + b >= 170:
-            b = _random_angle(settings)
+        a, b = 50, 60
+        for _ in range(40):
+            cand_a = _random_angle(settings)
+            cand_b = _random_angle(settings)
+            if cand_a >= 10 and cand_b >= 10 and cand_a + cand_b <= 170:
+                a, b = cand_a, cand_b
+                break
+        else:
+            a = random.randint(20, 120)
+            b = random.randint(15, min(145, 165 - a))
         missing = 180 - a - b
         labels = list(_TRIANGLE_LABELS)
         known = random.sample(labels, 2)

@@ -55,7 +55,7 @@ _HEINOUS_BASES: tuple[tuple[str, str], ...] = (
     (r"(9-7+1)", "(9-7+1)"),
 )
 
-_MUL_GLYPHS_STRANGE = ("juxtapose", "*", "cdot", "times")
+_MUL_GLYPHS_STRANGE = ("juxtapose", "cdot", "times")
 _DIV_STYLES_STRANGE = ("frac", "slash", "div")
 
 
@@ -251,7 +251,7 @@ def resolve_presentation(
     )
 
     em = sec.get("explicit_multiply") if isinstance(sec.get("explicit_multiply"), dict) else {}
-    symbol = str((em or {}).get("symbol", "*") or "*")
+    symbol = str((em or {}).get("symbol", "cdot") or "cdot")
 
     sub_force = ov.get("flip_subtraction")
     if isinstance(sub_force, dict):

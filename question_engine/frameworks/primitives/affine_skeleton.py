@@ -359,6 +359,8 @@ def _construct_expand(
             ([(target.a, var.latex)] if target.a != 0 else [])
             + ([(target.b, "")] if target.b != 0 else [])
         )
+    if (prompt_l or "").replace(" ", "") == (ans_l or "").replace(" ", ""):
+        return fallback
     return (
         prompt_l,
         prompt_t,

@@ -6,7 +6,6 @@ import {
 } from "@/components/LandingDemo";
 import {
   CATALOG_TYPES_SCORED,
-  COURSES,
   DERIVATIVE_SHEET,
   EFFORT_FLOW,
   EFFORT_MODELS,
@@ -58,11 +57,6 @@ export function LandingPage() {
         </section>
 
       <section className="landing-spine" aria-label="Courses">
-        <ul className="landing-courses">
-          {COURSES.map((course) => (
-            <li key={course}>{course}</li>
-          ))}
-        </ul>
         <p className="landing-caption">
           Each course is a tree of topics you can assign, from a ratio introduction through
           derivative rules. Every catalog type has a continuous difficulty parameter and an effort

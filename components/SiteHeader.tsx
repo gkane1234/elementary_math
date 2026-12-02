@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthControls } from "@/components/AuthControls";
-import { GENERATOR_PATH } from "@/lib/landing";
+import { COURSES, GENERATOR_PATH } from "@/lib/landing";
 import { fetchEntitlement } from "@/lib/payment";
 
 export function SiteHeader() {
@@ -33,11 +33,18 @@ export function SiteHeader() {
             <Link href="/">GMath Worksheets — Grade 6 through Calculus</Link>
           </p>
           {onGenerate ? null : (
-            <nav className="site-nav" aria-label="Primary">
-              <Link className="header-cta" href={GENERATOR_PATH}>
-                Open generator/editor
-              </Link>
-            </nav>
+            <>
+              <nav className="site-nav" aria-label="Primary">
+                <Link className="header-cta" href={GENERATOR_PATH}>
+                  Open generator/editor
+                </Link>
+              </nav>
+              <ul className="landing-courses site-header-courses" aria-label="Courses">
+                {COURSES.map((course) => (
+                  <li key={course}>{course}</li>
+                ))}
+              </ul>
+            </>
           )}
         </div>
         <div className="site-header-actions">

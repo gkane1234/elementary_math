@@ -21,11 +21,8 @@ import {
   type SectionGenerateResult,
 } from "@/lib/api";
 import { resolveColumnCount } from "@/lib/columns";
-import { collapseRedundantLeftGroups } from "@/lib/latex";
 import { formatDifficulty } from "@/lib/landing";
 import {
-  DEMO_DIFFICULTY_MAX,
-  DEMO_DIFFICULTY_MIN,
   OPEN_WORKSHEET_IN_EDITOR_LABEL,
   canShiftSheetDifficulties,
   clampDemoDifficulty,
@@ -37,7 +34,6 @@ import {
   slotsFromGeneratedSections,
   type SheetSlot,
 } from "@/lib/landing-demo";
-import { formatTopicLabel } from "@/lib/topic-labels";
 import type { Question, QuestionTypeInfo, WorksheetDraft } from "@/lib/types";
 import { questionSetToDraft } from "@/lib/worksheet";
 import type { PageLayoutSettings } from "@/lib/worksheet-page-layout";
@@ -57,7 +53,6 @@ type LandingWorksheetValue = {
   busy: boolean;
   error: string | null;
   status: string;
-  typeNames: Record<string, string>;
   generatorHref: string | null;
   loadEntry: (id: string) => void;
   newWorksheet: () => void;
@@ -85,11 +80,6 @@ const NO_QUESTION_TYPES: QuestionTypeInfo[] = [];
 
 function ignoreWorksheetEdit(_worksheet: WorksheetDraft) {}
 
-const DIFFICULTY_OPTIONS = Array.from(
-  { length: DEMO_DIFFICULTY_MAX - DEMO_DIFFICULTY_MIN + 1 },
-  (_, index) => DEMO_DIFFICULTY_MIN + index,
-);
-
 function sentDifficulty(question: Question): number | null {
   const settings = question.metadata?.generation_settings;
   if (settings && typeof settings === "object" && "difficulty" in settings) {
@@ -97,27 +87,6 @@ function sentDifficulty(question: Question): number | null {
     if (typeof value === "number" && Number.isFinite(value)) return value;
   }
   return null;
-}
-
-function difficultyChoices(current: number): number[] {
-  const choices = new Set<number>(DIFFICULTY_OPTIONS);
-  if (Number.isFinite(current)) choices.add(current);
-  return [...choices].sort((left, right) => left - right);
-}
-
-function difficultyValue(value: number): string {
-  const rounded = Math.round(value * 10000) / 10000;
-  return String(rounded);
-}
-
-function diagramKey(metadata: Question["metadata"]): string {
-  const svg =
-    metadata && typeof metadata.diagram_svg === "string" ? metadata.diagram_svg : "";
-  let hash = 0;
-  for (let index = 0; index < svg.length; index += 1) {
-    hash = (hash * 31 + svg.charCodeAt(index)) >>> 0;
-  }
-  return hash.toString(16);
 }
 
 function slotsFromResult(result: ProgressiveGenerateResult | SectionGenerateResult): SheetSlot[] {
@@ -141,7 +110,6 @@ export function LandingWorksheetProvider({ children }: { children: ReactNode }) 
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("Opening a worksheet…");
-  const [typeNames, setTypeNames] = useState<Record<string, string>>({});
   const requestId = useRef(0);
   const entryRef = useRef<GalleryEntry | null>(null);
   const slotsRef = useRef<SheetSlot[]>([]);
@@ -286,26 +254,6 @@ export function LandingWorksheetProvider({ children }: { children: ReactNode }) 
     void loadTemplate(pickDifferentGalleryEntry(entries), freshDemoRngSeed(), "Opening a worksheet…");
   }, [entries, loadTemplate]);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/question-types", { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (cancelled || !data?.types) return;
-        const names: Record<string, string> = {};
-        for (const type of data.types) {
-          if (type?.id && type?.name) names[type.id] = type.name;
-        }
-        setTypeNames(names);
-      })
-      .catch(() => {
-        /* humanized type ids still label the questions */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const generatorHref =
     !busy &&
     entry &&
@@ -324,7 +272,6 @@ export function LandingWorksheetProvider({ children }: { children: ReactNode }) 
     busy,
     error,
     status,
-    typeNames,
     generatorHref,
     loadEntry: (id: string) => {
       if (busy) return;
@@ -432,7 +379,6 @@ export function LandingSheet() {
     busy,
     error,
     status,
-    typeNames,
     generatorHref,
     newWorksheet,
     newQuestions,
@@ -518,54 +464,6 @@ export function LandingSheet() {
         </WorksheetPageLayout>
       </LandingWorksheetPage>
 
-      {questions.length > 0 ? (
-        <div className="landing-difficulty-editor">
-          <h3>Question difficulty</h3>
-          <ol>
-            {questions.map((question, index) => {
-              const slot = slots[index];
-              const difficulty = sentDifficulty(question);
-              const prompt = collapseRedundantLeftGroups(question.prompt_latex || question.prompt_text);
-              const topicName = typeNames[question.topic];
-              const choices = slot ? difficultyChoices(slot.difficulty) : DIFFICULTY_OPTIONS;
-              return (
-                <li
-                  key={question.id || index}
-                  data-latex={prompt}
-                  data-answer={question.answer_latex || ""}
-                  data-diagram={diagramKey(question.metadata)}
-                  data-question-topic={question.topic}
-                  data-generated-difficulty={difficulty ?? ""}
-                >
-                  <span>
-                    {index + 1}. {formatTopicLabel(question.topic, topicName)}
-                  </span>
-                  {slot ? (
-                    <label className="landing-difficulty">
-                      <span>D</span>
-                      <select
-                        aria-label={`Difficulty for question ${index + 1}`}
-                        value={difficultyValue(slot.difficulty)}
-                        disabled={busy}
-                        onChange={(event) => {
-                          setDifficulty(index, clampDemoDifficulty(Number(event.target.value)));
-                        }}
-                      >
-                        {choices.map((option) => (
-                          <option key={difficultyValue(option)} value={difficultyValue(option)}>
-                            {difficultyValue(option)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-      ) : null}
-
       <div className="landing-demo-controls">
         <button type="button" onClick={newWorksheet} disabled={busy}>
           New worksheet
@@ -602,10 +500,84 @@ export function LandingSheet() {
 }
 
 export function LandingPresetList() {
-  const { entries, entry, busy, loadEntry } = useLandingWorksheet();
+  const { entries, entry, busy, loadEntry, questions } = useLandingWorksheet();
+  const followExamples = useRef(false);
+
+  useEffect(() => {
+    const examples = () => document.getElementById("question-examples");
+    const align = () => {
+      if (!followExamples.current) return;
+      if (window.location.hash !== "#question-examples") return;
+      examples()?.scrollIntoView({ block: "start" });
+    };
+    const examplesLink = (target: EventTarget | null) =>
+      target instanceof Element &&
+      Boolean(target.closest('a[href="#question-examples"], a[href="/#question-examples"]'));
+    const onHash = () => {
+      followExamples.current = window.location.hash === "#question-examples";
+      align();
+    };
+    const disarm = () => {
+      followExamples.current = false;
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (examplesLink(event.target)) {
+        followExamples.current = true;
+        return;
+      }
+      disarm();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === "ArrowUp" ||
+        event.key === "ArrowDown" ||
+        event.key === "PageUp" ||
+        event.key === "PageDown" ||
+        event.key === "Home" ||
+        event.key === "End" ||
+        event.key === " "
+      ) {
+        disarm();
+      }
+    };
+    followExamples.current = window.location.hash === "#question-examples";
+    align();
+    window.addEventListener("hashchange", onHash);
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("wheel", disarm, { passive: true });
+    window.addEventListener("touchmove", disarm, { passive: true });
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("wheel", disarm);
+      window.removeEventListener("touchmove", disarm);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!followExamples.current) return;
+    if (window.location.hash !== "#question-examples") return;
+    const target = document.getElementById("question-examples");
+    target?.scrollIntoView({ block: "start" });
+    const hero = document.querySelector(".landing-hero");
+    if (!hero || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (!followExamples.current) return;
+      if (window.location.hash !== "#question-examples") return;
+      target?.scrollIntoView({ block: "start" });
+    });
+    observer.observe(hero);
+    return () => observer.disconnect();
+  }, [busy, questions.length]);
 
   return (
-    <section className="landing-section" aria-labelledby="landing-presets-heading">
+    <section
+      id="question-examples"
+      className="landing-section"
+      aria-labelledby="landing-presets-heading"
+    >
       <h2 id="landing-presets-heading">Worksheet presets</h2>
       <p>Saved worksheets. View shows that worksheet in the preview.</p>
       <div className="landing-table-wrap">

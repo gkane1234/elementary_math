@@ -4,13 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthControls } from "@/components/AuthControls";
-import { GENERATOR_PATH } from "@/lib/landing";
+import { COURSES, GENERATOR_PATH } from "@/lib/landing";
 import { fetchEntitlement } from "@/lib/payment";
 
 export function SiteHeader() {
   const pathname = usePathname();
   const onGenerate = pathname === GENERATOR_PATH;
-  const onGallery = pathname.startsWith("/gallery");
   const [entitled, setEntitled] = useState(false);
   const [authConfigured, setAuthConfigured] = useState(true);
   const [error, setError] = useState("");
@@ -31,23 +30,24 @@ export function SiteHeader() {
       <div className="site-header-row">
         <div>
           <p className="site-wordmark">
-            <Link href="/">Gmath</Link>
+            <Link href="/">GMath Worksheets — Grade 6 through Calculus</Link>
           </p>
-          <nav className="site-nav" aria-label="Primary">
-            <Link href={GENERATOR_PATH} aria-current={onGenerate ? "page" : undefined}>
-              Generator
-            </Link>
-            <Link href="/gallery" aria-current={onGallery ? "page" : undefined}>
-              Examples
-            </Link>
-          </nav>
+          {onGenerate ? null : (
+            <>
+              <nav className="site-nav" aria-label="Primary">
+                <Link className="header-cta" href={GENERATOR_PATH}>
+                  Open generator/editor
+                </Link>
+              </nav>
+              <ul className="landing-courses" aria-label="Courses">
+                {COURSES.map((course) => (
+                  <li key={course}>{course}</li>
+                ))}
+              </ul>
+            </>
+          )}
         </div>
         <div className="site-header-actions">
-          {onGenerate ? null : (
-            <Link className="header-cta" href={GENERATOR_PATH}>
-              Open the generator
-            </Link>
-          )}
           <AuthControls
             entitled={entitled}
             authConfigured={authConfigured}

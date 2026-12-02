@@ -2716,8 +2716,15 @@ button:disabled {
 /* —— Example worksheet gallery —— */
 .site-nav {
   display: flex;
+  align-items: center;
   gap: 1rem;
   margin-top: 0.65rem;
+}
+
+.site-nav a.header-cta,
+.site-nav a.header-cta:hover {
+  color: #ffffff;
+  text-decoration: none;
 }
 
 .site-nav a {
@@ -3016,6 +3023,10 @@ button:disabled {
   margin-top: 1.25rem;
 }
 
+#question-examples {
+  scroll-margin-top: 1rem;
+}
+
 .landing-button {
   display: inline-flex;
   align-items: center;
@@ -3103,52 +3114,6 @@ button:disabled {
   font-size: 0.85rem;
 }
 
-.landing-difficulty-editor {
-  margin: 0.85rem 0 0;
-}
-
-.landing-difficulty-editor h3 {
-  margin: 0 0 0.4rem;
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: #6b7280;
-}
-
-.landing-difficulty-editor ol {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.35rem;
-}
-
-.landing-difficulty-editor li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.6rem;
-  color: #374151;
-  font-size: 0.82rem;
-}
-
-.landing-difficulty {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-}
-
-.landing-difficulty select {
-  font: inherit;
-  font-size: 0.78rem;
-  color: #1f2937;
-  background: #ffffff;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  padding: 0.05rem 0.2rem;
-}
-
 .landing-preset-row.is-active td {
   background: #eff6ff;
 }
@@ -3172,7 +3137,7 @@ button:disabled {
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
-  margin: 0.15rem 0 0.85rem;
+  margin: 0.85rem 0;
 }
 
 .landing-demo-controls button {

@@ -21,7 +21,6 @@ import {
   type SectionGenerateResult,
 } from "@/lib/api";
 import { resolveColumnCount } from "@/lib/columns";
-import { collapseRedundantLeftGroups } from "@/lib/latex";
 import { formatDifficulty } from "@/lib/landing";
 import {
   OPEN_WORKSHEET_IN_EDITOR_LABEL,
@@ -35,7 +34,6 @@ import {
   slotsFromGeneratedSections,
   type SheetSlot,
 } from "@/lib/landing-demo";
-import { formatTopicLabel } from "@/lib/topic-labels";
 import type { Question, QuestionTypeInfo, WorksheetDraft } from "@/lib/types";
 import { questionSetToDraft } from "@/lib/worksheet";
 import type { PageLayoutSettings } from "@/lib/worksheet-page-layout";
@@ -55,7 +53,6 @@ type LandingWorksheetValue = {
   busy: boolean;
   error: string | null;
   status: string;
-  typeNames: Record<string, string>;
   generatorHref: string | null;
   loadEntry: (id: string) => void;
   newWorksheet: () => void;
@@ -92,16 +89,6 @@ function sentDifficulty(question: Question): number | null {
   return null;
 }
 
-function diagramKey(metadata: Question["metadata"]): string {
-  const svg =
-    metadata && typeof metadata.diagram_svg === "string" ? metadata.diagram_svg : "";
-  let hash = 0;
-  for (let index = 0; index < svg.length; index += 1) {
-    hash = (hash * 31 + svg.charCodeAt(index)) >>> 0;
-  }
-  return hash.toString(16);
-}
-
 function slotsFromResult(result: ProgressiveGenerateResult | SectionGenerateResult): SheetSlot[] {
   if (result.sections?.length) return slotsFromGeneratedSections(result.sections);
   return (result.questions ?? []).map((question, index) => ({
@@ -123,7 +110,6 @@ export function LandingWorksheetProvider({ children }: { children: ReactNode }) 
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("Opening a worksheet…");
-  const [typeNames, setTypeNames] = useState<Record<string, string>>({});
   const requestId = useRef(0);
   const entryRef = useRef<GalleryEntry | null>(null);
   const slotsRef = useRef<SheetSlot[]>([]);
@@ -268,26 +254,6 @@ export function LandingWorksheetProvider({ children }: { children: ReactNode }) 
     void loadTemplate(pickDifferentGalleryEntry(entries), freshDemoRngSeed(), "Opening a worksheet…");
   }, [entries, loadTemplate]);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/question-types", { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (cancelled || !data?.types) return;
-        const names: Record<string, string> = {};
-        for (const type of data.types) {
-          if (type?.id && type?.name) names[type.id] = type.name;
-        }
-        setTypeNames(names);
-      })
-      .catch(() => {
-        /* humanized type ids still label the questions */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const generatorHref =
     !busy &&
     entry &&
@@ -306,7 +272,6 @@ export function LandingWorksheetProvider({ children }: { children: ReactNode }) 
     busy,
     error,
     status,
-    typeNames,
     generatorHref,
     loadEntry: (id: string) => {
       if (busy) return;
@@ -414,7 +379,6 @@ export function LandingSheet() {
     busy,
     error,
     status,
-    typeNames,
     generatorHref,
     newWorksheet,
     newQuestions,
@@ -499,39 +463,6 @@ export function LandingSheet() {
           />
         </WorksheetPageLayout>
       </LandingWorksheetPage>
-
-      {questions.length > 0 ? (
-        <div className="landing-difficulty-editor">
-          <h3>Question difficulty</h3>
-          <ol>
-            {questions.map((question, index) => {
-              const slot = slots[index];
-              const difficulty = sentDifficulty(question);
-              const prompt = collapseRedundantLeftGroups(question.prompt_latex || question.prompt_text);
-              const topicName = typeNames[question.topic];
-              return (
-                <li
-                  key={question.id || index}
-                  data-latex={prompt}
-                  data-answer={question.answer_latex || ""}
-                  data-diagram={diagramKey(question.metadata)}
-                  data-question-topic={question.topic}
-                  data-generated-difficulty={difficulty ?? ""}
-                >
-                  <span>
-                    {index + 1}. {formatTopicLabel(question.topic, topicName)}
-                  </span>
-                  {slot ? (
-                    <span className="landing-difficulty">
-                      D {formatDifficulty(slot.difficulty)}
-                    </span>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-      ) : null}
 
       <div className="landing-demo-controls">
         <button type="button" onClick={newWorksheet} disabled={busy}>

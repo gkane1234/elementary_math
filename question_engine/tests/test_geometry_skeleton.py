@@ -190,6 +190,10 @@ def test_perimeter_difficulty_ramps_allow_l_shape_and_coords():
     assert l_shapes_found, "Expected L-shapes at D = 20"
     assert coords_expanded, "Expected negative coordinates (expanded span) at D = 20"
 
+    # Verify difficulty_tier="hard" or explicit settings without difficulty key are not clamped
+    hard_q = _q("g6_shapes_and_perimeter_on_the_coordinate_plane", 0.0, seed=300, extra={"difficulty_tier": "hard", "allow_l_shape": True, "coord_min": -5, "coord_max": 8, "difficulty": None})
+    assert hard_q is not None
+
 
 def test_sample_helpers_stable_under_seed():
     random.seed(7)

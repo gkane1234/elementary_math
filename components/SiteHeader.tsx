@@ -39,7 +39,7 @@ export function SiteHeader() {
                   Open generator/editor
                 </Link>
               </nav>
-              <ul className="landing-courses site-header-courses" aria-label="Courses">
+              <ul className="landing-courses" aria-label="Courses">
                 {COURSES.map((course) => (
                   <li key={course}>{course}</li>
                 ))}

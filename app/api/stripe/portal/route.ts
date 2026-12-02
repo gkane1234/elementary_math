@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth, isAuthConfigured } from "@/auth";
+import { isAuthConfigured } from "@/lib/auth-config";
 import { getAppOrigin, getStripe, isStripeConfigured, stripeKeyError } from "@/lib/stripe";
 import { getSubscriptionByUserId } from "@/lib/subscription-store";
 
@@ -17,6 +17,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Stripe is not configured" }, { status: 503 });
   }
 
+  const { auth } = await import("@/auth");
   const session = await auth();
   const userId = session?.user?.id;
   if (!userId) {

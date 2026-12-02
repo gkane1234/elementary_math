@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth, isAuthConfigured } from "@/auth";
+import { isAuthConfigured } from "@/lib/auth-config";
 import {
   getAppOrigin,
   getStripe,
@@ -34,6 +34,7 @@ export async function POST(request: Request) {
     );
   }
 
+  const { auth } = await import("@/auth");
   const session = await auth();
   const userId = session?.user?.id;
   const email = session?.user?.email;

@@ -18,15 +18,12 @@ import {
   formatDifficulty,
 } from "@/lib/landing";
 import { collapseRedundantLeftGroups } from "@/lib/latex";
-import { listGalleryEntries } from "@/lib/worksheet-gallery";
 import { formatTopicLabel } from "@/lib/topic-labels";
 import {
   WORKSHEET_DIFFICULTY_PRESETS,
   worksheetDifficultyToRamp,
 } from "@/lib/worksheet-difficulty";
 
-const derivativeHref = `/gallery/${DERIVATIVE_SHEET.id}`;
-const exampleCount = listGalleryEntries().length;
 const heroRamp = worksheetDifficultyToRamp(DERIVATIVE_SHEET.level);
 
 function scheduleName(schedule: string): string {
@@ -50,24 +47,21 @@ export function LandingPage() {
             <p className="landing-kicker">Grade 6 through Calculus</p>
             <h1 className="landing-title">A worksheet generator that knows how hard the question is.</h1>
             <p className="landing-lede">
-              {CATALOG_TYPES_SCORED} problem types on a continuous difficulty scale. Switch presets
-              below to live-generate worksheets with every question calibrated to its own effort target.
+              {CATALOG_TYPES_SCORED} problem types on a continuous difficulty scale. The sheet on
+              this page is live, and every question is calibrated to its own effort target.
             </p>
             <div className="landing-actions">
               <Link className="landing-button" href={GENERATOR_PATH}>
-                Open the generator
+                Open generator/editor
               </Link>
-              <Link className="landing-button landing-button-secondary" href={derivativeHref}>
-                View a calculus sheet
-              </Link>
+              <a className="landing-button landing-button-secondary" href="#question-examples">
+                Question examples
+              </a>
             </div>
           </div>
 
           <LandingSheet />
         </section>
-
-        <LandingPresetList />
-      </LandingWorksheetProvider>
 
       <section className="landing-spine" aria-label="Courses">
         <ul className="landing-courses">
@@ -80,50 +74,6 @@ export function LandingPage() {
           derivative rules. Every catalog type has a continuous difficulty parameter and an effort
           scorer.
         </p>
-      </section>
-
-      <section className="landing-section">
-        <div className="landing-story">
-          <div>
-            <h2>Build a sheet</h2>
-            <p>
-              Settings sit on the left: manual topics or a progressive ramp, a worksheet level, a
-              target page count, and print. The preview in the middle is the sheet itself, in
-              KaTeX, with diagrams when the topic has them. The topic browser on the right is the
-              curriculum, from course to chapter to a single question type.
-            </p>
-            <p>
-              <Link href={GENERATOR_PATH}>Open the generator</Link>
-            </p>
-          </div>
-          <div className="landing-columns" aria-label="Generator layout">
-            <article>
-              <h3>Settings</h3>
-              <ul>
-                <li>Manual topics or progressive practice</li>
-                <li>Worksheet level 0–4</li>
-                <li>Target page count and page-break guides</li>
-                <li>Answer key and browser print</li>
-              </ul>
-            </article>
-            <article>
-              <h3>Preview</h3>
-              <ul>
-                <li>KaTeX prompts</li>
-                <li>Diagrams on topics that have them</li>
-                <li>Answer key after unlock</li>
-              </ul>
-            </article>
-            <article>
-              <h3>Topics</h3>
-              <ul>
-                <li>Course, then chapter, then a leaf</li>
-                <li>Add a topic or change the seed</li>
-                <li>Related topics stay on the same sheet</li>
-              </ul>
-            </article>
-          </div>
-        </div>
       </section>
 
       <section className="landing-section">
@@ -190,12 +140,6 @@ export function LandingPage() {
               neighbors. Difficulty climbs from the first question to the last. The table is the
               saved derivatives sheet: {DERIVATIVE_SHEET.questions.length} questions,{" "}
               {heroRamp.label}, D {heroRamp.d_min} to {heroRamp.d_max}.
-            </p>
-            <p className="landing-inline-links">
-              <Link href={derivativeHref}>View this example</Link>
-              <Link href="/gallery">
-                Browse {exampleCount} {exampleCount === 1 ? "example" : "examples"}
-              </Link>
             </p>
           </div>
           <div className="landing-table-wrap">
@@ -281,6 +225,50 @@ export function LandingPage() {
         </div>
       </section>
 
+        <LandingPresetList />
+
+      <section className="landing-section">
+        <div className="landing-story">
+          <div>
+            <h2>Build a sheet</h2>
+            <p>
+              Settings sit on the left: manual topics or a progressive ramp, a worksheet level, a
+              target page count, and print. The preview in the middle is the sheet itself, in
+              KaTeX, with diagrams when the topic has them. The topic browser on the right is the
+              curriculum, from course to chapter to a single question type.
+            </p>
+          </div>
+          <div className="landing-columns" aria-label="Generator layout">
+            <article>
+              <h3>Settings</h3>
+              <ul>
+                <li>Manual topics or progressive practice</li>
+                <li>Worksheet level 0–4</li>
+                <li>Target page count and page-break guides</li>
+                <li>Answer key and browser print</li>
+              </ul>
+            </article>
+            <article>
+              <h3>Preview</h3>
+              <ul>
+                <li>KaTeX prompts</li>
+                <li>Diagrams on topics that have them</li>
+                <li>Answer key after unlock</li>
+              </ul>
+            </article>
+            <article>
+              <h3>Topics</h3>
+              <ul>
+                <li>Course, then chapter, then a leaf</li>
+                <li>Add a topic or change the seed</li>
+                <li>Related topics stay on the same sheet</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+      </LandingWorksheetProvider>
+
       <section className="landing-section">
         <h2>A worksheet you can unlock and print</h2>
         <div className="landing-shell">
@@ -296,8 +284,7 @@ export function LandingPage() {
       <footer className="landing-footer">
         <p>Gmath — Next.js, Python/FastAPI question engine, KaTeX, Auth.js, and Stripe.</p>
         <p className="landing-inline-links">
-          <Link href={GENERATOR_PATH}>Generator</Link>
-          <Link href="/gallery">Examples</Link>
+          <a href="#question-examples">Question examples</a>
           <a
             href="https://github.com/gkane1234/elementary_math"
             target="_blank"

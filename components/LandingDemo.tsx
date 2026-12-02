@@ -572,7 +572,11 @@ export function LandingPresetList() {
   const { entries, entry, busy, loadEntry } = useLandingWorksheet();
 
   return (
-    <section className="landing-section" aria-labelledby="landing-presets-heading">
+    <section
+      id="question-examples"
+      className="landing-section"
+      aria-labelledby="landing-presets-heading"
+    >
       <h2 id="landing-presets-heading">Worksheet presets</h2>
       <p>Saved worksheets. View shows that worksheet in the preview.</p>
       <div className="landing-table-wrap">

@@ -10,7 +10,6 @@ import { fetchEntitlement } from "@/lib/payment";
 export function SiteHeader() {
   const pathname = usePathname();
   const onGenerate = pathname === GENERATOR_PATH;
-  const onGallery = pathname.startsWith("/gallery");
   const [entitled, setEntitled] = useState(false);
   const [authConfigured, setAuthConfigured] = useState(true);
   const [error, setError] = useState("");
@@ -35,19 +34,12 @@ export function SiteHeader() {
           </p>
           <nav className="site-nav" aria-label="Primary">
             <Link href={GENERATOR_PATH} aria-current={onGenerate ? "page" : undefined}>
-              Generator
+              Open generator/editor
             </Link>
-            <Link href="/gallery" aria-current={onGallery ? "page" : undefined}>
-              Examples
-            </Link>
+            <a href="/#question-examples">Question examples</a>
           </nav>
         </div>
         <div className="site-header-actions">
-          {onGenerate ? null : (
-            <Link className="header-cta" href={GENERATOR_PATH}>
-              Open the generator
-            </Link>
-          )}
           <AuthControls
             entitled={entitled}
             authConfigured={authConfigured}

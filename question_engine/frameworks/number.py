@@ -915,32 +915,81 @@ class RationalFramework(NumberFramework):
             return f"-\\frac{{{abs(num)}}}{{{den}}}"
         return f"\\frac{{{num}}}{{{den}}}"
 
-    def _how_many_groups(self) -> tuple[str, str, str | None]:
+    def _how_many_groups(self, settings: dict | None = None) -> tuple[str, str, str | None]:
         """Total and share size → how many groups. Still fraction division."""
-        share_den = random.choice((2, 3, 4, 5, 6, 8))
-        share_num = random.randint(1, share_den - 1)
-        groups = random.randint(2, 8)
-        share = Fraction(share_num, share_den)
-        total = share * groups
+        from question_engine.frameworks.difficulty_budget import settings_difficulty
+
+        d = settings_difficulty(settings or {}, default=6.0)
+        if d < 6.0:
+            share_den = random.choice((2, 3, 4, 5))
+            share = Fraction(1, share_den)
+            groups = random.randint(2, 6)
+            total = share * groups
+        elif d < 14.0:
+            share_den = random.choice((3, 4, 5, 6, 8))
+            share_num = random.randint(2, share_den - 1)
+            share = Fraction(share_num, share_den)
+            groups = random.randint(3, 8)
+            total = share * groups
+        else:
+            share_den = random.choice((4, 5, 6, 8, 9, 10))
+            share_num = random.choice([n for n in range(2, share_den) if math.gcd(n, share_den) == 1])
+            share = Fraction(share_num, share_den)
+            g_den = random.choice((2, 3, 4))
+            g_num = random.choice([k for k in range(3, 11) if k % g_den != 0])
+            groups = Fraction(g_num, g_den)
+            total = share * groups
         prompt = (
             f"\\text{{How many groups of }} {frac_latex(share)} "
             f"\\text{{ are in }} {frac_latex(total)}\\text{{?}}"
         )
-        return prompt, "how many groups", str(groups)
+        return prompt, "how many groups", frac_latex(Fraction(groups))
 
-    def _related_quotient(self) -> tuple[str, str, str | None]:
+    def _related_quotient(self, settings: dict | None = None) -> tuple[str, str, str | None]:
         """Use a known quotient to find a related quotient. Still division."""
-        share_den = random.choice((2, 3, 4, 5, 8))
-        share_num = random.randint(1, max(1, share_den // 2))
-        known_q = random.randint(2, 8)
-        share = Fraction(share_num, share_den)
-        total = share * known_q
-        factor = random.choice((2, 3, 4))
-        related_share = share * factor
-        related_q = Fraction(known_q, factor)
+        from question_engine.frameworks.difficulty_budget import settings_difficulty
+
+        d = settings_difficulty(settings or {}, default=6.0)
+        if d < 6.0:
+            share_den = random.choice((2, 3, 4))
+            share = Fraction(1, share_den)
+            known_q = random.choice((4, 6, 8))
+            factor = 2
+            total = share * known_q
+            related_share = share * factor
+            related_q = Fraction(known_q, factor)
+        elif d < 14.0:
+            share_den = random.choice((3, 4, 5, 6, 8))
+            share_num = random.randint(1, max(1, share_den // 2))
+            known_q = random.randint(3, 9)
+            share = Fraction(share_num, share_den)
+            total = share * known_q
+            factor = random.choice((2, 3, 4))
+            related_share = share * factor
+            related_q = Fraction(known_q, factor)
+        else:
+            # High D: scale both dividend and divisor by different factors or non-unit fraction divisor.
+            share_den = random.choice((4, 5, 6, 8, 9, 10))
+            share_num = random.choice([n for n in range(2, share_den) if math.gcd(n, share_den) == 1])
+            known_q = random.randint(4, 12)
+            share = Fraction(share_num, share_den)
+            total = share * known_q
+            num_scale = random.choice((2, 3))
+            den_scale = random.choice((3, 4, 5))
+            while num_scale == den_scale:
+                den_scale = random.choice((3, 4, 5))
+            new_total = total * num_scale
+            related_share = share * den_scale
+            related_q = Fraction(known_q * num_scale, den_scale)
+            prompt = (
+                f"\\text{{You know that }} {frac_latex(total)} \\div {frac_latex(share)} "
+                f"= {known_q}.\\ "
+                f"\\text{{Find }} {frac_latex(new_total)} \\div {frac_latex(related_share)}."
+            )
+            return prompt, "related quotient", frac_latex(related_q)
         prompt = (
             f"\\text{{You know that }} {frac_latex(total)} \\div {frac_latex(share)} "
-            f"= {known_q}. "
+            f"= {known_q}.\\ "
             f"\\text{{Find }} {frac_latex(total)} \\div {frac_latex(related_share)}."
         )
         return prompt, "related quotient", frac_latex(related_q)
@@ -951,9 +1000,9 @@ class RationalFramework(NumberFramework):
         if op == "/" and settings.get("g6_divide_forms"):
             slot = form_slot(settings, 3)
             if slot == 1:
-                return self._how_many_groups()
+                return self._how_many_groups(settings)
             if slot == 2:
-                return self._related_quotient()
+                return self._related_quotient(settings)
         if op == "/" and "difficulty" in settings and settings["difficulty"] is not None:
             a_num, a_den, b_num, b_den, result = self._sample_effort_divide_pair(settings)
             a_tex = self._raw_frac_latex(a_num, a_den)

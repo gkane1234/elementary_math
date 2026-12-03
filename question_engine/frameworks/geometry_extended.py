@@ -35,6 +35,7 @@ from ..diagrams import (
     kite_figure,
     parallel_lines_transversal_figure,
     parallelogram_figure,
+    polygon_figure,
     rectangle_figure,
     rhombus_figure,
     right_triangle_figure,
@@ -345,62 +346,211 @@ class AngleRelationshipsFramework(GeometryFramework):
         self._last: dict[str, Any] = {}
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
+        from question_engine.frameworks.difficulty_budget import settings_difficulty
         from ..diagrams.figure_families import sample_figure_from_settings
 
         symbol = _angle_symbol(settings)
+        d = settings_difficulty(settings, default=6.0)
         kind = random.choice(["complementary", "supplementary", "vertical"])
-        if kind == "complementary":
-            sample = sample_figure_from_settings("complementary_angles", settings)
-            angle = int(round(float(sample.params["given_deg"])))
-            other = 90 - angle
-            labels = tuple(random.sample(_ANGLE_LABELS, 4))
-            fig = complementary_angles_figure(
-                float(angle),
-                labels=labels,
-                rotation_deg=float(sample.params.get("rotation_deg", 0.0)),
-                reflect=bool(sample.params.get("reflect", False)),
-                unknown_on=str(sample.params.get("unknown_on", "second")),
-            )
-            prompt = (
-                f"\\text{{The diagram shows complementary angles. "
-                f"Find the measure of the unmarked angle.}}"
-            )
-            answer = f"{other}{symbol}"
-            meta_labels = list(labels)
-        elif kind == "supplementary":
-            sample = sample_figure_from_settings("supplementary_angles", settings)
-            angle = int(round(float(sample.params["given_deg"])))
-            other = 180 - angle
-            labels = tuple(random.sample(_ANGLE_LABELS, 4))
-            fig = supplementary_angles_figure(
-                float(angle),
-                labels=labels,
-                rotation_deg=float(sample.params.get("rotation_deg", 0.0)),
-                reflect=bool(sample.params.get("reflect", False)),
-            )
-            prompt = (
-                f"\\text{{The diagram shows supplementary angles on a straight line. "
-                f"Find the measure of the unmarked angle.}}"
-            )
-            answer = f"{other}{symbol}"
-            meta_labels = list(labels)
+
+        if d < 6.0:
+            if kind == "complementary":
+                sample = sample_figure_from_settings("complementary_angles", settings)
+                angle = random.randrange(15, 76, 5)
+                other = 90 - angle
+                labels = tuple(random.sample(_ANGLE_LABELS, 4))
+                fig = complementary_angles_figure(
+                    float(angle),
+                    labels=labels,
+                    rotation_deg=float(sample.params.get("rotation_deg", 0.0)),
+                    reflect=bool(sample.params.get("reflect", False)),
+                    unknown_on=str(sample.params.get("unknown_on", "second")),
+                )
+                prompt = (
+                    f"\\text{{The diagram shows complementary angles. "
+                    f"Find the measure of the unmarked angle.}}"
+                )
+                answer = f"{other}{symbol}"
+                meta_labels = list(labels)
+            elif kind == "supplementary":
+                sample = sample_figure_from_settings("supplementary_angles", settings)
+                angle = random.randrange(30, 151, 5)
+                other = 180 - angle
+                labels = tuple(random.sample(_ANGLE_LABELS, 4))
+                fig = supplementary_angles_figure(
+                    float(angle),
+                    labels=labels,
+                    rotation_deg=float(sample.params.get("rotation_deg", 0.0)),
+                    reflect=bool(sample.params.get("reflect", False)),
+                )
+                prompt = (
+                    f"\\text{{The diagram shows supplementary angles on a straight line. "
+                    f"Find the measure of the unmarked angle.}}"
+                )
+                answer = f"{other}{symbol}"
+                meta_labels = list(labels)
+            else:
+                sample = sample_figure_from_settings("vertical_angles", settings)
+                angle = random.choice([35, 40, 45, 50, 55, 65, 70, 110, 120, 130, 140])
+                labels5 = tuple(random.sample(_ANGLE_LABELS, 5))
+                fig = vertical_angles_figure(
+                    float(angle),
+                    labels=labels5,
+                    rotation_deg=float(sample.params.get("rotation_deg", 0.0)),
+                )
+                prompt = (
+                    f"\\text{{The diagram shows vertical angles formed by intersecting lines. "
+                    f"Find the measure of the unmarked angle.}}"
+                )
+                answer = f"{angle}{symbol}"
+                meta_labels = list(labels5)
+        elif d < 14.0:
+            # Mid D: one-step algebraic angle relationships (ax + b or x + b).
+            x_val = random.randint(6, 24)
+            b = random.randint(4, 20)
+            if kind == "complementary":
+                sample = sample_figure_from_settings("complementary_angles", settings)
+                a1 = x_val + b
+                while a1 >= 78:
+                    x_val = random.randint(6, 20)
+                    b = random.randint(4, 18)
+                    a1 = x_val + b
+                a2 = 90 - a1
+                labels = tuple(random.sample(_ANGLE_LABELS, 4))
+                fig = complementary_angles_figure(
+                    float(a2),
+                    labels=labels,
+                    rotation_deg=float(sample.params.get("rotation_deg", 0.0)),
+                )
+                angle = a2
+                prompt = (
+                    f"\\text{{Two complementary angles measure }} (x + {b}){symbol} "
+                    f"\\text{{ and }} {a2}{symbol}.\\ \\text{{Find }} x."
+                )
+                answer = str(x_val)
+                meta_labels = list(labels)
+            elif kind == "supplementary":
+                sample = sample_figure_from_settings("supplementary_angles", settings)
+                coef = random.choice([2, 3])
+                x_val = random.randint(10, 35)
+                b = random.randint(5, 25)
+                a1 = coef * x_val + b
+                while a1 >= 155:
+                    x_val = random.randint(8, 25)
+                    a1 = coef * x_val + b
+                a2 = 180 - a1
+                labels = tuple(random.sample(_ANGLE_LABELS, 4))
+                fig = supplementary_angles_figure(
+                    float(a2),
+                    labels=labels,
+                    rotation_deg=float(sample.params.get("rotation_deg", 0.0)),
+                )
+                angle = a2
+                prompt = (
+                    f"\\text{{Two supplementary angles measure }} ({coef}x + {b}){symbol} "
+                    f"\\text{{ and }} {a2}{symbol}.\\ \\text{{Find }} x."
+                )
+                answer = str(x_val)
+                meta_labels = list(labels)
+            else:
+                sample = sample_figure_from_settings("vertical_angles", settings)
+                coef = random.choice([2, 3, 4])
+                x_val = random.randint(10, 30)
+                b = random.randint(-15, 15)
+                while b == 0:
+                    b = random.randint(-15, 15)
+                angle = coef * x_val + b
+                while angle <= 20 or angle >= 160 or abs(angle - 90) < 8:
+                    x_val = random.randint(10, 30)
+                    angle = coef * x_val + b
+                expr = f"{coef}x + {b}" if b > 0 else f"{coef}x - {abs(b)}"
+                labels5 = tuple(random.sample(_ANGLE_LABELS, 5))
+                fig = vertical_angles_figure(
+                    float(angle),
+                    labels=labels5,
+                    rotation_deg=float(sample.params.get("rotation_deg", 0.0)),
+                )
+                prompt = (
+                    f"\\text{{Two vertical angles measure }} ({expr}){symbol} "
+                    f"\\text{{ and }} {angle}{symbol}.\\ \\text{{Find }} x."
+                )
+                answer = str(x_val)
+                meta_labels = list(labels5)
         else:
-            sample = sample_figure_from_settings("vertical_angles", settings)
-            angle = int(round(float(sample.params["given_deg"])))
-            if abs(angle - 90) < 8:
-                angle = 70 if angle < 90 else 110
-            labels5 = tuple(random.sample(_ANGLE_LABELS, 5))
-            fig = vertical_angles_figure(
-                float(angle),
-                labels=labels5,
-                rotation_deg=float(sample.params.get("rotation_deg", 0.0)),
-            )
-            prompt = (
-                f"\\text{{The diagram shows vertical angles formed by intersecting lines. "
-                f"Find the measure of the unmarked angle.}}"
-            )
-            answer = f"{angle}{symbol}"
-            meta_labels = list(labels5)
+            # High D: two algebraic expressions (ax + b) and (cx + d), solve for x or angle measure.
+            if kind == "complementary":
+                sample = sample_figure_from_settings("complementary_angles", settings)
+                a_c, c_c = random.choice([(2, 3), (3, 2), (2, 1), (4, 1), (3, 1)])
+                x_val = random.randint(8, 16)
+                b_c = random.randint(-10, 12)
+                d_c = 90 - (a_c + c_c) * x_val - b_c
+                a1 = a_c * x_val + b_c
+                a2 = c_c * x_val + d_c
+                while a1 <= 10 or a2 <= 10:
+                    x_val = random.randint(8, 15)
+                    b_c = random.randint(-5, 10)
+                    d_c = 90 - (a_c + c_c) * x_val - b_c
+                    a1 = a_c * x_val + b_c
+                    a2 = c_c * x_val + d_c
+                e1 = format_linear_latex(a_c, b_c)
+                e2 = format_linear_latex(c_c, d_c)
+                labels = tuple(random.sample(_ANGLE_LABELS, 4))
+                fig = complementary_angles_figure(float(a1), labels=labels)
+                angle = a1
+                prompt = (
+                    f"\\text{{Two complementary angles measure }} ({e1}){symbol} "
+                    f"\\text{{ and }} ({e2}){symbol}.\\ \\text{{Find }} x."
+                )
+                answer = str(x_val)
+                meta_labels = list(labels)
+            elif kind == "supplementary":
+                sample = sample_figure_from_settings("supplementary_angles", settings)
+                a_c, c_c = random.choice([(2, 3), (3, 4), (4, 2), (5, 3), (3, 2)])
+                x_val = random.randint(12, 24)
+                b_c = random.randint(-15, 20)
+                d_c = 180 - (a_c + c_c) * x_val - b_c
+                a1 = a_c * x_val + b_c
+                a2 = c_c * x_val + d_c
+                while a1 <= 20 or a2 <= 20:
+                    x_val = random.randint(12, 22)
+                    b_c = random.randint(-10, 15)
+                    d_c = 180 - (a_c + c_c) * x_val - b_c
+                    a1 = a_c * x_val + b_c
+                    a2 = c_c * x_val + d_c
+                e1 = format_linear_latex(a_c, b_c)
+                e2 = format_linear_latex(c_c, d_c)
+                labels = tuple(random.sample(_ANGLE_LABELS, 4))
+                fig = supplementary_angles_figure(float(a1), labels=labels)
+                angle = a1
+                prompt = (
+                    f"\\text{{Two supplementary angles measure }} ({e1}){symbol} "
+                    f"\\text{{ and }} ({e2}){symbol}.\\ \\text{{Find the measure of the first angle.}}"
+                )
+                answer = f"{a1}{symbol}"
+                meta_labels = list(labels)
+            else:
+                sample = sample_figure_from_settings("vertical_angles", settings)
+                a_c = random.choice([4, 5, 6])
+                c_c = random.choice([2, 3])
+                x_val = random.randint(10, 25)
+                b_c = random.randint(-20, 20)
+                angle = a_c * x_val + b_c
+                while angle <= 25 or angle >= 155 or abs(angle - 90) < 8:
+                    x_val = random.randint(10, 25)
+                    b_c = random.randint(-20, 20)
+                    angle = a_c * x_val + b_c
+                d_c = angle - c_c * x_val
+                e1 = format_linear_latex(a_c, b_c)
+                e2 = format_linear_latex(c_c, d_c)
+                labels5 = tuple(random.sample(_ANGLE_LABELS, 5))
+                fig = vertical_angles_figure(float(angle), labels=labels5)
+                prompt = (
+                    f"\\text{{Two vertical angles measure }} ({e1}){symbol} "
+                    f"\\text{{ and }} ({e2}){symbol}.\\ \\text{{Find the measure of each angle.}}"
+                )
+                answer = f"{angle}{symbol}"
+                meta_labels = list(labels5)
+
         self._last = {
             "figure": fig,
             "labels": meta_labels,
@@ -734,41 +884,91 @@ class ClassifyingTrianglesFramework(GeometryFramework):
         self._last: dict[str, Any] = {}
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
-        mode = random.choice(["sides", "angles"])
+        from question_engine.frameworks.difficulty_budget import settings_difficulty
+
+        d = settings_difficulty(settings, default=6.0)
         labels = list(_TRIANGLE_LABELS)
-        if mode == "sides":
-            kind = random.choice(["equilateral", "isosceles", "scalene"])
-            if kind == "equilateral":
-                s = _random_side(settings)
-                sides = (s, s, s)
-                angles = (60, 60, 60)
-            elif kind == "isosceles":
-                a = _random_side(settings)
-                b = _random_side(settings)
-                for _ in range(25):
-                    if b != a and 2 * a > b:
-                        break
+
+        if d < 6.0:
+            mode = random.choice(["sides", "angles"])
+            if mode == "sides":
+                kind = random.choice(["equilateral", "isosceles", "scalene"])
+                if kind == "equilateral":
+                    s = _random_side(settings)
+                    sides = (s, s, s)
+                    angles = (60, 60, 60)
+                elif kind == "isosceles":
+                    a = _random_side(settings)
                     b = _random_side(settings)
+                    for _ in range(25):
+                        if b != a and 2 * a > b:
+                            break
+                        b = _random_side(settings)
+                    else:
+                        b = a + 2 if 2 * a > a + 2 else max(1, a - 1)
+                        if b == a:
+                            b = a + 1
+                    sides = (a, a, b)
+                    angles = (70, 70, 40)
                 else:
-                    b = a + 2 if 2 * a > a + 2 else max(1, a - 1)
-                    if b == a:
-                        b = a + 1
-                sides = (a, a, b)
-                angles = (70, 70, 40)
+                    a, b, c = 5, 7, 9
+                    for _ in range(40):
+                        ca, cb, cc = _random_side(settings), _random_side(settings), _random_side(settings)
+                        if len({ca, cb, cc}) == 3 and ca + cb > cc and ca + cc > cb and cb + cc > ca:
+                            a, b, c = ca, cb, cc
+                            break
+                    sides = (a, b, c)
+                    angles = (50, 60, 70)
+                prompt = (
+                    f"\\text{{Classify }} \\triangle {''.join(labels)} "
+                    f"\\text{{ by its sides.}}"
+                )
+                answer = kind
+                fig = triangle_figure(
+                    labels,
+                    angles,
+                    side_labels={
+                        f"{labels[1]}{labels[2]}": str(sides[0]),
+                        f"{labels[0]}{labels[2]}": str(sides[1]),
+                        f"{labels[0]}{labels[1]}": str(sides[2]),
+                    },
+                )
             else:
-                a, b, c = 5, 7, 9
-                for _ in range(40):
-                    ca, cb, cc = _random_side(settings), _random_side(settings), _random_side(settings)
-                    if len({ca, cb, cc}) == 3 and ca + cb > cc and ca + cc > cb and cb + cc > ca:
-                        a, b, c = ca, cb, cc
-                        break
-                sides = (a, b, c)
-                angles = (50, 60, 70)
+                kind = random.choice(["acute", "right", "obtuse"])
+                if kind == "right":
+                    angles = (90, 35, 55)
+                elif kind == "obtuse":
+                    angles = (120, 30, 30)
+                else:
+                    angles = (50, 60, 70)
+                prompt = (
+                    f"\\text{{Classify }} \\triangle {''.join(labels)} "
+                    f"\\text{{ by its angles.}}"
+                )
+                answer = kind
+                fig = triangle_figure(labels, angles)
+            self._last = {"figure": fig, "labels": labels}
+            return prompt, f"classify triangle {answer}", answer
+
+        if d < 14.0:
+            # Mid D: classify by BOTH angles and sides from given side lengths & angles.
+            exact_cases = [
+                ((6, 6, 6), (60, 60, 60), "acute equilateral", True),
+                ((5, 5, 8), (37, 37, 106), "obtuse isosceles", False),
+                ((7, 7, 4), (73, 73, 34), "acute isosceles", False),
+                ((3, 4, 5), (37, 53, 90), "right scalene", False),
+                ((5, 12, 13), (23, 67, 90), "right scalene", False),
+                ((5, 7, 10), (28, 42, 110), "obtuse scalene", False),
+                ((6, 7, 8), (47, 58, 75), "acute scalene", False),
+            ]
+            sides, angles, answer, is_exact = random.choice(exact_cases)
+            ang_label = "and angles" if is_exact else "and approximate angles"
             prompt = (
-                f"\\text{{Classify }} \\triangle {''.join(labels)} "
-                f"\\text{{ by its sides.}}"
+                f"\\triangle {''.join(labels)} \\text{{ has side lengths }} "
+                f"{sides[0]},\\ {sides[1]},\\ {sides[2]} \\text{{ {ang_label} }} "
+                f"{angles[0]}^\\circ,\\ {angles[1]}^\\circ,\\ {angles[2]}^\\circ.\\ "
+                f"\\text{{Classify it by both its angles and its sides.}}"
             )
-            answer = kind
             fig = triangle_figure(
                 labels,
                 angles,
@@ -778,22 +978,55 @@ class ClassifyingTrianglesFramework(GeometryFramework):
                     f"{labels[0]}{labels[1]}": str(sides[2]),
                 },
             )
-        else:
-            kind = random.choice(["acute", "right", "obtuse"])
-            if kind == "right":
-                angles = (90, 35, 55)
-            elif kind == "obtuse":
-                angles = (120, 30, 30)
-            else:
-                angles = (50, 60, 70)
+            self._last = {"figure": fig, "labels": labels}
+            return prompt, f"classify triangle {answer}", answer
+
+        # High D: Pythagorean converse (classify by angles from 3 side lengths) or find 3rd angle first.
+        if random.choice([True, False]):
+            side_cases = [
+                ((5, 12, 13), (23, 67, 90), "right"),
+                ((8, 15, 17), (28, 62, 90), "right"),
+                ((6, 8, 9), (41, 61, 78), "acute"),
+                ((7, 8, 10), (44, 53, 83), "acute"),
+                ((5, 7, 10), (28, 42, 110), "obtuse"),
+                ((6, 9, 13), (24, 38, 118), "obtuse"),
+                ((7, 10, 14), (27, 41, 112), "obtuse"),
+            ]
+            sides, angles, answer = random.choice(side_cases)
             prompt = (
-                f"\\text{{Classify }} \\triangle {''.join(labels)} "
-                f"\\text{{ by its angles.}}"
+                f"\\text{{A triangle has side lengths }} {sides[0]},\\ {sides[1]},\\ {sides[2]}.\\ "
+                f"\\text{{Classify the triangle as acute, right, or obtuse.}}"
             )
-            answer = kind
-            fig = triangle_figure(labels, angles)
+            fig = triangle_figure(
+                labels,
+                angles,
+                show_angles=False,
+                side_labels={
+                    f"{labels[1]}{labels[2]}": str(sides[0]),
+                    f"{labels[0]}{labels[2]}": str(sides[1]),
+                    f"{labels[0]}{labels[1]}": str(sides[2]),
+                },
+            )
+            self._last = {"figure": fig, "labels": labels}
+            return prompt, f"classify triangle by converse {answer}", answer
+
+        angle_cases = [
+            (42, 48, 90, "right"),
+            (35, 55, 90, "right"),
+            (38, 44, 98, "obtuse"),
+            (29, 36, 115, "obtuse"),
+            (54, 62, 64, "acute"),
+            (47, 58, 75, "acute"),
+        ]
+        a1, a2, a3, answer = random.choice(angle_cases)
+        prompt = (
+            f"\\text{{Two angles of }} \\triangle {''.join(labels)} \\text{{ measure }} "
+            f"{a1}^\\circ \\text{{ and }} {a2}^\\circ.\\ "
+            f"\\text{{Classify the triangle as acute, right, or obtuse.}}"
+        )
+        fig = triangle_figure(labels, (a1, a2, a3), missing=labels[2])
         self._last = {"figure": fig, "labels": labels}
-        return prompt, f"classify triangle {answer}", answer
+        return prompt, f"classify triangle missing angle {answer}", answer
 
     def build_metadata(self, settings: dict) -> dict[str, Any]:
         return {}
@@ -819,20 +1052,93 @@ class IsoscelesTriangleFramework(GeometryFramework):
         self._last: dict[str, Any] = {}
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
+        from question_engine.frameworks.difficulty_budget import settings_difficulty
+
         symbol = _angle_symbol(settings)
         labels = list(_TRIANGLE_LABELS)
-        vertex_angle = random.randint(20, 100)
+        d = settings_difficulty(settings, default=6.0)
+
+        if d < 6.0:
+            # Always even vertex_angle so base angle is an exact integer.
+            vertex_angle = random.randrange(20, 102, 2)
+            base = (180 - vertex_angle) // 2
+            prompt = (
+                f"\\triangle {''.join(labels)} \\text{{ is isosceles with }} "
+                f"{labels[0]}{labels[1]} = {labels[0]}{labels[2]}.\\ "
+                f"m\\angle {labels[0]} = {vertex_angle}{symbol}.\\ "
+                f"\\text{{Find }} m\\angle {labels[1]}."
+            )
+            answer = f"{base}{symbol}"
+            fig = triangle_figure(labels, (vertex_angle, base, base), missing=labels[1])
+            self._last = {"figure": fig, "labels": labels}
+            return prompt, "isosceles triangle", answer
+
+        if d < 14.0:
+            # Mid D: given a base angle, find the vertex angle (or exterior angle at base).
+            base = random.randint(28, 78)
+            vertex_angle = 180 - 2 * base
+            if random.choice([True, False]):
+                prompt = (
+                    f"\\triangle {''.join(labels)} \\text{{ is isosceles with }} "
+                    f"{labels[0]}{labels[1]} = {labels[0]}{labels[2]}.\\ "
+                    f"m\\angle {labels[1]} = {base}{symbol}.\\ "
+                    f"\\text{{Find the vertex angle }} m\\angle {labels[0]}."
+                )
+                answer = f"{vertex_angle}{symbol}"
+                fig = triangle_figure(labels, (vertex_angle, base, base), missing=labels[0])
+            else:
+                ext = 180 - base
+                prompt = (
+                    f"\\triangle {''.join(labels)} \\text{{ is isosceles with }} "
+                    f"{labels[0]}{labels[1]} = {labels[0]}{labels[2]}.\\ "
+                    f"\\text{{The exterior angle at }} {labels[2]} \\text{{ measures }} {ext}{symbol}.\\ "
+                    f"\\text{{Find }} m\\angle {labels[0]}."
+                )
+                answer = f"{vertex_angle}{symbol}"
+                fig = triangle_figure(labels, (vertex_angle, base, base), missing=labels[0])
+            self._last = {"figure": fig, "labels": labels}
+            return prompt, "isosceles vertex angle", answer
+
+        # High D: algebraic isosceles (legs or base/vertex angles).
+        if random.choice([True, False]):
+            x_val = random.randint(4, 15)
+            a_c = random.choice([3, 4, 5])
+            c_c = random.choice([1, 2])
+            b_c = random.randint(-8, 12)
+            leg = a_c * x_val + b_c
+            while leg <= 4:
+                b_c = random.randint(2, 12)
+                leg = a_c * x_val + b_c
+            d_c = leg - c_c * x_val
+            e1 = format_linear_latex(a_c, b_c)
+            e2 = format_linear_latex(c_c, d_c)
+            prompt = (
+                f"\\triangle {''.join(labels)} \\text{{ is isosceles with }} "
+                f"{labels[0]}{labels[1]} = {labels[0]}{labels[2]}.\\ "
+                f"\\text{{If }} {labels[0]}{labels[1]} = {e1} \\text{{ and }} "
+                f"{labels[0]}{labels[2]} = {e2},\\ \\text{{find }} {labels[0]}{labels[1]}."
+            )
+            answer = str(leg)
+            fig = triangle_figure(labels, (50, 65, 65))
+            self._last = {"figure": fig, "labels": labels}
+            return prompt, "isosceles algebraic legs", answer
+
+        vertex_angle = random.randrange(24, 112, 4)
         base = (180 - vertex_angle) // 2
+        coef = random.choice([2, 3, 4])
+        x_val = random.randint(6, 20)
+        b_c = base - coef * x_val
+        expr = format_linear_latex(coef, b_c)
         prompt = (
             f"\\triangle {''.join(labels)} \\text{{ is isosceles with }} "
             f"{labels[0]}{labels[1]} = {labels[0]}{labels[2]}.\\ "
-            f"m\\angle {labels[0]} = {vertex_angle}{symbol}.\\ "
-            f"\\text{{Find }} m\\angle {labels[1]}."
+            f"\\text{{If }} m\\angle {labels[0]} = {vertex_angle}{symbol} \\text{{ and }} "
+            f"m\\angle {labels[1]} = ({expr}){symbol},\\ \\text{{find }} x."
         )
-        answer = f"{base}{symbol}"
+        answer = str(x_val)
         fig = triangle_figure(labels, (vertex_angle, base, base), missing=labels[1])
         self._last = {"figure": fig, "labels": labels}
-        return prompt, "isosceles triangle", answer
+        return prompt, "isosceles algebraic angle", answer
 
     def build_metadata(self, settings: dict) -> dict[str, Any]:
         return {}
@@ -1050,24 +1356,61 @@ class PolygonInteriorAngleFramework(GeometryFramework):
         self._last: dict[str, Any] = {}
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
+        from question_engine.frameworks.difficulty_budget import settings_difficulty
+
         symbol = _angle_symbol(settings)
-        n = random.choice([3, 4, 5, 6, 8, 10])
-        total = (n - 2) * 180
-        if random.choice([True, False]):
+        d = settings_difficulty(settings, default=6.0)
+        if d < 6.0:
+            n = random.choice([3, 4, 5, 6])
+            total = (n - 2) * 180
             prompt = (
-                f"\\text{{Find the sum of the interior angles of a regular }} "
+                f"\\text{{Find the sum of the interior angles of a }} "
                 f"{n}\\text{{-gon.}}"
             )
             answer = f"{total}{symbol}"
-        else:
-            each = total // n
+            self._last = {"n": n}
+            return prompt, f"polygon interior sum n={n}", answer
+
+        if d < 14.0:
+            n = random.choice([5, 6, 8, 9, 10, 12, 15])
+            total = (n - 2) * 180
+            if random.choice([True, False]):
+                each = total // n
+                prompt = (
+                    f"\\text{{Find the measure of one interior angle of a regular }} "
+                    f"{n}\\text{{-gon.}}"
+                )
+                answer = f"{each}{symbol}"
+                label = f"polygon one interior n={n}"
+            else:
+                ext = 360 // n
+                prompt = (
+                    f"\\text{{Find the measure of one exterior angle of a regular }} "
+                    f"{n}\\text{{-gon.}}"
+                )
+                answer = f"{ext}{symbol}"
+                label = f"polygon one exterior n={n}"
+            self._last = {"n": n}
+            return prompt, label, answer
+
+        # High D: inverse problem — find the number of sides n from interior sum or one regular angle.
+        n = random.choice([8, 9, 10, 12, 15, 18, 20, 24])
+        if random.choice([True, False]):
+            each = ((n - 2) * 180) // n
             prompt = (
-                f"\\text{{Find the measure of one interior angle of a regular }} "
-                f"{n}\\text{{-gon.}}"
+                f"\\text{{Each interior angle of a regular polygon measures }} {each}{symbol}.\\ "
+                f"\\text{{How many sides does the polygon have?}}"
             )
-            answer = f"{each}{symbol}"
+            label = f"polygon find n from interior {each}"
+        else:
+            total = (n - 2) * 180
+            prompt = (
+                f"\\text{{The sum of the interior angles of a convex polygon is }} {total}{symbol}.\\ "
+                f"\\text{{How many sides does the polygon have?}}"
+            )
+            label = f"polygon find n from sum {total}"
         self._last = {"n": n}
-        return prompt, f"polygon interior n={n}", answer
+        return prompt, label, str(n)
 
     def build_metadata(self, settings: dict) -> dict[str, Any]:
         return {}
@@ -1537,21 +1880,64 @@ class PlaneFiguresAreaFramework(GeometryFramework):
 
 
 class CentralArcAngleFramework(GeometryFramework):
-    """Central angle equals intercepted arc measure."""
+    """Central angle, minor/major arcs, and algebraic arc equations."""
 
     def __init__(self) -> None:
         super().__init__(figure_type="circle")
         self._last: dict[str, Any] = {}
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
-        symbol = _angle_symbol(settings)
-        measure = random.randint(40, 160)
-        prompt = (
-            f"\\text{{A central angle measures }} {measure}{symbol}.\\ "
-            f"\\text{{Find the measure of its intercepted arc.}}"
-        )
-        answer = f"{measure}{symbol}"
+        from question_engine.frameworks.difficulty_budget import settings_difficulty
         from ..diagrams import circle_figure
+
+        symbol = _angle_symbol(settings)
+        d = settings_difficulty(settings, default=6.0)
+        if d < 6.0:
+            measure = random.randrange(30, 155, 5)
+            prompt = (
+                f"\\text{{A central angle measures }} {measure}{symbol}.\\ "
+                f"\\text{{Find the measure of its minor intercepted arc.}}"
+            )
+            answer = f"{measure}{symbol}"
+        elif d < 14.0:
+            measure = random.randint(35, 165)
+            if random.choice([True, False]):
+                major = 360 - measure
+                prompt = (
+                    f"\\text{{In circle }} O,\\ \\text{{central angle }} \\angle AOB \\text{{ measures }} {measure}{symbol}.\\ "
+                    f"\\text{{Find the measure of the major arc }} \\widehat{{ACB}}."
+                )
+                answer = f"{major}{symbol}"
+            else:
+                supp = 180 - measure
+                prompt = (
+                    f"\\text{{In circle }} O,\\ \\overline{{AC}} \\text{{ is a diameter and }} "
+                    f"m\\angle AOB = {measure}{symbol}.\\ \\text{{Find }} m\\widehat{{BC}}."
+                )
+                answer = f"{supp}{symbol}"
+        else:
+            # High D: algebraic adjacent central angles forming a semicircle or full circle.
+            a_c, c_c = random.choice([(2, 3), (3, 4), (4, 2), (5, 3)])
+            x_val = random.randint(10, 25)
+            b_c = random.randint(-12, 18)
+            d_c = 180 - (a_c + c_c) * x_val - b_c
+            m1 = a_c * x_val + b_c
+            m2 = c_c * x_val + d_c
+            while m1 <= 20 or m2 <= 20:
+                x_val = random.randint(10, 22)
+                b_c = random.randint(-8, 15)
+                d_c = 180 - (a_c + c_c) * x_val - b_c
+                m1 = a_c * x_val + b_c
+                m2 = c_c * x_val + d_c
+            e1 = format_linear_latex(a_c, b_c)
+            e2 = format_linear_latex(c_c, d_c)
+            measure = m1
+            prompt = (
+                f"\\text{{In circle }} O,\\ \\overline{{AC}} \\text{{ is a diameter. "
+                f"If }} m\\widehat{{AB}} = ({e1}){symbol} \\text{{ and }} "
+                f"m\\widehat{{BC}} = ({e2}){symbol},\\ \\text{{find }} m\\widehat{{AB}}."
+            )
+            answer = f"{m1}{symbol}"
 
         self._last = {"figure": circle_figure(5, show_radius_length=False), "m": measure}
         return prompt, "central arc angle", answer
@@ -1573,29 +1959,73 @@ class CentralArcAngleFramework(GeometryFramework):
 
 
 class InscribedAngleFramework(GeometryFramework):
-    """Inscribed angle is half the intercepted arc."""
+    """Inscribed angle theorem, cyclic quadrilaterals, and algebraic inscribed angles."""
 
     def __init__(self) -> None:
         super().__init__(figure_type="circle")
         self._last: dict[str, Any] = {}
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
-        symbol = _angle_symbol(settings)
-        arc = random.choice([40, 60, 80, 100, 120, 140])
-        if random.choice([True, False]):
-            prompt = (
-                f"\\text{{An inscribed angle intercepts an arc of }} {arc}{symbol}.\\ "
-                f"\\text{{Find the inscribed angle.}}"
-            )
-            answer = f"{arc // 2}{symbol}"
-        else:
-            angle = arc // 2
-            prompt = (
-                f"\\text{{An inscribed angle measures }} {angle}{symbol}.\\ "
-                f"\\text{{Find the intercepted arc.}}"
-            )
-            answer = f"{arc}{symbol}"
+        from question_engine.frameworks.difficulty_budget import settings_difficulty
         from ..diagrams import circle_figure
+
+        symbol = _angle_symbol(settings)
+        d = settings_difficulty(settings, default=6.0)
+        if d < 6.0:
+            arc = random.choice([40, 60, 80, 100, 120, 140])
+            if random.choice([True, False]):
+                prompt = (
+                    f"\\text{{An inscribed angle intercepts an arc of }} {arc}{symbol}.\\ "
+                    f"\\text{{Find the inscribed angle.}}"
+                )
+                answer = f"{arc // 2}{symbol}"
+            else:
+                angle = arc // 2
+                prompt = (
+                    f"\\text{{An inscribed angle measures }} {angle}{symbol}.\\ "
+                    f"\\text{{Find the intercepted arc.}}"
+                )
+                answer = f"{arc}{symbol}"
+        elif d < 14.0:
+            if random.choice([True, False]):
+                opp = random.randint(52, 134)
+                arc = 2 * opp
+                prompt = (
+                    f"\\text{{Quadrilateral }} ABCD \\text{{ is inscribed in a circle. "
+                    f"If }} m\\angle A = {opp}{symbol},\\ \\text{{find }} m\\angle C."
+                )
+                answer = f"{180 - opp}{symbol}"
+            else:
+                acute = random.randint(24, 68)
+                arc = 2 * acute
+                prompt = (
+                    f"\\text{{Inscribed }} \\triangle ABC \\text{{ has diameter }} \\overline{{AC}}.\\ "
+                    f"\\text{{If }} m\\widehat{{BC}} = {arc}{symbol},\\ \\text{{find }} m\\angle C."
+                )
+                answer = f"{90 - acute}{symbol}"
+        else:
+            # High D: algebraic inscribed angle (2 * inscribed = intercepted arc).
+            a_c = random.choice([2, 3, 4])
+            c_c = random.choice([3, 5, 7])
+            while 2 * a_c == c_c:
+                c_c = random.choice([3, 5, 7])
+            x_val = random.randint(8, 22)
+            b_c = random.randint(-10, 15)
+            inscribed = a_c * x_val + b_c
+            while inscribed <= 20 or inscribed >= 85:
+                x_val = random.randint(8, 20)
+                b_c = random.randint(-8, 12)
+                inscribed = a_c * x_val + b_c
+            arc = 2 * inscribed
+            d_c = arc - c_c * x_val
+            e1 = format_linear_latex(a_c, b_c)
+            e2 = format_linear_latex(c_c, d_c)
+            prompt = (
+                f"\\text{{An inscribed angle measures }} ({e1}){symbol} "
+                f"\\text{{ and intercepts an arc of }} ({e2}){symbol}.\\ "
+                f"\\text{{Find the measure of the inscribed angle.}}"
+            )
+            answer = f"{inscribed}{symbol}"
 
         self._last = {"figure": circle_figure(5, show_radius_length=False), "arc": arc}
         return prompt, "inscribed angle", answer
@@ -1617,7 +2047,7 @@ class InscribedAngleFramework(GeometryFramework):
 
 
 class ArcLengthSectorFramework(GeometryFramework):
-    """Arc length or sector area."""
+    """Arc length or sector area, scaling from basic degrees to radians and inverse problems."""
 
     def __init__(self) -> None:
         super().__init__(figure_type="circle")
@@ -1625,11 +2055,11 @@ class ArcLengthSectorFramework(GeometryFramework):
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
         from fractions import Fraction
+        from question_engine.frameworks.difficulty_budget import settings_difficulty
+        from ..diagrams import circle_figure
 
         unit = _measurement_unit(settings)
-        r = random.randint(3, 12)
-        central = random.choice([45, 60, 90, 120, 180])
-        from ..diagrams import circle_figure
+        d = settings_difficulty(settings, default=6.0)
 
         def _pi_frac(val: Fraction) -> str:
             if val.denominator == 1:
@@ -1638,24 +2068,67 @@ class ArcLengthSectorFramework(GeometryFramework):
             num = r"\pi" if val.numerator == 1 else rf"{val.numerator}\pi"
             return rf"\frac{{{num}}}{{{val.denominator}}}"
 
-        if random.choice([True, False]):
+        if d < 6.0:
+            r = random.randint(2, 8)
+            central = random.choice([60, 90, 120, 180])
             prompt = (
                 f"\\text{{A circle has radius }} {r}\\text{{ {unit}}} "
                 f"\\text{{ and a central angle of }} {central}^\\circ.\\ "
-                f"\\text{{Find the arc length.}}"
+                f"\\text{{Find the exact arc length.}}"
             )
-            # Exact simplified (theta/360) * 2 * pi * r
             answer = _pi_frac(Fraction(central * 2 * r, 360))
-        else:
+            self._last = {"figure": circle_figure(float(r), unit=unit), "r": r}
+            return prompt, "arc length", answer
+
+        if d < 14.0:
+            r = random.randint(4, 14)
+            central = random.choice([45, 72, 108, 135, 150, 210, 240])
+            if random.choice([True, False]):
+                prompt = (
+                    f"\\text{{A circle has radius }} {r}\\text{{ {unit}}} "
+                    f"\\text{{ and a central angle of }} {central}^\\circ.\\ "
+                    f"\\text{{Find the exact sector area.}}"
+                )
+                answer = _pi_frac(Fraction(central * r * r, 360))
+                label = "sector area"
+            else:
+                prompt = (
+                    f"\\text{{A circle has radius }} {r}\\text{{ {unit}}} "
+                    f"\\text{{ and a central angle of }} {central}^\\circ.\\ "
+                    f"\\text{{Find the exact arc length.}}"
+                )
+                answer = _pi_frac(Fraction(central * 2 * r, 360))
+                label = "arc length"
+            self._last = {"figure": circle_figure(float(r), unit=unit), "r": r}
+            return prompt, label, answer
+
+        # High D: radian sector area (1/2 r^2 theta) or annular ring sector area, always exact in terms of pi.
+        if random.choice([True, False]):
+            r = random.choice([5, 7, 9, 10, 11, 13, 14])
+            num, den = random.choice([(2, 3), (3, 4), (5, 6), (5, 4), (4, 3), (7, 6), (7, 8)])
+            theta_tex = rf"\frac{{{num}\pi}}{{{den}}}"
+            ans_val = Fraction(num * r * r, 2 * den)
             prompt = (
                 f"\\text{{A circle has radius }} {r}\\text{{ {unit}}} "
-                f"\\text{{ and a central angle of }} {central}^\\circ.\\ "
-                f"\\text{{Find the sector area.}}"
+                f"\\text{{ and a central angle of }} {theta_tex} \\text{{ radians.}}\\ "
+                f"\\text{{Find the exact sector area.}}"
             )
-            # Exact simplified (theta/360) * pi * r^2
-            answer = _pi_frac(Fraction(central * r * r, 360))
-        self._last = {"figure": circle_figure(float(r), unit=unit), "r": r}
-        return prompt, "arc length / sector", answer
+            answer = _pi_frac(ans_val)
+            self._last = {"figure": circle_figure(float(r), unit=unit), "r": r}
+            return prompt, "radian sector area", answer
+
+        r_in = random.randint(3, 7)
+        r_out = r_in + random.randint(2, 6)
+        central = random.choice([60, 90, 120, 135, 150, 240])
+        annular = Fraction(central * (r_out * r_out - r_in * r_in), 360)
+        prompt = (
+            f"\\text{{Two concentric circles have radii }} {r_in}\\text{{ {unit}}} "
+            f"\\text{{ and }} {r_out}\\text{{ {unit}}}.\\ "
+            f"\\text{{Find the exact area of the ring sector with central angle }} {central}^\\circ."
+        )
+        answer = _pi_frac(annular)
+        self._last = {"figure": circle_figure(float(r_out), unit=unit), "r": r_out}
+        return prompt, "annular sector area", answer
 
     def build_metadata(self, settings: dict) -> dict[str, Any]:
         return {}
@@ -2183,12 +2656,16 @@ class RemainingGeometryFramework(GeometryFramework):
         self._last: dict[str, Any] = {}
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
+        from fractions import Fraction
+        from question_engine.frameworks.difficulty_budget import settings_difficulty
+        from question_engine.generators.utils import frac_latex
         from question_engine.settings.params import (
             apply_geometry_continuous_knobs,
             geometry_proof_structure_from_continuous,
         )
 
         settings = apply_geometry_continuous_knobs(settings)
+        d = settings_difficulty(settings, default=6.0)
         unit = _measurement_unit(settings)
         symbol = _angle_symbol(settings)
         labels = ["A", "B", "C"]
@@ -2196,11 +2673,50 @@ class RemainingGeometryFramework(GeometryFramework):
         proof_structure = geometry_proof_structure_from_continuous(settings)
 
         if mode == "notation":
-            a, b = random.sample(_ANGLE_LABELS, 2)
-            self._last = {"figure": segment_figure(1, labels=(a, b), show_length=False), "labels": [a, b]}
-            return f"\\text{{Name the segment shown.}}", f"segment {a}{b}", f"\\overline{{{a}{b}}}"
+            if d < 6.0:
+                a, b = random.sample(_ANGLE_LABELS, 2)
+                self._last = {"figure": segment_figure(1, labels=(a, b), show_length=False), "labels": [a, b]}
+                return f"\\text{{Name the segment shown.}}", f"segment {a}{b}", f"\\overline{{{a}{b}}}"
+            if d < 14.0:
+                a, b = random.sample(_ANGLE_LABELS, 2)
+                self._last = {"figure": segment_figure(1, labels=(a, b), show_length=False), "labels": [a, b]}
+                kind = random.choice(["ray", "line", "segment"])
+                if kind == "ray":
+                    return (
+                        f"\\text{{Write the geometric notation for the ray starting at }} {a} "
+                        f"\\text{{ and passing through }} {b}.",
+                        f"ray {a}{b}",
+                        f"\\overrightarrow{{{a}{b}}}",
+                    )
+                if kind == "line":
+                    return (
+                        f"\\text{{Write the geometric notation for the line passing through }} {a} "
+                        f"\\text{{ and }} {b}.",
+                        f"line {a}{b}",
+                        f"\\overleftrightarrow{{{a}{b}}}",
+                    )
+                return (
+                    f"\\text{{Write the geometric notation for the line segment with endpoints }} {a} "
+                    f"\\text{{ and }} {b}.",
+                    f"segment {a}{b}",
+                    f"\\overline{{{a}{b}}}",
+                )
+            p1, v, p2 = random.sample(_ANGLE_LABELS, 3)
+            self._last = {"figure": angle_figure(p1, v, p2, 60, show_measure=False), "labels": [p1, v, p2]}
+            if random.choice([True, False]):
+                return (
+                    f"\\text{{Rays }} \\overrightarrow{{{v}{p1}}} \\text{{ and }} \\overrightarrow{{{v}{p2}}} "
+                    f"\\text{{ share endpoint }} {v}.\\ \\text{{Write the three-letter notation for the angle they form.}}",
+                    f"angle {p1}{v}{p2}",
+                    f"\\angle {p1}{v}{p2}",
+                )
+            return (
+                f"\\text{{Points }} {p1},\\ {v},\\ \\text{{and }} {p2} \\text{{ lie on a line in that order. "
+                f"Name the two opposite rays with endpoint }} {v}.",
+                f"opposite rays {v}{p1}, {v}{p2}",
+                f"\\overrightarrow{{{v}{p1}}},\\ \\overrightarrow{{{v}{p2}}}",
+            )
         if mode == "congruence":
-            sides = random.choice([(5, 6, 7), (4, 4, 6), (3, 4, 5)])
             from ..diagrams.figure_families import sample_figure_from_settings
 
             sample = sample_figure_from_settings("triangle_angles", settings)
@@ -2214,12 +2730,61 @@ class RemainingGeometryFramework(GeometryFramework):
                 "labels": labels,
                 "figure_sample": sample,
             }
+            if d < 6.0:
+                sides = random.choice([(5, 6, 7), (4, 4, 6), (3, 4, 5)])
+                if random.choice([True, False]):
+                    return (
+                        f"\\triangle ABC\\text{{ has side lengths }} {sides[0]}, {sides[1]}, {sides[2]}"
+                        f"\\text{{ and }}\\triangle DEF\\text{{ has corresponding side lengths }}"
+                        f"{sides[0]}, {sides[1]}, {sides[2]}.\\ \\text{{Are the triangles congruent?}}",
+                        "congruent triangles by SSS",
+                        "yes",
+                    )
+                alt = (sides[0], sides[1], sides[2] + 1)
+                return (
+                    f"\\triangle ABC\\text{{ has side lengths }} {sides[0]}, {sides[1]}, {sides[2]}"
+                    f"\\text{{ and }}\\triangle DEF\\text{{ has side lengths }}"
+                    f"{alt[0]}, {alt[1]}, {alt[2]}.\\ \\text{{Are the triangles congruent?}}",
+                    "non-congruent triangles",
+                    "no",
+                )
+            if d < 14.0:
+                if random.choice([True, False]):
+                    side_len = random.randint(6, 18)
+                    pair = random.choice([("AB", "DE"), ("BC", "EF"), ("AC", "DF")])
+                    return (
+                        f"\\triangle ABC \\cong \\triangle DEF.\\ "
+                        f"\\text{{If }} {pair[0]} = {side_len}\\text{{ {unit}, find }} {pair[1]}.",
+                        "CPCTC corresponding side",
+                        f"{side_len}\\text{{ {unit}}}",
+                    )
+                a1 = random.randint(35, 75)
+                a2 = random.randint(35, 130 - a1)
+                a3 = 180 - a1 - a2
+                return (
+                    f"\\triangle ABC \\cong \\triangle DEF.\\ "
+                    f"\\text{{If }} m\\angle A = {a1}{symbol} \\text{{ and }} m\\angle B = {a2}{symbol},\\ "
+                    f"\\text{{find }} m\\angle F.",
+                    "CPCTC third angle",
+                    f"{a3}{symbol}",
+                )
+            # High D: algebraic CPCTC correspondence.
+            x_val = random.randint(4, 14)
+            a_c = random.choice([3, 4, 5])
+            c_c = random.choice([1, 2])
+            b_c = random.randint(-8, 12)
+            seg_len = a_c * x_val + b_c
+            while seg_len <= 4:
+                b_c = random.randint(2, 12)
+                seg_len = a_c * x_val + b_c
+            d_c = seg_len - c_c * x_val
+            e1 = format_linear_latex(a_c, b_c)
+            e2 = format_linear_latex(c_c, d_c)
             return (
-                f"\\triangle ABC\\text{{ has side lengths }} {sides[0]}, {sides[1]}, {sides[2]}"
-                f"\\text{{ and }}\\triangle DEF\\text{{ has corresponding side lengths }}"
-                f"{sides[0]}, {sides[1]}, {sides[2]}.\\ \\text{{Are the triangles congruent?}}",
-                "congruent triangles by SSS",
-                "yes",
+                f"\\triangle ABC \\cong \\triangle DEF.\\ "
+                f"\\text{{If }} AB = {e1} \\text{{ and }} DE = {e2},\\ \\text{{find }} AB.",
+                "CPCTC algebraic side",
+                str(seg_len),
             )
         if mode == "congruence_proof":
             from ..diagrams.figure_families import sample_figure_from_settings
@@ -2334,13 +2899,57 @@ class RemainingGeometryFramework(GeometryFramework):
                 f"{base / 2:g}\\text{{ {unit}}}",
             )
         if mode == "angle_bisector":
-            angle = random.choice([40, 60, 80, 100, 120])
-            self._last = {"figure": angle_figure("A", "B", "C", angle, show_measure=True), "labels": ["A", "B", "C"]}
+            if d < 6.0:
+                angle = random.choice([40, 60, 80, 100, 120])
+                self._last = {"figure": angle_figure("A", "B", "C", angle, show_measure=True), "labels": ["A", "B", "C"]}
+                return (
+                    f"\\text{{Ray }} BD\\text{{ bisects }} \\angle ABC,\\text{{ which measures }} {angle}{symbol}.\\ "
+                    "\\text{Find }m\\angle ABD.",
+                    "angle bisector",
+                    f"{angle // 2}{symbol}",
+                )
+            if d < 14.0:
+                half = random.randint(22, 68)
+                angle = 2 * half
+                self._last = {"figure": angle_figure("A", "B", "C", angle, show_measure=True), "labels": ["A", "B", "C"]}
+                if random.choice([True, False]):
+                    return (
+                        f"\\text{{Ray }} BD\\text{{ bisects }} \\angle ABC.\\ "
+                        f"\\text{{If }} m\\angle ABD = {half}{symbol},\\ \\text{{find }} m\\angle ABC.",
+                        "angle bisector full angle",
+                        f"{angle}{symbol}",
+                    )
+                coef = random.choice([2, 3, 4])
+                x_val = random.randint(5, 18)
+                b_c = half - coef * x_val
+                expr = format_linear_latex(coef, b_c)
+                return (
+                    f"\\text{{Ray }} BD\\text{{ bisects }} \\angle ABC.\\ "
+                    f"\\text{{If }} m\\angle ABD = ({expr}){symbol} \\text{{ and }} "
+                    f"m\\angle DBC = {half}{symbol},\\ \\text{{find }} x.",
+                    "angle bisector algebraic one-sided",
+                    str(x_val),
+                )
+            # High D: two algebraic half-angles; solve for x and find full m∠ABC.
+            a_c = random.choice([3, 4, 5])
+            c_c = random.choice([1, 2])
+            x_val = random.randint(6, 18)
+            b_c = random.randint(-12, 16)
+            half = a_c * x_val + b_c
+            while half <= 15 or half >= 80:
+                x_val = random.randint(6, 16)
+                b_c = random.randint(-8, 14)
+                half = a_c * x_val + b_c
+            d_c = half - c_c * x_val
+            e1 = format_linear_latex(a_c, b_c)
+            e2 = format_linear_latex(c_c, d_c)
+            self._last = {"figure": angle_figure("A", "B", "C", 2 * half, show_measure=True), "labels": ["A", "B", "C"]}
             return (
-                f"\\text{{Ray }} BD\\text{{ bisects }} \\angle ABC,\\text{{ which measures }} {angle}{symbol}. "
-                "\\text{Find }m\\angle ABD.",
-                "angle bisector",
-                f"{angle // 2}{symbol}",
+                f"\\text{{Ray }} BD\\text{{ bisects }} \\angle ABC.\\ "
+                f"\\text{{If }} m\\angle ABD = ({e1}){symbol} \\text{{ and }} "
+                f"m\\angle DBC = ({e2}){symbol},\\ \\text{{find }} m\\angle ABC.",
+                "angle bisector algebraic full",
+                f"{2 * half}{symbol}",
             )
         if mode == "medians":
             self._last = {"figure": triangle_figure(labels, (50, 60, 70)), "labels": labels}
@@ -2427,32 +3036,151 @@ class RemainingGeometryFramework(GeometryFramework):
                 rf"\overline{{{v1}{mid}}}",
             )
         if mode == "centroid":
-            x1, y1 = random.randint(-6, 4), random.randint(-4, 5)
-            x2, y2 = x1 + random.choice([3, 6, 9]), y1 + random.choice([0, 3, 6])
-            x3, y3 = x1 + random.choice([0, 3, 6]), y1 + random.choice([3, 6, 9])
-            cx, cy = (x1 + x2 + x3) / 3, (y1 + y2 + y3) / 3
             self._last = {"figure": triangle_figure(labels, (50, 60, 70)), "labels": labels}
+            if d < 6.0:
+                x1, y1 = random.randint(0, 4), random.randint(0, 4)
+                x2, y2 = x1 + random.choice([3, 6]), y1 + random.choice([0, 3])
+                x3, y3 = x1 + random.choice([0, 3]), y1 + random.choice([3, 6])
+                cx, cy = (x1 + x2 + x3) // 3, (y1 + y2 + y3) // 3
+                return (
+                    f"\\text{{Find the centroid of a triangle with vertices }} ({x1},{y1}),\\ ({x2},{y2}),\\ ({x3},{y3}).",
+                    "triangle centroid",
+                    f"({cx}, {cy})",
+                )
+            if d < 14.0:
+                x1, y1 = random.randint(-9, 6), random.randint(-9, 6)
+                x2, y2 = random.randint(-9, 9), random.randint(-9, 9)
+                x3, y3 = random.randint(-9, 9), random.randint(-9, 9)
+                # Ensure non-collinear and at least one fractional centroid coordinate.
+                while (x2 - x1) * (y3 - y1) == (y2 - y1) * (x3 - x1) or (
+                    (x1 + x2 + x3) % 3 == 0 and (y1 + y2 + y3) % 3 == 0
+                ):
+                    x2, y2 = random.randint(-9, 9), random.randint(-9, 9)
+                    x3, y3 = random.randint(-9, 9), random.randint(-9, 9)
+                cx_f = Fraction(x1 + x2 + x3, 3)
+                cy_f = Fraction(y1 + y2 + y3, 3)
+                return (
+                    f"\\text{{Find the exact centroid of a triangle with vertices }} ({x1},{y1}),\\ ({x2},{y2}),\\ ({x3},{y3}).",
+                    "triangle centroid fractional",
+                    f"\\left({frac_latex(cx_f)}, {frac_latex(cy_f)}\\right)",
+                )
+            # High D: inverse centroid — given two vertices and centroid G, find the third vertex.
+            gx, gy = random.randint(-5, 5), random.randint(-5, 5)
+            x1, y1 = random.randint(-8, 8), random.randint(-8, 8)
+            while (x1, y1) == (gx, gy):
+                x1, y1 = random.randint(-8, 8), random.randint(-8, 8)
+            x2, y2 = random.randint(-8, 8), random.randint(-8, 8)
+            x3, y3 = 3 * gx - x1 - x2, 3 * gy - y1 - y2
+            for _ in range(30):
+                if (x2 - x1) * (y3 - y1) != (y2 - y1) * (x3 - x1):
+                    break
+                x2, y2 = random.randint(-8, 8), random.randint(-8, 8)
+                x3, y3 = 3 * gx - x1 - x2, 3 * gy - y1 - y2
+            else:
+                # Perpendicular offset from (gx - x1, gy - y1) is guaranteed non-collinear since (x1, y1) != (gx, gy).
+                x2, y2 = x1 - (gy - y1), y1 + (gx - x1)
+                x3, y3 = 3 * gx - x1 - x2, 3 * gy - y1 - y2
             return (
-                f"\\text{{Find the centroid of a triangle with vertices }} ({x1},{y1}),\\ ({x2},{y2}),\\ ({x3},{y3}).",
-                "triangle centroid",
-                f"({cx:g}, {cy:g})",
+                f"\\text{{A triangle has vertices }} ({x1},{y1}) \\text{{ and }} ({x2},{y2}) "
+                f"\\text{{ and centroid }} ({gx},{gy}).\\ \\text{{Find the third vertex.}}",
+                "triangle centroid missing vertex",
+                f"({x3}, {y3})",
             )
         if mode == "quadrilateral_classifying":
-            kind = random.choice(["rectangle", "rhombus", "trapezoid", "parallelogram"])
-            if kind == "trapezoid":
-                fig = trapezoid_figure(8, 5, 4, show_dimensions=False)
-            else:
-                fig = parallelogram_figure(8, 4, show_dimensions=False, kind=kind)
+            if d < 6.0:
+                cases = [
+                    ("square", "four congruent sides and four right angles", parallelogram_figure(6, 6, show_dimensions=False, kind="rectangle")),
+                    ("rectangle", "four right angles and opposite sides congruent (adjacent sides not congruent)", parallelogram_figure(8, 4, show_dimensions=False, kind="rectangle")),
+                    ("rhombus", "four congruent sides and no right angles", parallelogram_figure(6, 6, show_dimensions=False, kind="rhombus")),
+                    ("trapezoid", "exactly one pair of parallel sides", trapezoid_figure(8, 5, 4, show_dimensions=False)),
+                    ("parallelogram", "two pairs of parallel sides, no right angles, and adjacent sides not congruent", parallelogram_figure(8, 4, show_dimensions=False, kind="parallelogram")),
+                ]
+                kind, desc, fig = random.choice(cases)
+                self._last = {"figure": fig, "labels": ["A", "B", "C", "D"]}
+                return (
+                    f"\\text{{A quadrilateral has {desc}. Classify it by its most specific name.}}",
+                    f"classify {kind}",
+                    kind,
+                )
+            if d < 14.0:
+                asymmetric_kite = polygon_figure(
+                    [("A", 0.0, 1.8), ("B", 1.1, 0.5), ("C", 0.0, -1.6), ("D", -1.1, 0.5)],
+                    kind="kite",
+                    fill="#dbeafe",
+                )
+                diag_cases = [
+                    ("rectangle", "Its diagonals are congruent and bisect each other, but are not perpendicular.", parallelogram_figure(8, 4, show_dimensions=False, kind="rectangle")),
+                    ("rhombus", "Its diagonals are perpendicular bisectors of each other, but are not congruent.", parallelogram_figure(6, 6, show_dimensions=False, kind="rhombus")),
+                    ("square", "Its diagonals are congruent and are perpendicular bisectors of each other.", parallelogram_figure(6, 6, show_dimensions=False, kind="rectangle")),
+                    ("isosceles trapezoid", "It has exactly one pair of parallel sides and congruent diagonals.", trapezoid_figure(8, 4, 4, show_dimensions=False)),
+                    ("kite", "It has two pairs of congruent adjacent sides, no opposite sides congruent, and perpendicular diagonals.", asymmetric_kite),
+                ]
+                kind, desc, fig = random.choice(diag_cases)
+                self._last = {"figure": fig, "labels": ["A", "B", "C", "D"]}
+                return (
+                    f"\\text{{Classify the quadrilateral by its most specific name: {desc}}}",
+                    f"classify by diagonals {kind}",
+                    kind,
+                )
+            # High D: classify quadrilateral from 4 coordinate vertices.
+            ox, oy = random.randint(-3, 3), random.randint(-3, 3)
+            coord_cases = [
+                ("square", [(ox, oy), (ox + 4, oy), (ox + 4, oy + 4), (ox, oy + 4)], parallelogram_figure(6, 6, show_dimensions=False, kind="rectangle")),
+                ("rectangle", [(ox, oy), (ox + 6, oy), (ox + 6, oy + 3), (ox, oy + 3)], parallelogram_figure(8, 4, show_dimensions=False, kind="rectangle")),
+                ("rhombus", [(ox, oy), (ox + 3, oy + 4), (ox + 8, oy + 4), (ox + 5, oy)], parallelogram_figure(6, 6, show_dimensions=False, kind="rhombus")),
+                ("parallelogram", [(ox, oy), (ox + 5, oy), (ox + 7, oy + 3), (ox + 2, oy + 3)], parallelogram_figure(8, 4, show_dimensions=False, kind="parallelogram")),
+                ("isosceles trapezoid", [(ox, oy), (ox + 6, oy), (ox + 5, oy + 3), (ox + 1, oy + 3)], trapezoid_figure(8, 4, 4, show_dimensions=False)),
+                ("trapezoid", [(ox, oy), (ox + 6, oy), (ox + 5, oy + 3), (ox + 2, oy + 3)], trapezoid_figure(8, 5, 4, show_dimensions=False)),
+            ]
+            kind, pts, fig = random.choice(coord_cases)
             self._last = {"figure": fig, "labels": ["A", "B", "C", "D"]}
-            return f"\\text{{Classify the {kind} shown by its most specific name.}}", f"classify {kind}", kind
-        if mode == "regular_polygon_area":
-            apothem, perimeter = random.choice([(4, 30), (5, 36), (6, 40)])
-            self._last = {"figure": parallelogram_figure(6, 4, show_dimensions=False, kind="regular_polygon"), "labels": ["A", "B", "C", "D"]}
+            pts_str = ",\\ ".join(f"({x},{y})" for x, y in pts)
             return (
-                f"\\text{{A regular polygon has apothem }} {apothem}\\text{{ {unit}}} "
-                f"\\text{{and perimeter }} {perimeter}\\text{{ {unit}}}.\\ \\text{{Find its area.}}",
-                "regular polygon area",
-                f"{apothem * perimeter / 2:g}\\text{{ {unit}}}^2",
+                f"\\text{{A quadrilateral has vertices }} {pts_str}.\\ "
+                f"\\text{{Classify it by its most specific name.}}",
+                f"classify coordinate {kind}",
+                kind,
+            )
+        if mode == "regular_polygon_area":
+            self._last = {"figure": parallelogram_figure(6, 4, show_dimensions=False, kind="regular_polygon"), "labels": ["A", "B", "C", "D"]}
+            if d < 6.0:
+                # Every pair satisfies P > 2*pi*a (geometric existence bound for any regular polygon).
+                apothem, perimeter = random.choice([(3, 22), (4, 28), (5, 34), (5, 36), (6, 40)])
+                return (
+                    f"\\text{{A regular polygon has apothem }} {apothem}\\text{{ {unit}}}"
+                    f"\\text{{ and perimeter }} {perimeter}\\text{{ {unit}}}.\\ \\text{{Find its area.}}",
+                    "regular polygon area",
+                    f"{(apothem * perimeter) // 2}\\text{{ {unit}}}^2",
+                )
+            if d < 14.0:
+                # Inverse A = (1/2) a P: given area and apothem, find perimeter (always satisfies P > 2*pi*a).
+                apothem = random.randint(4, 10)
+                min_p = int(math.ceil(2.0 * math.pi * apothem)) + 2
+                if min_p % 2 == 1:
+                    min_p += 1
+                perimeter = random.randrange(min_p, min_p + 20, 2)
+                area = (apothem * perimeter) // 2
+                return (
+                    f"\\text{{A regular polygon has area }} {area}\\text{{ {unit}}}^2"
+                    f"\\text{{ and apothem }} {apothem}\\text{{ {unit}}}.\\ \\text{{Find its perimeter.}}",
+                    "regular polygon inverse perimeter",
+                    f"{perimeter}\\text{{ {unit}}}",
+                )
+            # High D: exact area of a regular hexagon or equilateral triangle from side length only.
+            if random.choice([True, False]):
+                s = random.choice([4, 6, 8, 10, 12])
+                coef = (3 * s * s) // 2
+                return (
+                    f"\\text{{Find the exact area of a regular hexagon with side length }} {s}\\text{{ {unit}}}.",
+                    "regular hexagon exact area",
+                    rf"{coef}\sqrt{{3}}\text{{ {unit}}}^2",
+                )
+            s = random.choice([4, 6, 8, 10, 12, 14])
+            coef = (s * s) // 4
+            return (
+                f"\\text{{Find the exact area of an equilateral triangle with side length }} {s}\\text{{ {unit}}}.",
+                "equilateral triangle exact area",
+                rf"{coef}\sqrt{{3}}\text{{ {unit}}}^2",
             )
         if mode == "similar_polygons":
             from ..diagrams import similar_figures_pair_figure
@@ -2710,26 +3438,119 @@ class RemainingGeometryFramework(GeometryFramework):
                 r"90^\circ",
             )
         if mode == "secant_tangent":
-            outside, whole = random.choice([(3, 12), (4, 16), (5, 20)])
-            other_whole = outside * whole // random.choice([2, 3, 4])
-            while outside * whole % other_whole:
-                other_whole += 1
-            other_outside = outside * whole / other_whole
             self._last = {"figure": circle_figure(5, unit=unit), "labels": ["O", "A"]}
+            if d < 6.0:
+                outside, whole, other_whole, x_ans = random.choice([
+                    (3, 12, 9, 4),
+                    (4, 15, 10, 6),
+                    (5, 16, 10, 8),
+                    (4, 18, 12, 6),
+                    (6, 15, 18, 5),
+                ])
+                return (
+                    f"\\text{{Two secants from an external point have outside and whole lengths }} {outside}, {whole}"
+                    f"\\text{{ and }} x, {other_whole}.\\ \\text{{Find }}x.",
+                    "secant segment theorem",
+                    str(x_ans),
+                )
+            if d < 14.0:
+                # Tangent-secant theorem: t^2 = outside * whole.
+                outside, whole, tang = random.choice([
+                    (4, 9, 6),
+                    (4, 16, 8),
+                    (4, 25, 10),
+                    (9, 16, 12),
+                    (8, 18, 12),
+                    (9, 25, 15),
+                ])
+                inside = whole - outside
+                return (
+                    f"\\text{{A tangent and a secant are drawn from an external point to a circle. "
+                    f"The secant has external segment }} {outside} \\text{{ and internal chord }} {inside}.\\ "
+                    f"\\text{{Find the length of the tangent segment.}}",
+                    "tangent-secant theorem",
+                    str(tang),
+                )
+            # High D: tangent-secant solving for internal chord x, or two secants with internal chords.
+            if random.choice([True, False]):
+                outside, whole, tang = random.choice([
+                    (4, 9, 6),
+                    (4, 16, 8),
+                    (5, 20, 10),
+                    (6, 24, 12),
+                    (9, 16, 12),
+                    (8, 18, 12),
+                ])
+                x_ans = whole - outside
+                return (
+                    f"\\text{{A tangent of length }} {tang} \\text{{ and a secant with external segment }} {outside} "
+                    f"\\text{{ and internal chord }} x \\text{{ meet outside a circle. Find }} x.",
+                    "tangent-secant solve internal chord",
+                    str(x_ans),
+                )
+            a_out, a_in, b_out, b_in = random.choice([
+                (4, 11, 5, 7),   # 4*15 = 60 = 5*12
+                (6, 10, 4, 20),  # 6*16 = 96 = 4*24
+                (5, 13, 6, 9),   # 5*18 = 90 = 6*15
+                (4, 14, 6, 6),   # 4*18 = 72 = 6*12
+                (6, 14, 8, 7),   # 6*20 = 120 = 8*15
+            ])
             return (
-                f"\\text{{Two secants from an external point have outside and whole lengths }} {outside}, {whole}"
-                f"\\text{{ and }} x, {other_whole}.\\ \\text{{Find }}x.",
-                "secant segment theorem",
-                f"{other_outside:g}",
+                f"\\text{{Two secants meet outside a circle. The first has external segment }} {a_out} "
+                f"\\text{{ and internal chord }} {a_in}.\\ \\text{{The second has external segment }} {b_out} "
+                f"\\text{{ and internal chord }} x.\\ \\text{{Find }} x.",
+                "two secants internal chord",
+                str(b_in),
             )
         if mode == "circle_segments":
-            a, b = random.choice([(3, 12), (4, 9), (5, 8)])
             self._last = {"figure": circle_figure(5, unit=unit), "labels": ["O", "A"]}
+            if d < 6.0:
+                a, b, c, x_ans = random.choice([
+                    (3, 12, 6, 6),
+                    (4, 9, 6, 6),
+                    (4, 10, 5, 8),
+                    (6, 8, 4, 12),
+                    (3, 10, 5, 6),
+                ])
+                return (
+                    f"\\text{{Two chords intersect inside a circle. One chord has segments }} {a}\\text{{ and }} {b}"
+                    f"\\text{{; the other has segments }}{c}\\text{{ and }}x.\\ \\text{{Find }}x.",
+                    "intersecting chords",
+                    str(x_ans),
+                )
+            if d < 14.0:
+                a = random.randint(4, 10)
+                b = random.randint(5, 12)
+                c = random.choice([3, 5, 7, 8, 9])
+                ans_f = Fraction(a * b, c)
+                return (
+                    f"\\text{{Two chords intersect inside a circle. One chord has segments }} {a}\\text{{ and }} {b}"
+                    f"\\text{{; the other has segments }}{c}\\text{{ and }}x.\\ \\text{{Find the exact value of }}x.",
+                    "intersecting chords exact fraction",
+                    frac_latex(ans_f),
+                )
+            # High D: algebraic intersecting chords a(x + k) = c * d (always exact integer factorization).
+            x_val, k, a, c, d_seg = 6, 4, 3, 5, 6
+            for _ in range(50):
+                cand_x = random.randint(4, 12)
+                cand_k = random.randint(2, 7)
+                cand_a = random.choice([3, 4, 5, 6])
+                prod = cand_a * (cand_x + cand_k)
+                divisors = [
+                    div for div in range(2, prod)
+                    if prod % div == 0 and div != cand_a and (prod // div) != cand_a and div <= 15
+                ]
+                if divisors:
+                    x_val, k, a = cand_x, cand_k, cand_a
+                    c = random.choice(divisors)
+                    d_seg = prod // c
+                    break
             return (
-                f"\\text{{Two chords intersect inside a circle. One chord has segments }} {a}\\text{{ and }} {b}"
-                "\\text{; the other has segments }6\\text{ and }x.\\ \\text{Find }x.",
-                "intersecting chords",
-                f"{a * b / 6:g}",
+                f"\\text{{Two chords intersect inside a circle. One chord has segments }} {a} "
+                f"\\text{{ and }} x + {k}\\text{{; the other has segments }} {c} \\text{{ and }} {d_seg}.\\ "
+                f"\\text{{Find }} x.",
+                "intersecting chords algebraic",
+                str(x_val),
             )
         if mode == "circle_equation_using":
             h, k, r = random.randint(-5, 5), random.randint(-5, 5), _random_radius(settings)
@@ -2809,34 +3630,122 @@ class RemainingGeometryFramework(GeometryFramework):
                 "figure": triangle_figure(labels, tri_angles),
                 "labels": labels,
             }
+            if d < 6.0:
+                return (
+                    rf"\text{{A triangle congruent to the given triangle has two angles of }}"
+                    rf"{ang_a}{symbol}\text{{ and }}{ang_b}{symbol}"
+                    rf"\text{{. What is the third angle?}}",
+                    "construction triangles",
+                    rf"{ang_c}{symbol}",
+                )
+            if d < 14.0:
+                if random.choice([True, False]):
+                    s1 = random.randint(4, 10)
+                    s2 = random.randint(4, 10)
+                    s3 = random.randint(abs(s1 - s2) + 1, s1 + s2 - 1)
+                    return (
+                        rf"\text{{Can a triangle be constructed with side lengths }}"
+                        rf"{s1}\text{{ {unit}, }}{s2}\text{{ {unit}, and }}{s3}\text{{ {unit}?}}",
+                        "construction triangle inequality yes",
+                        "yes",
+                    )
+                s1 = random.randint(3, 8)
+                s2 = random.randint(3, 8)
+                s3 = s1 + s2 + random.randint(0, 4)
+                return (
+                    rf"\text{{Can a triangle be constructed with side lengths }}"
+                    rf"{s1}\text{{ {unit}, }}{s2}\text{{ {unit}, and }}{s3}\text{{ {unit}?}}",
+                    "construction triangle inequality no",
+                    "no",
+                )
+            # High D: algebraic angles in a constructed congruent triangle.
+            x_val = random.randint(10, 22)
+            a_c, b_c = random.choice([(2, 3), (3, 4), (2, 4), (3, 2)])
+            ang3 = random.randint(32, 68)
+            k1 = random.randint(-8, 12)
+            k2 = (180 - ang3) - (a_c + b_c) * x_val - k1
+            m1 = a_c * x_val + k1
+            m2 = b_c * x_val + k2
+            while m1 <= 15 or m2 <= 15:
+                x_val = random.randint(10, 18)
+                k1 = random.randint(-4, 10)
+                k2 = (180 - ang3) - (a_c + b_c) * x_val - k1
+                m1 = a_c * x_val + k1
+                m2 = b_c * x_val + k2
+            e1 = format_linear_latex(a_c, k1)
+            e2 = format_linear_latex(b_c, k2)
             return (
-                rf"\text{{A triangle congruent to the given triangle has two angles of }}"
-                rf"{ang_a}{symbol}\text{{ and }}{ang_b}{symbol}"
-                rf"\text{{. What is the third angle?}}",
-                "construction triangles",
-                rf"{ang_c}{symbol}",
+                rf"\text{{A constructed triangle has angles }} ({e1}){symbol},\ "
+                rf"({e2}){symbol},\ \text{{and }} {ang3}{symbol}.\ \text{{Find }} x.",
+                "construction triangles algebraic",
+                str(x_val),
             )
         if mode == "construction_medians":
             self._last = {
                 "figure": triangle_figure([va, vb, vc], tri_angles),
                 "labels": [va, vb, vc],
             }
+            if d < 6.0:
+                return (
+                    rf"\text{{In }}\triangle {va}{vb}{vc},\ M\text{{ is the midpoint of }}"
+                    rf"\overline{{{vb}{vc}}}.\ \text{{Name the median from }}{va}.",
+                    "construction medians",
+                    rf"\overline{{{va}M}}",
+                )
+            if d < 14.0:
+                half = random.randint(4, 14)
+                return (
+                    rf"\text{{In }}\triangle {va}{vb}{vc},\ \overline{{{va}M}}\text{{ is the constructed median to }}"
+                    rf"\overline{{{vb}{vc}}}.\ \text{{If }} {vb}{vc} = {2 * half}\text{{ {unit}, find }} {vb}M.",
+                    "construction medians bisected length",
+                    rf"{half}\text{{ {unit}}}",
+                )
+            # High D: constructed centroid 2:1 ratio on median.
+            gm = random.randint(3, 12)
+            ag = 2 * gm
+            am = 3 * gm
+            if random.choice([True, False]):
+                return (
+                    rf"\text{{In }}\triangle {va}{vb}{vc},\ M\text{{ is the midpoint of }}\overline{{{vb}{vc}}}\text{{ and the medians meet at centroid }} G.\ "
+                    rf"\text{{If median }} {va}M = {am}\text{{ {unit}, find }} {va}G.",
+                    "construction medians centroid AG",
+                    rf"{ag}\text{{ {unit}}}",
+                )
             return (
-                rf"\text{{In }}\triangle {va}{vb}{vc},\ M\text{{ is the midpoint of }}"
-                rf"\overline{{{vb}{vc}}}.\ \text{{Name the median from }}{va}.",
-                "construction medians",
-                rf"\overline{{{va}M}}",
+                rf"\text{{In }}\triangle {va}{vb}{vc},\ M\text{{ is the midpoint of }}\overline{{{vb}{vc}}}\text{{ and the medians meet at centroid }} G.\ "
+                rf"\text{{If }} {va}G = {ag}\text{{ {unit}, find the full median length }} {va}M.",
+                "construction medians centroid full",
+                rf"{am}\text{{ {unit}}}",
             )
         if mode == "construction_altitudes":
             self._last = {
                 "figure": triangle_figure([va, vb, vc], tri_angles),
                 "labels": [va, vb, vc],
             }
+            if d < 6.0:
+                return (
+                    rf"\text{{In }}\triangle {va}{vb}{vc},\ H\text{{ is the foot of the altitude from }}"
+                    rf"{va}\text{{ to }}\overline{{{vb}{vc}}}.\ \text{{Name that altitude.}}",
+                    "construction altitudes",
+                    rf"\overline{{{va}H}}",
+                )
+            if d < 14.0:
+                acute = random.randint(24, 68)
+                other = 90 - acute
+                return (
+                    rf"\text{{In }}\triangle {va}{vb}{vc},\ \overline{{{va}H}}\text{{ is the constructed altitude to }}"
+                    rf"\overline{{{vb}{vc}}}.\ \text{{If }} m\angle {vb} = {acute}{symbol},\ \text{{find }} m\angle {vb}{va}H.",
+                    "construction altitudes right triangle angle",
+                    rf"{other}{symbol}",
+                )
+            # High D: altitude splits into right triangle — use Pythagorean triple or area.
+            leg1, leg2, hyp = random.choice([(3, 4, 5), (5, 12, 13), (6, 8, 10), (8, 15, 17), (9, 12, 15)])
             return (
-                rf"\text{{In }}\triangle {va}{vb}{vc},\ H\text{{ is the foot of the altitude from }}"
-                rf"{va}\text{{ to }}\overline{{{vb}{vc}}}.\ \text{{Name that altitude.}}",
-                "construction altitudes",
-                rf"\overline{{{va}H}}",
+                rf"\text{{In }}\triangle {va}{vb}{vc},\ \overline{{{va}H}}\text{{ is the constructed altitude to }}"
+                rf"\overline{{{vb}{vc}}}.\ \text{{If }} {va}H = {leg1}\text{{ {unit} and }} {vb}H = {leg2}\text{{ {unit}, "
+                rf"find }} {va}{vb}.",
+                "construction altitudes pythagorean",
+                rf"{hyp}\text{{ {unit}}}",
             )
         if mode == "construction_bisectors":
             half = construct_angle / 2

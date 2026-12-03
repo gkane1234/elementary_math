@@ -744,11 +744,7 @@ class HistogramReadFramework(StatisticsFramework):
             i = random.randint(0, max(0, len(bins) - 2))
             j = random.randint(i, len(bins) - 1)
             low, high = int(bins[i][0]), int(bins[j][1])
-            count = sum(
-                1
-                for v in values
-                if low <= v < high or (v == high and high == max(values))
-            )
+            count = _count_in_bin(values, low, high)
             prompt = (
                 f"\\text{{How many values fall in the combined interval }} [{low},\\ {high})\\text{{?}}\\\\"
                 f"{data_line}"
@@ -911,91 +907,213 @@ class SingleEventProbabilityFramework(StatisticsFramework):
 
 
 class CompoundIndependentProbabilityFramework(StatisticsFramework):
-    """Probability of two independent events both occurring."""
+    """Probability of compound independent or dependent events."""
 
     def build_metadata(self, settings: dict) -> dict[str, Any]:
         return {}
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
         include_answer = bool(settings.get("include_answer_key", False))
-        scenario = random.choice(["coin_die", "marbles", "spinner_coin", "two_dice"])
-        if scenario == "coin_die":
-            side = random.choice(["heads", "tails"])
-            die_event, die_prob = random.choice([
-                ("rolling an even number", Fraction(1, 2)),
-                ("rolling an odd number", Fraction(1, 2)),
-                ("rolling a number greater than 4", Fraction(2, 6)),
-                ("rolling a number less than 3", Fraction(2, 6)),
-                ("rolling a 6", Fraction(1, 6)),
-                ("rolling a number greater than 2", Fraction(4, 6)),
-            ])
-            prompt = (
-                f"\\text{{A fair coin is flipped and a fair die is rolled. "
-                f"What is the probability of getting {side} and {die_event}?}}"
-            )
-            probability = Fraction(1, 2) * die_prob
-            text = f"P({side} and {die_event})"
-        elif scenario == "spinner_coin":
-            sections = random.choice([4, 5, 6, 8])
-            target = random.randint(1, sections)
-            side = random.choice(["heads", "tails"])
-            prompt = (
-                f"\\text{{A fair coin is flipped and a spinner with {sections} equal sections "
-                f"(numbered 1 to {sections}) is spun. "
-                f"What is the probability of getting {side} and spinning a {target}?}}"
-            )
-            probability = Fraction(1, 2) * Fraction(1, sections)
-            text = f"P({side} and {target})"
-        elif scenario == "two_dice":
-            ev1, p1 = random.choice([
-                ("an even number", Fraction(1, 2)),
-                ("a number greater than 4", Fraction(1, 3)),
-                ("a 5 or 6", Fraction(1, 3)),
-                ("a number less than 5", Fraction(2, 3)),
-            ])
-            ev2, p2 = random.choice([
-                ("an odd number", Fraction(1, 2)),
-                ("a 3", Fraction(1, 6)),
-                ("a number greater than 2", Fraction(2, 3)),
-                ("a 1 or 2", Fraction(1, 3)),
-            ])
-            prompt = (
-                f"\\text{{Two fair six-sided dice are rolled. "
-                f"What is the probability of rolling {ev1} on the first die and {ev2} on the second die?}}"
-            )
-            probability = p1 * p2
-            text = f"P({ev1} and {ev2})"
-        else:
-            red = random.randint(2, 6)
-            blue = random.randint(2, 6)
-            green = random.randint(2, 6)
-            total = red + blue + green
-            c1, n1 = random.choice([("red", red), ("blue", blue), ("green", green)])
-            c2, n2 = random.choice([("red", red), ("blue", blue), ("green", green)])
-            if c1 == c2:
-                ask = f"drawing {c1} both times"
+        d = _stats_continuous_d(settings)
+        if d is None:
+            tier = str(settings.get("difficulty_tier", "medium")).strip().lower()
+            d = {"easy": 2.0, "medium": 10.0, "hard": 20.0}.get(tier, 8.0)
+
+        if d < 6.0:
+            scenario = random.choice(["coin_die", "spinner_coin", "marbles_replace"])
+            if scenario == "coin_die":
+                side = random.choice(["heads", "tails"])
+                die_event, die_prob = random.choice([
+                    ("rolling an even number", Fraction(1, 2)),
+                    ("rolling an odd number", Fraction(1, 2)),
+                    ("rolling a number greater than 4", Fraction(2, 6)),
+                    ("rolling a number less than 3", Fraction(2, 6)),
+                    ("rolling a 6", Fraction(1, 6)),
+                    ("rolling a number greater than 2", Fraction(4, 6)),
+                ])
+                prompt = (
+                    f"\\text{{A fair coin is flipped and a fair die is rolled. "
+                    f"What is the probability of getting {side} and {die_event}?}}"
+                )
+                probability = Fraction(1, 2) * die_prob
+                text = f"P({side} and {die_event})"
+            elif scenario == "spinner_coin":
+                sections = random.choice([4, 5, 6, 8])
+                target = random.randint(1, sections)
+                side = random.choice(["heads", "tails"])
+                prompt = (
+                    f"\\text{{A fair coin is flipped and a spinner with {sections} equal sections "
+                    f"(numbered 1 to {sections}) is spun. "
+                    f"What is the probability of getting {side} and spinning a {target}?}}"
+                )
+                probability = Fraction(1, 2) * Fraction(1, sections)
+                text = f"P({side} and {target})"
             else:
-                ask = f"drawing {c1} first and {c2} second"
-            prompt = (
-                f"\\text{{A bag has {red} red, {blue} blue, and {green} green marbles. "
-                f"You draw one marble, replace it, then draw again. "
-                f"What is the probability of {ask}?}}"
-            )
-            probability = Fraction(n1, total) * Fraction(n2, total)
-            text = f"P({c1} and {c2})"
+                red = random.randint(2, 5)
+                blue = random.randint(2, 5)
+                total = red + blue
+                c1, n1 = random.choice([("red", red), ("blue", blue)])
+                c2, n2 = random.choice([("red", red), ("blue", blue)])
+                ask = (
+                    f"drawing {c1} both times"
+                    if c1 == c2
+                    else f"drawing {c1} first and {c2} second"
+                )
+                prompt = (
+                    f"\\text{{A bag has {red} red and {blue} blue marbles. "
+                    f"You draw one marble, replace it, then draw again. "
+                    f"What is the probability of {ask}?}}"
+                )
+                probability = Fraction(n1, total) * Fraction(n2, total)
+                text = f"P({c1} and {c2})"
+        elif d < 14.0:
+            scenario = random.choice(["marbles_no_replace", "two_dice", "cards_no_replace"])
+            if scenario == "marbles_no_replace":
+                red = random.randint(3, 7)
+                blue = random.randint(3, 7)
+                green = random.randint(2, 6)
+                total = red + blue + green
+                counts = {"red": red, "blue": blue, "green": green}
+                c1 = random.choice(["red", "blue", "green"])
+                c2 = random.choice(["red", "blue", "green"])
+                n1 = counts[c1]
+                n2 = counts[c2] - (1 if c1 == c2 else 0)
+                ask = (
+                    f"drawing {c1} both times"
+                    if c1 == c2
+                    else f"drawing {c1} first and {c2} second"
+                )
+                prompt = (
+                    f"\\text{{A bag has {red} red, {blue} blue, and {green} green marbles. "
+                    f"Two marbles are drawn one at a time without replacement. "
+                    f"What is the probability of {ask}?}}"
+                )
+                probability = Fraction(n1, total) * Fraction(n2, total - 1)
+                text = f"P({c1} then {c2}, no replacement)"
+            elif scenario == "two_dice":
+                ev1, p1 = random.choice([
+                    ("an even number", Fraction(1, 2)),
+                    ("a number greater than 4", Fraction(1, 3)),
+                    ("a 5 or 6", Fraction(1, 3)),
+                    ("a number less than 5", Fraction(2, 3)),
+                ])
+                ev2, p2 = random.choice([
+                    ("an odd number", Fraction(1, 2)),
+                    ("a 3", Fraction(1, 6)),
+                    ("a number greater than 2", Fraction(2, 3)),
+                    ("a 1 or 2", Fraction(1, 3)),
+                ])
+                prompt = (
+                    f"\\text{{Two fair six-sided dice are rolled. "
+                    f"What is the probability of rolling {ev1} on the first die and {ev2} on the second die?}}"
+                )
+                probability = p1 * p2
+                text = f"P({ev1} and {ev2})"
+            else:
+                card_case = random.choice([
+                    ("two aces", Fraction(4, 52) * Fraction(3, 51)),
+                    ("two hearts", Fraction(13, 52) * Fraction(12, 51)),
+                    ("a king first and a queen second", Fraction(4, 52) * Fraction(4, 51)),
+                    ("two face cards", Fraction(12, 52) * Fraction(11, 51)),
+                ])
+                prompt = (
+                    f"\\text{{Two cards are drawn one at a time without replacement from a standard 52-card deck. "
+                    f"What is the probability of drawing {card_case[0]}?}}"
+                )
+                probability = card_case[1]
+                text = f"P({card_case[0]}, no replacement)"
+        else:
+            scenario = random.choice(["three_no_replace", "at_least_one", "three_stage_indep"])
+            if scenario == "three_no_replace":
+                red = random.randint(4, 8)
+                blue = random.randint(4, 8)
+                green = random.randint(3, 6)
+                total = red + blue + green
+                counts = {"red": red, "blue": blue, "green": green}
+                if random.choice([True, False]):
+                    c = random.choice(["red", "blue", "green"])
+                    n = counts[c]
+                    prompt = (
+                        f"\\text{{A bag has {red} red, {blue} blue, and {green} green marbles. "
+                        f"Three marbles are drawn in order without replacement. "
+                        f"What is the probability that all three are {c}?}}"
+                    )
+                    probability = (
+                        Fraction(n, total)
+                        * Fraction(n - 1, total - 1)
+                        * Fraction(n - 2, total - 2)
+                    )
+                    text = f"P(3 {c} without replacement)"
+                else:
+                    c1, c2, c3 = random.sample(["red", "blue", "green"], 3)
+                    prompt = (
+                        f"\\text{{A bag has {red} red, {blue} blue, and {green} green marbles. "
+                        f"Three marbles are drawn in order without replacement. "
+                        f"What is the probability of drawing {c1} first, {c2} second, and {c3} third?}}"
+                    )
+                    probability = (
+                        Fraction(counts[c1], total)
+                        * Fraction(counts[c2], total - 1)
+                        * Fraction(counts[c3], total - 2)
+                    )
+                    text = f"P({c1}, {c2}, {c3} without replacement)"
+            elif scenario == "at_least_one":
+                trials = random.choice([2, 3])
+                if random.choice([True, False]):
+                    target = random.randint(1, 6)
+                    prompt = (
+                        f"\\text{{A fair six-sided die is rolled {trials} times. "
+                        f"What is the probability of rolling at least one {target}?}}"
+                    )
+                    probability = Fraction(1, 1) - Fraction(5, 6) ** trials
+                    text = f"P(at least one {target} in {trials} rolls)"
+                else:
+                    sections = random.choice([4, 5, 6])
+                    prompt = (
+                        f"\\text{{A spinner with {sections} equal sections numbered 1 through {sections} "
+                        f"is spun {trials} times. What is the probability of landing on 1 at least once?}}"
+                    )
+                    probability = Fraction(1, 1) - Fraction(sections - 1, sections) ** trials
+                    text = f"P(at least one 1 in {trials} spins)"
+            else:
+                sections = random.choice([5, 6, 8, 10])
+                side = random.choice(["heads", "tails"])
+                die_ev, die_p = random.choice([
+                    ("a number greater than 4", Fraction(2, 6)),
+                    ("an even number", Fraction(3, 6)),
+                    ("a multiple of 3", Fraction(2, 6)),
+                ])
+                spin_ev, spin_p = random.choice([
+                    ("a 1", Fraction(1, sections)),
+                    ("an odd number", Fraction((sections + 1) // 2, sections)),
+                    ("a number at most 2", Fraction(2, sections)),
+                ])
+                prompt = (
+                    f"\\text{{A fair coin is flipped, a fair die is rolled, and a {sections}-section spinner "
+                    f"(numbered 1 to {sections}) is spun. "
+                    f"What is the probability of getting {side}, rolling {die_ev}, and spinning {spin_ev}?}}"
+                )
+                probability = Fraction(1, 2) * die_p * spin_p
+                text = f"P({side}, {die_ev}, {spin_ev})"
+
         answer = _format_probability(probability, settings) if include_answer else None
         return prompt, text, answer
 
 
 class CountingPrincipleFramework(StatisticsFramework):
-    """Basic counting principle: multiply numbers of choices."""
+    """Fundamental counting principle — scales from 2-stage to constrained multi-stage."""
 
     def build_metadata(self, settings: dict) -> dict[str, Any]:
         return {}
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
         include_answer = bool(settings.get("include_answer_key", False))
-        if random.choice([True, False]):
+        d = _stats_continuous_d(settings)
+        if d is None:
+            tier = str(settings.get("difficulty_tier", "medium")).strip().lower()
+            d = {"easy": 2.0, "medium": 10.0, "hard": 20.0}.get(tier, 8.0)
+
+        if d < 6.0:
             entrees = random.randint(3, 6)
             desserts = random.randint(2, 5)
             prompt = (
@@ -1004,39 +1122,184 @@ class CountingPrincipleFramework(StatisticsFramework):
             )
             result = entrees * desserts
             text = f"{entrees} x {desserts} outcomes"
+        elif d < 14.0:
+            if random.choice([True, False]):
+                shirts = random.randint(4, 8)
+                pants = random.randint(3, 6)
+                shoes = random.randint(2, 5)
+                prompt = (
+                    f"\\text{{A store sells {shirts} shirts, {pants} pairs of pants, and {shoes} pairs of shoes. "
+                    f"How many shirt-pants-shoes outfits are possible?}}"
+                )
+                result = shirts * pants * shoes
+                text = f"{shirts} x {pants} x {shoes} outcomes"
+            else:
+                apps = random.randint(3, 6)
+                mains = random.randint(4, 7)
+                drinks = random.randint(3, 5)
+                prompt = (
+                    f"\\text{{A lunch special includes 1 of {apps} appetizers, 1 of {mains} entrees, "
+                    f"and 1 of {drinks} drinks. How many different lunch specials can be ordered?}}"
+                )
+                result = apps * mains * drinks
+                text = f"{apps} x {mains} x {drinks} outcomes"
         else:
-            shirts = random.randint(3, 7)
-            pants = random.randint(2, 5)
-            shoes = random.randint(2, 4)
-            prompt = (
-                f"\\text{{A store sells {shirts} shirts, {pants} pants, and {shoes} pairs of shoes. "
-                f"How many shirt-pants-shoes outfits are possible?}}"
-            )
-            result = shirts * pants * shoes
-            text = f"{shirts} x {pants} x {shoes} outcomes"
+            variant = random.choice(["no_repeat_code", "alpha_digit_code", "four_stage"])
+            if variant == "no_repeat_code":
+                n_pool = random.randint(5, 9)
+                slots = random.choice([3, 4])
+                letters_end = chr(ord("A") + n_pool - 1)
+                prompt = (
+                    f"\\text{{How many {slots}-letter codes can be formed from the letters A through {letters_end} "
+                    f"if no letter may be repeated?}}"
+                )
+                result = 1
+                for k in range(slots):
+                    result *= n_pool - k
+                text = f"{n_pool}P{slots} codes"
+            elif variant == "alpha_digit_code":
+                n_letters = random.choice([2, 3])
+                n_digits = random.choice([2, 3])
+                letter_choices = random.choice([4, 5, 6, 8])
+                digit_choices = random.choice([5, 6, 8, 10])
+                letters_end = chr(ord("A") + letter_choices - 1)
+                digits_end = digit_choices - 1
+                if random.choice([True, False]):
+                    prompt = (
+                        f"\\text{{An ID code consists of {n_letters} letters from A–{letters_end} "
+                        f"followed by {n_digits} digits from 0–{digits_end}. "
+                        f"If repetition is allowed, how many codes are possible?}}"
+                    )
+                    result = (letter_choices ** n_letters) * (digit_choices ** n_digits)
+                    text = "code with repetition"
+                else:
+                    prompt = (
+                        f"\\text{{An ID code consists of {n_letters} distinct letters from A–{letters_end} "
+                        f"followed by {n_digits} distinct digits from 0–{digits_end}. "
+                        f"How many codes are possible?}}"
+                    )
+                    result = 1
+                    for k in range(n_letters):
+                        result *= letter_choices - k
+                    for k in range(n_digits):
+                        result *= digit_choices - k
+                    text = "code without repetition"
+            else:
+                colors = random.randint(4, 7)
+                sizes = random.randint(3, 5)
+                styles = random.randint(3, 6)
+                fabrics = random.randint(2, 4)
+                prompt = (
+                    f"\\text{{A jacket comes in {colors} colors, {sizes} sizes, {styles} styles, "
+                    f"and {fabrics} fabric options. How many distinct jackets are available?}}"
+                )
+                result = colors * sizes * styles * fabrics
+                text = f"{colors}x{sizes}x{styles}x{fabrics} outcomes"
         answer = str(result) if include_answer else None
         return prompt, text, answer
 
 
 class MutuallyExclusiveProbabilityFramework(StatisticsFramework):
-    """Probability of one of two mutually exclusive events."""
+    """Probability of mutually exclusive (D low) and overlapping/Venn (D mid/high) unions."""
 
     def build_metadata(self, settings: dict) -> dict[str, Any]:
         return {}
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
         include_answer = bool(settings.get("include_answer_key", False))
-        red = random.randint(2, 6)
-        blue = random.randint(2, 6)
-        green = random.randint(2, 6)
-        total = red + blue + green
-        color_a, color_b = random.sample(["red", "blue", "green"], 2)
-        counts = {"red": red, "blue": blue, "green": green}
-        favorable = counts[color_a] + counts[color_b]
-        prompt = (
-            f"\\text{{A bag has {red} red, {blue} blue, and {green} green marbles. "
-            f"What is the probability of drawing a {color_a} or {color_b} marble?}}"
-        )
-        probability = Fraction(favorable, total)
+        d = _stats_continuous_d(settings)
+        if d is None:
+            tier = str(settings.get("difficulty_tier", "medium")).strip().lower()
+            d = {"easy": 2.0, "medium": 10.0, "hard": 20.0}.get(tier, 8.0)
+
+        if d < 6.0:
+            red = random.randint(2, 6)
+            blue = random.randint(2, 6)
+            green = random.randint(2, 6)
+            total = red + blue + green
+            color_a, color_b = random.sample(["red", "blue", "green"], 2)
+            counts = {"red": red, "blue": blue, "green": green}
+            favorable = counts[color_a] + counts[color_b]
+            prompt = (
+                f"\\text{{A bag has {red} red, {blue} blue, and {green} green marbles. "
+                f"What is the probability of drawing a {color_a} or {color_b} marble?}}"
+            )
+            probability = Fraction(favorable, total)
+            text = f"P({color_a} or {color_b})"
+        elif d < 14.0:
+            if random.choice([True, False]):
+                suit = random.choice(["heart", "diamond", "club", "spade"])
+                rank_label, rank_total, overlap = random.choice([
+                    ("king", 4, 1),
+                    ("queen", 4, 1),
+                    ("ace", 4, 1),
+                    ("face card", 12, 3),
+                ])
+                prompt = (
+                    f"\\text{{One card is drawn from a standard 52-card deck. "
+                    f"What is the probability of drawing a {suit} or a {rank_label}?}}"
+                )
+                probability = Fraction(13 + rank_total - overlap, 52)
+                text = f"P({suit} or {rank_label})"
+            else:
+                n_max = random.choice([12, 15, 18, 20])
+                a_div, b_div = random.choice([(2, 3), (2, 5), (3, 4), (3, 5)])
+                favorable = sum(
+                    1 for k in range(1, n_max + 1) if k % a_div == 0 or k % b_div == 0
+                )
+                prompt = (
+                    f"\\text{{An integer is chosen at random from 1 to {n_max}. "
+                    f"What is the probability that it is divisible by {a_div} or divisible by {b_div}?}}"
+                )
+                probability = Fraction(favorable, n_max)
+                text = f"P(div by {a_div} or {b_div})"
+        else:
+            if random.choice([True, False]):
+                total = random.choice([24, 30, 36, 40, 48, 50])
+                both = random.randint(3, total // 4)
+                only_a = random.randint(4, total // 3)
+                only_b = random.randint(4, total // 3)
+                while only_a + only_b + both >= total:
+                    only_a = max(2, only_a - 1)
+                    only_b = max(2, only_b - 1)
+                count_a = only_a + both
+                count_b = only_b + both
+                ask_neither = random.choice([True, False])
+                if ask_neither:
+                    prompt = (
+                        f"\\text{{In a class of {total} students, {count_a} play soccer, "
+                        f"{count_b} play basketball, and {both} play both sports. "
+                        f"If one student is selected at random, what is the probability they play neither sport?}}"
+                    )
+                    probability = Fraction(total - (count_a + count_b - both), total)
+                    text = "P(neither)"
+                else:
+                    prompt = (
+                        f"\\text{{In a class of {total} students, {count_a} play soccer, "
+                        f"{count_b} play basketball, and {both} play both sports. "
+                        f"If one student is selected at random, what is the probability they play soccer or basketball?}}"
+                    )
+                    probability = Fraction(count_a + count_b - both, total)
+                    text = "P(soccer or basketball)"
+            else:
+                n_max = random.choice([24, 30, 36, 40, 48])
+                a_div, b_div = random.choice([(2, 3), (3, 4), (3, 5), (4, 6)])
+                favorable = sum(
+                    1 for k in range(1, n_max + 1) if k % a_div == 0 or k % b_div == 0
+                )
+                if random.choice([True, False]):
+                    prompt = (
+                        f"\\text{{An integer is chosen at random from 1 to {n_max}. "
+                        f"What is the probability that it is a multiple of {a_div} or a multiple of {b_div}?}}"
+                    )
+                    probability = Fraction(favorable, n_max)
+                    text = f"P(mult {a_div} or {b_div})"
+                else:
+                    prompt = (
+                        f"\\text{{An integer is chosen at random from 1 to {n_max}. "
+                        f"What is the probability that it is neither a multiple of {a_div} nor a multiple of {b_div}?}}"
+                    )
+                    probability = Fraction(n_max - favorable, n_max)
+                    text = f"P(neither mult {a_div} nor {b_div})"
         answer = _format_probability(probability, settings) if include_answer else None
-        return prompt, f"P({color_a} or {color_b})", answer
+        return prompt, text, answer

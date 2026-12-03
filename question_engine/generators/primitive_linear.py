@@ -567,6 +567,8 @@ def _graph_linear_equations(topic: str, settings: dict) -> list[Question]:
 
 
 def _graph_linear_inequality(topic: str, settings: dict) -> list[Question]:
+    from fractions import Fraction
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
     from question_engine.frameworks.graphing import (
         _half_plane_region,
         _linear_function_expr,
@@ -576,46 +578,92 @@ def _graph_linear_inequality(topic: str, settings: dict) -> list[Question]:
 
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
     last: dict[str, Any] = {"meta": {}}
+    flip_op = {"<": ">", ">": "<", "\\le": "\\ge", "\\ge": "\\le"}
+
+    def _std_form_latex(a: int, b: int, op: str, c: int) -> str:
+        x_term = "x" if a == 1 else ("-x" if a == -1 else f"{a}x")
+        abs_b = abs(b)
+        y_mag = "y" if abs_b == 1 else f"{abs_b}y"
+        y_part = f" + {y_mag}" if b > 0 else f" - {y_mag}"
+        return f"{x_term}{y_part} {op} {c}"
 
     def build() -> tuple[str, str, str | None]:
         ctx = build_context(
             settings,
-            [PRIM_NUMBERS, PRIM_VARIABLE, PRIM_INEQUALITIES],
+            [PRIM_NUMBERS, PRIM_VARIABLE, PRIM_EQUATIONS, PRIM_INEQUALITIES],
             policy=LINEAR_POLICY,
             leaf_id="graphing_linear_inequalities",
         )
-        line = sample_graphable_line(ctx)
-        for _ in range(8):
-            if not (line.b_std == 0 and line.a_std != 0):
-                break
+        op_si = ctx.rng.choice(["<", ">", "\\le", "\\ge"])
+        if d < 6.0:
             line = sample_graphable_line(ctx)
-        op = ctx.rng.choice(["<", ">", "\\le", "\\ge"])
-        rhs = slope_intercept_latex(line.m, line.b).replace("y = ", "")
-        latex = f"y {op} {rhs}"
-        answer = latex if include_answer_key else None
+            for _ in range(8):
+                if not (line.b_std == 0 and line.a_std != 0):
+                    break
+                line = sample_graphable_line(ctx)
+            m_frac, b_frac = line.m, line.b
+            rhs = slope_intercept_latex(m_frac, b_frac).replace("y = ", "")
+            prompt_ineq = f"y {op_si} {rhs}"
+            answer_ineq = prompt_ineq
+        elif d < 14.0:
+            if ctx.rng.random() < 0.55:
+                den = ctx.rng.choice([2, 3, 4])
+                num = ctx.rng.choice([n for n in range(-5, 6) if n != 0 and n % den != 0])
+                m_frac = Fraction(num, den)
+                b_frac = Fraction(ctx.rng.choice([n for n in range(-5, 6) if n != 0]))
+                rhs = slope_intercept_latex(m_frac, b_frac).replace("y = ", "")
+                prompt_ineq = f"y {op_si} {rhs}"
+                answer_ineq = prompt_ineq
+            else:
+                a_c = ctx.rng.choice([1, 2, 3, 4])
+                b_c = ctx.rng.choice([1, 2, 3, 4])
+                b_int = ctx.rng.choice([n for n in range(-5, 6) if n != 0])
+                c_c = b_c * b_int
+                m_frac = Fraction(-a_c, b_c)
+                b_frac = Fraction(b_int)
+                rhs = slope_intercept_latex(m_frac, b_frac).replace("y = ", "")
+                prompt_ineq = _std_form_latex(a_c, b_c, op_si, c_c)
+                answer_ineq = f"y {op_si} {rhs}"
+        else:
+            # High D: standard form with negative y-coefficient (sign flip when isolating y).
+            a_c = ctx.rng.choice([1, 2, 3, 4, 5])
+            b_pos = ctx.rng.choice([2, 3, 4, 5])
+            b_c = -b_pos
+            b_int = ctx.rng.choice([n for n in range(-6, 7) if n != 0])
+            c_c = b_c * b_int
+            # a_c * x + b_c * y (op_std) c_c  <==>  y (flip(op_std)) (-a_c/b_c)x + (c_c/b_c)
+            op_std = flip_op[op_si]
+            m_frac = Fraction(-a_c, b_c)
+            b_frac = Fraction(b_int)
+            rhs = slope_intercept_latex(m_frac, b_frac).replace("y = ", "")
+            prompt_ineq = _std_form_latex(a_c, b_c, op_std, c_c)
+            answer_ineq = f"y {op_si} {rhs}"
+
+        answer = answer_ineq if include_answer_key else None
         meta: dict[str, Any] = {
             **ctx.metadata(),
             "primitive_engine": "graph_linear_inequality",
             "skeleton_pattern": "GraphLinearIneq",
         }
         try:
-            m = float(line.m)
-            b = float(line.b)
+            m = float(m_frac)
+            b = float(b_frac)
             spec = _plane_spec(
                 settings,
                 slope=m,
                 y_intercept=b,
                 functions=[_linear_function_expr(m, b)],
-                regions=[_half_plane_region(m, b, op)],
+                regions=[_half_plane_region(m, b, op_si)],
             )
             meta.update(coordinate_plane_metadata(spec, settings, prompt="blank"))
         except Exception:
             pass
         last["meta"] = meta
         return (
-            f"\\text{{Graph the inequality: }} {latex}",
-            f"Graph the inequality: {latex}",
+            f"\\text{{Graph the inequality: }} {prompt_ineq}",
+            f"Graph the inequality: {prompt_ineq}",
             answer,
         )
 

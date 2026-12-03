@@ -883,11 +883,41 @@ class PlottingPointsFramework(QuestionFramework):
         self._last_point: tuple[float, float] | None = None
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
-        x, y = _system_solution(settings)
-        self._last_point = (float(x), float(y))
-        prompt = f"({x}, {y})"
-        answer = f"({x}, {y})"
-        return prompt, f"({x}, {y})", answer
+        from question_engine.frameworks.difficulty_budget import settings_difficulty
+
+        has_explicit_coords = "coord_min" in settings or "coord_max" in settings
+        if has_explicit_coords or ("difficulty" not in settings and "difficulty_tier" not in settings):
+            x, y = _system_solution(settings)
+            self._last_point = (float(x), float(y))
+            prompt = f"({x}, {y})"
+            return prompt, prompt, prompt
+
+        d = settings_difficulty(settings, default=6.0)
+        if d < 6.0:
+            x = random.randint(1, 6)
+            y = random.randint(1, 6)
+            self._last_point = (float(x), float(y))
+            prompt = f"({x}, {y})"
+            return prompt, prompt, prompt
+        if d < 14.0:
+            x = random.randint(-8, 8)
+            y = random.randint(-8, 8)
+            if x >= 0 and y >= 0:
+                if random.choice([True, False]):
+                    x = -random.randint(1, 8)
+                else:
+                    y = -random.randint(1, 8)
+            self._last_point = (float(x), float(y))
+            prompt = f"({x}, {y})"
+            return prompt, prompt, prompt
+        # High D: wider signed grid including half-unit coordinates.
+        hx = random.choice([k for k in range(-19, 20) if k % 2 != 0]) / 2.0
+        hy = random.randint(-10, 10)
+        if random.choice([True, False]):
+            hx, hy = float(hy), hx
+        self._last_point = (float(hx), float(hy))
+        prompt = f"({hx:g}, {hy:g})"
+        return prompt, prompt, prompt
 
     def build_metadata(self, settings: dict) -> dict[str, Any]:
         return {}
@@ -1091,7 +1121,7 @@ class ContinuousRelationsFramework(QuestionFramework):
 
 
 class EvaluatingGraphingFunctionsFramework(QuestionFramework):
-    """Evaluate a linear function at a given value."""
+    """Evaluate a linear function at a given value, scaling with continuous D."""
 
     instruction_latex = r"\text{Evaluate.}"
     instruction_text = "Evaluate."
@@ -1100,15 +1130,88 @@ class EvaluatingGraphingFunctionsFramework(QuestionFramework):
         self._last_plane_spec: CoordinatePlaneSpec | None = None
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
-        m = _random_slope(settings)
-        b = _random_intercept(settings)
-        x = _random_coord(settings)
-        value = m * x + b
-        fn = _slope_intercept_latex(m, b).replace("y =", "f(x) =")
-        prompt = f"\\text{{Given }} {fn}, \\text{{ find }} f({x})."
-        answer = str(value)
-        self._last_plane_spec = _plane_spec(settings, points=[(x, value)], slope=m, y_intercept=b)
-        return prompt, f"f({x})", answer
+        from fractions import Fraction
+        from question_engine.frameworks.difficulty_budget import settings_difficulty
+        from ..generators.utils import frac_latex
+
+        has_explicit = any(
+            k in settings
+            for k in ("slope_min", "slope_max", "intercept_min", "intercept_max", "coord_min", "coord_max")
+        )
+        if has_explicit or ("difficulty" not in settings and "difficulty_tier" not in settings):
+            m = _random_slope(settings)
+            b = _random_intercept(settings)
+            x = _random_coord(settings)
+            value = m * x + b
+            fn = _slope_intercept_latex(m, b).replace("y =", "f(x) =")
+            prompt = f"\\text{{Given }} {fn}, \\text{{ find }} f({x})."
+            answer = str(value)
+            self._last_plane_spec = _plane_spec(settings, points=[(x, value)], slope=m, y_intercept=b)
+            return prompt, f"f({x})", answer
+
+        d = settings_difficulty(settings, default=6.0)
+        if d < 6.0:
+            m = random.randint(1, 4)
+            b = random.randint(-4, 4)
+            x = random.randint(1, 5)
+            value = m * x + b
+            fn = _slope_intercept_latex(m, b).replace("y =", "f(x) =")
+            prompt = f"\\text{{Given }} {fn}, \\text{{ find }} f({x})."
+            answer = str(value)
+            self._last_plane_spec = _plane_spec(settings, points=[(x, value)], slope=m, y_intercept=b)
+            return prompt, f"f({x})", answer
+
+        if d < 14.0:
+            m = random_int_range(-6, 6, exclude={0, 1})
+            b = random_int_range(-9, 9, exclude={0})
+            x = random_int_range(-6, 6, exclude={0, 1})
+            if x > 0:
+                x = -x
+            value = m * x + b
+            fn = _slope_intercept_latex(m, b).replace("y =", "f(x) =")
+            if random.choice([True, False]):
+                prompt = f"\\text{{Given }} {fn}, \\text{{ find }} f({x})."
+                answer = str(value)
+                text = f"f({x})"
+            else:
+                prompt = f"\\text{{Given }} {fn}, \\text{{ find }} x \\text{{ when }} f(x) = {value}."
+                answer = str(x)
+                text = f"solve f(x)={value}"
+            self._last_plane_spec = _plane_spec(settings, points=[(x, value)], slope=m, y_intercept=b)
+            return prompt, text, answer
+
+        # High D: fractional slope or fractional input / inverse evaluation.
+        den = random.choice([2, 3, 4, 5])
+        num_choices = [n for n in range(-7, 8) if n != 0 and n % den != 0]
+        num = random.choice(num_choices)
+        m_frac = Fraction(num, den)
+        b_int = random_int_range(-9, 9, exclude={0})
+        sign_b = f" + {b_int}" if b_int > 0 else f" - {abs(b_int)}"
+        fn_latex = f"f(x) = {frac_latex(m_frac)}x{sign_b}"
+        if random.choice([True, False]):
+            x_val = random_int_range(-8, 8, exclude={0})
+            y_frac = m_frac * x_val + b_int
+            prompt = f"\\text{{Given }} {fn_latex}, \\text{{ find }} f({x_val})."
+            answer = frac_latex(y_frac)
+            self._last_plane_spec = _plane_spec(
+                settings,
+                points=[(float(x_val), float(y_frac))],
+                slope=float(m_frac),
+                y_intercept=float(b_int),
+            )
+            return prompt, f"f({x_val})", answer
+        k = random_int_range(-4, 4, exclude={0})
+        x_sol = den * k
+        y_val = int(m_frac * x_sol + b_int)
+        prompt = f"\\text{{Given }} {fn_latex}, \\text{{ find }} x \\text{{ when }} f(x) = {y_val}."
+        answer = str(x_sol)
+        self._last_plane_spec = _plane_spec(
+            settings,
+            points=[(float(x_sol), float(y_val))],
+            slope=float(m_frac),
+            y_intercept=float(b_int),
+        )
+        return prompt, f"solve f(x)={y_val}", answer
 
     def build_metadata(self, settings: dict) -> dict[str, Any]:
         return question_metadata(function_family="linear")

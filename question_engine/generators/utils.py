@@ -220,6 +220,16 @@ def pick_quadratic_leading_coef(
     return random.randint(1, hi)
 
 
+def simplified_sqrt_latex(n: int) -> str:
+    """Return exact simplified LaTeX for ``sqrt(n)`` (e.g. 20 -> ``2\\sqrt{5}``)."""
+    from packages.polynomial_core import Polynomial, square_root_latex
+
+    if n <= 0:
+        return "0"
+    coeff, rad = Polynomial.simplify_square_root(int(n))
+    return square_root_latex(coeff, rad)
+
+
 # Backward-compatible aliases used by generators/basic.py
 _frac_latex = frac_latex
 _random_fraction = random_fraction

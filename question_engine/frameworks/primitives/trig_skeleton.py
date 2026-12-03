@@ -25,6 +25,7 @@ or ``skeleton_pattern`` = ``trig_factoring_equations``.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -51,9 +52,9 @@ CATALOG_NAME = "precalculus_trig_identities"
 
 # form_id → construction knobs
 _FORM_KNOBS: dict[str, dict[str, Any]] = {
-    "pythagorean_basic": {"family": "pythagorean", "min_steps": 1, "max_steps": 2},
-    "reciprocal_quotient": {"family": "reciprocal", "min_steps": 1, "max_steps": 1},
-    "verify_fundamental": {"family": "verify", "min_steps": 1, "max_steps": 2},
+    "pythagorean_basic": {"family": "pythagorean", "min_steps": 1, "max_steps": 3},
+    "reciprocal_quotient": {"family": "reciprocal", "min_steps": 1, "max_steps": 3},
+    "verify_fundamental": {"family": "verify", "min_steps": 1, "max_steps": 3},
 }
 
 _LEGACY_PATTERNS = {
@@ -125,7 +126,35 @@ _COMPOUND: tuple[TrigRule, ...] = (
         r"\cos \theta",
         "reciprocal",
         "cot_over_csc",
-        steps=1,
+        steps=2,
+    ),
+    TrigRule(
+        r"\frac{\tan \theta}{\sec \theta}",
+        r"\sin \theta",
+        "reciprocal",
+        "tan_over_sec",
+        steps=2,
+    ),
+    TrigRule(
+        r"\frac{\sec \theta}{\csc \theta}",
+        r"\tan \theta",
+        "reciprocal",
+        "sec_over_csc",
+        steps=2,
+    ),
+    TrigRule(
+        r"\frac{\tan \theta + \cot \theta}{\sec \theta \csc \theta}",
+        "1",
+        "reciprocal",
+        "tan_plus_cot_over_sec_csc",
+        steps=3,
+    ),
+    TrigRule(
+        r"\frac{\csc \theta}{\cot \theta + \tan \theta}",
+        r"\cos \theta",
+        "reciprocal",
+        "csc_over_cot_plus_tan",
+        steps=3,
     ),
     TrigRule(
         r"\csc \theta \cos \theta \tan \theta",
@@ -147,6 +176,20 @@ _COMPOUND: tuple[TrigRule, ...] = (
         "pythagorean",
         "cos2_csc2",
         steps=2,
+    ),
+    TrigRule(
+        r"\sec^2 \theta - \sin^2 \theta \sec^2 \theta",
+        "1",
+        "pythagorean",
+        "sec2_minus_sin2_sec2",
+        steps=3,
+    ),
+    TrigRule(
+        r"\frac{\sin \theta}{1 + \cos \theta} + \frac{1 + \cos \theta}{\sin \theta}",
+        r"2\csc \theta",
+        "pythagorean",
+        "pyth_sum_two_csc",
+        steps=3,
     ),
 )
 
@@ -315,6 +358,26 @@ def _scale_expr(expr: str, coeff: int) -> tuple[str, str]:
     return wrapped, text
 
 
+def _scale_answer(expr: str, coeff: int) -> tuple[str, str]:
+    """Scale a simplified trig answer cleanly without leaving unsimplified ``3(1)`` or ``2(2\\csc\\theta)``."""
+    if coeff == 1:
+        return _scale_expr(expr, 1)
+    stripped = expr.strip()
+    if stripped.isdigit():
+        val = str(int(stripped) * coeff)
+        return val, val
+    lead_num = re.fullmatch(r"(\d+)\s*(\\[a-zA-Z].*)", stripped)
+    if lead_num:
+        prod = int(lead_num.group(1)) * coeff
+        tail = lead_num.group(2)
+        tex = f"{prod}{tail}"
+        return tex, tex.replace(r"\theta", "theta").replace("\\", "")
+    if stripped.startswith("\\") and "+" not in stripped and "-" not in stripped and not stripped.startswith(r"\frac"):
+        tex = f"{coeff}{stripped}"
+        return tex, tex.replace(r"\theta", "theta").replace("\\", "")
+    return _scale_expr(expr, coeff)
+
+
 def _package_prompt(mode: Mode, expr: str, *, rhs: str | None = None) -> tuple[str, str]:
     plain = (
         expr.replace(r"\sin", "sin")
@@ -391,6 +454,16 @@ def sample_trig_rewrite_item(
 
     pool = _rules_for_family(family, format_tier=ft)
     eligible = [r for r in pool if r.steps <= max_steps]
+    if ft >= 2:
+        harder = [r for r in eligible if r.steps >= 3]
+        if not harder:
+            harder = [r for r in eligible if r.steps >= 2]
+        if harder:
+            eligible = harder
+    elif ft == 1:
+        harder = [r for r in eligible if r.steps >= 2]
+        if harder:
+            eligible = harder
     if not eligible:
         eligible = list(pool) or list(_PYTHAGOREAN)
     rule = ctx.rng.choice(eligible)
@@ -400,7 +473,7 @@ def sample_trig_rewrite_item(
         coeff = ctx.rng.choice([2, 3])
 
     prompt_expr, prompt_plain = _scale_expr(rule.prompt, coeff)
-    answer_expr, answer_plain = _scale_expr(rule.answer, coeff)
+    answer_expr, answer_plain = _scale_answer(rule.answer, coeff)
 
     mode: Mode = "simplify"
     if family == "verify" or (form_id == "verify_fundamental" and d >= 8.0):
@@ -413,9 +486,7 @@ def sample_trig_rewrite_item(
         ans_l, ans_t = prompt_expr, prompt_plain
     elif mode == "verify":
         pl, pt = _package_prompt("verify", rule.prompt, rhs=rule.answer)
-        ans_l, ans_t = rule.answer, answer_plain
-        if coeff != 1:
-            ans_l, ans_t = _scale_expr(rule.answer, coeff)[0], _scale_expr(rule.answer, coeff)[1]
+        ans_l, ans_t = _scale_answer(rule.answer, 1)
     else:
         pl, pt = _package_prompt("simplify", prompt_expr)
         ans_l, ans_t = answer_expr, answer_plain

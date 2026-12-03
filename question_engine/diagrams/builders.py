@@ -518,6 +518,7 @@ def triangle_figure(
     missing: str | None = None,
     side_labels: dict[str, str] | None = None,
     right_angle_at: str | None = None,
+    show_angles: bool = True,
     kind: str = "triangle",
     rotation_deg: float = 0.0,
     reflect: bool = False,
@@ -559,9 +560,10 @@ def triangle_figure(
             )
         )
 
-    mark(a_lbl, b_lbl, c_lbl, ang_a, missing == a_lbl)
-    mark(b_lbl, a_lbl, c_lbl, ang_b, missing == b_lbl)
-    mark(c_lbl, a_lbl, b_lbl, ang_c, missing == c_lbl)
+    if show_angles:
+        mark(a_lbl, b_lbl, c_lbl, ang_a, missing == a_lbl)
+        mark(b_lbl, a_lbl, c_lbl, ang_b, missing == b_lbl)
+        mark(c_lbl, a_lbl, b_lbl, ang_c, missing == c_lbl)
 
     if side_labels:
         # Midpoint labels for sides keyed as "AB", "BC", "CA"

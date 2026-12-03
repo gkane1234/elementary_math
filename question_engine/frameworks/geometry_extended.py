@@ -35,6 +35,7 @@ from ..diagrams import (
     kite_figure,
     parallel_lines_transversal_figure,
     parallelogram_figure,
+    polygon_figure,
     rectangle_figure,
     rhombus_figure,
     right_triangle_figure,
@@ -996,7 +997,16 @@ class ClassifyingTrianglesFramework(GeometryFramework):
                 f"\\text{{A triangle has side lengths }} {sides[0]},\\ {sides[1]},\\ {sides[2]}.\\ "
                 f"\\text{{Classify the triangle as acute, right, or obtuse.}}"
             )
-            fig = triangle_figure(labels, angles)
+            fig = triangle_figure(
+                labels,
+                angles,
+                show_angles=False,
+                side_labels={
+                    f"{labels[1]}{labels[2]}": str(sides[0]),
+                    f"{labels[0]}{labels[2]}": str(sides[1]),
+                    f"{labels[0]}{labels[1]}": str(sides[2]),
+                },
+            )
             self._last = {"figure": fig, "labels": labels}
             return prompt, f"classify triangle by converse {answer}", answer
 
@@ -1014,7 +1024,7 @@ class ClassifyingTrianglesFramework(GeometryFramework):
             f"{a1}^\\circ \\text{{ and }} {a2}^\\circ.\\ "
             f"\\text{{Classify the triangle as acute, right, or obtuse.}}"
         )
-        fig = triangle_figure(labels, (a1, a2, a3))
+        fig = triangle_figure(labels, (a1, a2, a3), missing=labels[2])
         self._last = {"figure": fig, "labels": labels}
         return prompt, f"classify triangle missing angle {answer}", answer
 
@@ -3057,11 +3067,19 @@ class RemainingGeometryFramework(GeometryFramework):
             # High D: inverse centroid — given two vertices and centroid G, find the third vertex.
             gx, gy = random.randint(-5, 5), random.randint(-5, 5)
             x1, y1 = random.randint(-8, 8), random.randint(-8, 8)
+            while (x1, y1) == (gx, gy):
+                x1, y1 = random.randint(-8, 8), random.randint(-8, 8)
             x2, y2 = random.randint(-8, 8), random.randint(-8, 8)
             x3, y3 = 3 * gx - x1 - x2, 3 * gy - y1 - y2
-            while (x2 - x1) * (y3 - y1) == (y2 - y1) * (x3 - x1):
-                x2 += 1
-                x3 = 3 * gx - x1 - x2
+            for _ in range(30):
+                if (x2 - x1) * (y3 - y1) != (y2 - y1) * (x3 - x1):
+                    break
+                x2, y2 = random.randint(-8, 8), random.randint(-8, 8)
+                x3, y3 = 3 * gx - x1 - x2, 3 * gy - y1 - y2
+            else:
+                # Perpendicular offset from (gx - x1, gy - y1) is guaranteed non-collinear since (x1, y1) != (gx, gy).
+                x2, y2 = x1 - (gy - y1), y1 + (gx - x1)
+                x3, y3 = 3 * gx - x1 - x2, 3 * gy - y1 - y2
             return (
                 f"\\text{{A triangle has vertices }} ({x1},{y1}) \\text{{ and }} ({x2},{y2}) "
                 f"\\text{{ and centroid }} ({gx},{gy}).\\ \\text{{Find the third vertex.}}",
@@ -3085,12 +3103,17 @@ class RemainingGeometryFramework(GeometryFramework):
                     kind,
                 )
             if d < 14.0:
+                asymmetric_kite = polygon_figure(
+                    [("A", 0.0, 1.8), ("B", 1.1, 0.5), ("C", 0.0, -1.6), ("D", -1.1, 0.5)],
+                    kind="kite",
+                    fill="#dbeafe",
+                )
                 diag_cases = [
                     ("rectangle", "Its diagonals are congruent and bisect each other, but are not perpendicular.", parallelogram_figure(8, 4, show_dimensions=False, kind="rectangle")),
                     ("rhombus", "Its diagonals are perpendicular bisectors of each other, but are not congruent.", parallelogram_figure(6, 6, show_dimensions=False, kind="rhombus")),
                     ("square", "Its diagonals are congruent and are perpendicular bisectors of each other.", parallelogram_figure(6, 6, show_dimensions=False, kind="rectangle")),
                     ("isosceles trapezoid", "It has exactly one pair of parallel sides and congruent diagonals.", trapezoid_figure(8, 4, 4, show_dimensions=False)),
-                    ("kite", "It has two pairs of congruent adjacent sides, no opposite sides congruent, and perpendicular diagonals.", parallelogram_figure(6, 4, show_dimensions=False, kind="rhombus")),
+                    ("kite", "It has two pairs of congruent adjacent sides, no opposite sides congruent, and perpendicular diagonals.", asymmetric_kite),
                 ]
                 kind, desc, fig = random.choice(diag_cases)
                 self._last = {"figure": fig, "labels": ["A", "B", "C", "D"]}
@@ -3106,7 +3129,8 @@ class RemainingGeometryFramework(GeometryFramework):
                 ("rectangle", [(ox, oy), (ox + 6, oy), (ox + 6, oy + 3), (ox, oy + 3)], parallelogram_figure(8, 4, show_dimensions=False, kind="rectangle")),
                 ("rhombus", [(ox, oy), (ox + 3, oy + 4), (ox + 8, oy + 4), (ox + 5, oy)], parallelogram_figure(6, 6, show_dimensions=False, kind="rhombus")),
                 ("parallelogram", [(ox, oy), (ox + 5, oy), (ox + 7, oy + 3), (ox + 2, oy + 3)], parallelogram_figure(8, 4, show_dimensions=False, kind="parallelogram")),
-                ("trapezoid", [(ox, oy), (ox + 6, oy), (ox + 5, oy + 3), (ox + 1, oy + 3)], trapezoid_figure(8, 5, 4, show_dimensions=False)),
+                ("isosceles trapezoid", [(ox, oy), (ox + 6, oy), (ox + 5, oy + 3), (ox + 1, oy + 3)], trapezoid_figure(8, 4, 4, show_dimensions=False)),
+                ("trapezoid", [(ox, oy), (ox + 6, oy), (ox + 5, oy + 3), (ox + 2, oy + 3)], trapezoid_figure(8, 5, 4, show_dimensions=False)),
             ]
             kind, pts, fig = random.choice(coord_cases)
             self._last = {"figure": fig, "labels": ["A", "B", "C", "D"]}
@@ -3505,17 +3529,22 @@ class RemainingGeometryFramework(GeometryFramework):
                     "intersecting chords exact fraction",
                     frac_latex(ans_f),
                 )
-            # High D: algebraic intersecting chords a(x + k) = c * d.
-            x_val = random.randint(4, 12)
-            k = random.randint(2, 7)
-            a = random.choice([3, 4, 5, 6])
-            prod = a * (x_val + k)
-            divisors = [
-                c for c in range(2, prod)
-                if prod % c == 0 and c != a and (prod // c) != a and c <= 15
-            ]
-            c = random.choice(divisors) if divisors else 2
-            d_seg = prod // c
+            # High D: algebraic intersecting chords a(x + k) = c * d (always exact integer factorization).
+            x_val, k, a, c, d_seg = 6, 4, 3, 5, 6
+            for _ in range(50):
+                cand_x = random.randint(4, 12)
+                cand_k = random.randint(2, 7)
+                cand_a = random.choice([3, 4, 5, 6])
+                prod = cand_a * (cand_x + cand_k)
+                divisors = [
+                    div for div in range(2, prod)
+                    if prod % div == 0 and div != cand_a and (prod // div) != cand_a and div <= 15
+                ]
+                if divisors:
+                    x_val, k, a = cand_x, cand_k, cand_a
+                    c = random.choice(divisors)
+                    d_seg = prod // c
+                    break
             return (
                 f"\\text{{Two chords intersect inside a circle. One chord has segments }} {a} "
                 f"\\text{{ and }} x + {k}\\text{{; the other has segments }} {c} \\text{{ and }} {d_seg}.\\ "

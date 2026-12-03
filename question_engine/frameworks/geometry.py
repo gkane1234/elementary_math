@@ -720,7 +720,7 @@ class ClassifyingAnglesFramework(GeometryFramework):
                     f"\\text{{ as acute, right, obtuse, or straight.}}"
                 )
             sample = sample_figure_from_settings(
-                "angle_rays", settings, measure_deg=float(angle), show_measure=True
+                "angle_rays", settings, measure_deg=float(angle), show_measure=False
             )
             base_deg = float(sample.params.get("base_deg", 15.0))
             answer = _classify_angle(angle)
@@ -735,7 +735,7 @@ class ClassifyingAnglesFramework(GeometryFramework):
                 vertex,
                 p2,
                 float(angle),
-                show_measure=True,
+                show_measure=(d < 14.0),
                 kind="classifying_angle",
                 base_deg=base_deg,
             ),

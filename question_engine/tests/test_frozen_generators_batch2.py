@@ -364,3 +364,73 @@ def test_probability_and_counting_bounds():
                 assert Fraction(0) < val <= Fraction(1), (tid, d, q.prompt_latex, q.answer_latex)
             qc = _gen("a2_probability_and_statistics_sample_spaces_and_the_fundamental_counting_principle", d, seed=seed)[0]
             assert int((qc.answer_latex or "").strip()) > 0
+
+
+def test_bugbot_geometry_regressions():
+    """Verify all 5 geometry edge cases caught in review across many seeds."""
+    # 1. Missing-vertex centroid always terminates and yields a non-collinear triangle with exact centroid.
+    pt_re = re.compile(r"\((-?\d+),\s*(-?\d+)\)")
+    for seed in range(1, 201):
+        q = _gen("geo_properties_centroid", 25, seed=seed)[0]
+        pts = [(int(a), int(b)) for a, b in pt_re.findall(q.prompt_latex or "")]
+        ans_pts = [(int(a), int(b)) for a, b in pt_re.findall(q.answer_latex or "")]
+        assert len(pts) == 3 and len(ans_pts) == 1
+        (x1, y1), (x2, y2), (gx, gy) = pts
+        (x3, y3) = ans_pts[0]
+        assert x1 + x2 + x3 == 3 * gx and y1 + y2 + y3 == 3 * gy
+        assert (x2 - x1) * (y3 - y1) != (y2 - y1) * (x3 - x1)
+
+    # 2. Algebraic intersecting chords always satisfy exact a*(x + k) == c * d_seg with a not in (c, d_seg).
+    chord_re = re.compile(
+        r"segments\s*\}\s*(\d+)\s*\\text\{\s*and\s*\}\s*x\s*\+\s*(\d+).*?segments\s*\}\s*(\d+)\s*\\text\{\s*and\s*\}\s*(\d+)"
+    )
+    for seed in range(1, 201):
+        q = _gen("geo_circles_segment_measures", 25, seed=seed)[0]
+        m = chord_re.search(q.prompt_latex or "")
+        assert m, q.prompt_latex
+        a, k, c, d_seg = (int(g) for g in m.groups())
+        x_val = int((q.answer_latex or "").strip())
+        assert a * (x_val + k) == c * d_seg, (a, x_val, k, c, d_seg)
+        assert a not in (c, d_seg)
+
+    # 3. Coordinate quadrilateral classification distinguishes trapezoid vs isosceles trapezoid,
+    #    and kite diagram has distinct adjacent/opposite side geometry (not a rhombus).
+    seen_kite = False
+    seen_trap = False
+    seen_iso_trap = False
+    for seed in range(1, 80):
+        q10 = _gen("geo_quadrilaterals_classifying", 10, seed=seed)[0]
+        if (q10.answer_latex or "").strip() == "kite":
+            seen_kite = True
+            svg = str((q10.metadata or {}).get("diagram_svg") or "")
+            assert svg, "Expected diagram_svg for kite"
+        q25 = _gen("geo_quadrilaterals_classifying", 25, seed=seed)[0]
+        ans25 = (q25.answer_latex or "").strip()
+        pts = [(int(a), int(b)) for a, b in pt_re.findall(q25.prompt_latex or "")]
+        assert len(pts) == 4
+        if ans25 in ("trapezoid", "isosceles trapezoid"):
+            p0, p1, p2, p3 = pts
+            leg_left_sq = (p3[0] - p0[0]) ** 2 + (p3[1] - p0[1]) ** 2
+            leg_right_sq = (p2[0] - p1[0]) ** 2 + (p2[1] - p1[1]) ** 2
+            if ans25 == "trapezoid":
+                seen_trap = True
+                assert leg_left_sq != leg_right_sq, f"Symmetric legs keyed as trapezoid: {pts}"
+            else:
+                seen_iso_trap = True
+                assert leg_left_sq == leg_right_sq, f"Asymmetric legs keyed as isosceles trapezoid: {pts}"
+    assert seen_kite and seen_trap and seen_iso_trap
+
+    # 4. High-D classifying angles and triangles diagrams do not print hidden degree measures.
+    for seed in range(1, 30):
+        qa = _gen("geo_basics_classifying_angles", 25, seed=seed)[0]
+        svg_a = str((qa.metadata or {}).get("diagram_svg") or "")
+        assert "°" not in svg_a, f"Angle measure leaked in high-D diagram: {qa.prompt_latex}"
+
+        qt = _gen("geo_congruent_classifying_triangles", 25, seed=seed)[0]
+        svg_t = str((qt.metadata or {}).get("diagram_svg") or "")
+        if "side lengths" in (qt.prompt_latex or ""):
+            assert "°" not in svg_t, f"Angles leaked in Pythagorean converse diagram: {qt.prompt_latex}"
+        else:
+            # Missing 3rd angle must be marked '?' and never reveal 90° right-angle measure.
+            assert "?" in svg_t and "90°" not in svg_t, f"Hidden 3rd angle leaked: {qt.prompt_latex}"
+

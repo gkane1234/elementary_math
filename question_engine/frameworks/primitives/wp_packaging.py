@@ -1160,6 +1160,7 @@ def _fill_ineq_budget(
         units = "miles"
         variant = "car_rental"
     elif flavor == "tablets":
+        op = r"\le"
         latex, text = compose_story(
             f"{name} has ${cap} to buy tablets that cost ${price} each, plus a "
             f"${fee} delivery fee. How many tablets can {name} buy?"

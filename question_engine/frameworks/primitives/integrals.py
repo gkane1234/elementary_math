@@ -3026,22 +3026,25 @@ def _sample_trig_sub(
         )
         sub = "sec"
     elif family == "pow_3_2_a2_minus":
-        # OpenStax: ∫ (a²−x²)^{3/2} dx after x=a sinθ
+        # OpenStax: ∫ (a²−u²)^{3/2} du = (u/8)(5a²−2u²)√(a²−u²) + (3a⁴/8)arcsin(u/a)
         power = Fraction(3, 2)
-        c_arc = frac_latex(Fraction(a2_i * a2_i, 8))
+        c_arc = frac_latex(Fraction(3 * a2_i * a2_i, 8))
+        five_a2 = str(5 * a2_i)
         prompt = rf"\int \left({a2}-{u2}\right)^{{\frac{{3}}{{2}}}}\,d{var}"
         answer = _plus_c(
-            rf"\frac{{{u_disp}}}{{8}}\left(2{u2}+{a2}\right)\sqrt{{{a2}-{u2}}}"
+            rf"\frac{{{u_disp}}}{{8}}\left({five_a2}-2{u2}\right)\sqrt{{{a2}-{u2}}}"
             rf"+{c_arc}\arcsin\left(\frac{{{u}}}{{{a}}}\right)",
             include=spec.include_plus_c,
         )
         sub = "sin"
     elif family == "pow_3_2_a2_plus":
+        # ∫ (a²+u²)^{3/2} du = (u/8)(2u²+5a²)√(a²+u²) + (3a⁴/8)ln|u+√(a²+u²)|
         power = Fraction(3, 2)
-        c_ln = frac_latex(Fraction(a2_i * a2_i, 8))
+        c_ln = frac_latex(Fraction(3 * a2_i * a2_i, 8))
+        five_a2 = str(5 * a2_i)
         prompt = rf"\int \left({a2}+{u2}\right)^{{\frac{{3}}{{2}}}}\,d{var}"
         answer = _plus_c(
-            rf"\frac{{{u_disp}}}{{8}}\left(2{u2}+{a2}\right)\sqrt{{{a2}+{u2}}}"
+            rf"\frac{{{u_disp}}}{{8}}\left(2{u2}+{five_a2}\right)\sqrt{{{a2}+{u2}}}"
             rf"+{c_ln}\ln\left|{u}+\sqrt{{{a2}+{u2}}}\right|",
             include=spec.include_plus_c,
         )
@@ -3079,11 +3082,13 @@ def _sample_trig_sub(
         )
         sub = "tan"
     elif family == "pow_5_2_a2_minus":
+        # ∫ (a²−u²)^{5/2} du = (u/48)(8u⁴−26a²u²+33a⁴)√(a²−u²) + (5a⁶/16)arcsin(u/a)
         power = Fraction(5, 2)
-        c_arc5 = frac_latex(Fraction(a2_i ** 3, 16))
+        c_arc5 = frac_latex(Fraction(5 * (a2_i ** 3), 16))
+        u4 = f"{u_disp}^{{4}}"
         prompt = rf"\int \left({a2}-{u2}\right)^{{\frac{{5}}{{2}}}}\,d{var}"
         answer = _plus_c(
-            rf"\frac{{{u_disp}}}{{48}}\left(8{u2}^{{2}}+10{a2}{u2}+15{a2}^{{2}}\right)"
+            rf"\frac{{{u_disp}}}{{48}}\left(8{u4}-{26 * a2_i}{u2}+{33 * a2_i * a2_i}\right)"
             rf"\sqrt{{{a2}-{u2}}}"
             rf"+{c_arc5}\arcsin\left(\frac{{{u}}}{{{a}}}\right)",
             include=spec.include_plus_c,
@@ -3998,7 +4003,7 @@ def _antideriv_from_pfd_target(target, var: str, *, include_plus_c: bool) -> str
                         pieces.append(rf"{frac_latex(coef)}\arctan({arg})")
                 else:
                     pieces.append(
-                        rf"{frac_latex(C)}\arctan\left(\frac{{{var}}}{{\sqrt{{{frac_latex(a2)}}}}}\right)"
+                        rf"\frac{{{frac_latex(C)}}}{{\sqrt{{{frac_latex(a2)}}}}}\arctan\left(\frac{{{var}}}{{\sqrt{{{frac_latex(a2)}}}}}\right)"
                     )
         else:
             den = _factor_latex(var, Fraction(t.root))
@@ -4348,10 +4353,6 @@ def _sample_pipeline_u_sub_then_pfd(
     u_tex = str(inner["u_latex"])
     du = str(inner["du_factor_latex"])
 
-    rat_u, ans_u = _rational_latex_in_u(target, u_sym="u")
-    # Substitute u → g(x) in the rational display
-    rat_g = rat_u.replace("u", f"({u_tex})" if " " in u_tex or "^" in u_tex or "\\" in u_tex else u_tex)
-    # Cleaner: rebuild with u_tex as variable name in factors
     rat_g, ans_u = _rational_latex_in_u_display(target, u_tex)
 
     # Integrand = R(g)·g'  (absorb leading minus on du into writing)
@@ -4424,8 +4425,46 @@ def _sample_pipeline_u_sub_then_pfd(
     }
 
 
+def _poly_in_u_latex(
+    terms: list[tuple[Fraction, int]], u: str, up: str
+) -> str:
+    """Render a polynomial in ``u`` (descending degrees) without zero terms."""
+    out = ""
+    for coef, deg in terms:
+        if coef == 0:
+            continue
+        neg = coef < 0
+        mag = abs(coef)
+        if deg == 0:
+            body = frac_latex(mag)
+        elif deg == 1:
+            u_atom = up if ("+" in u or "-" in u) else u
+            body = u_atom if mag == 1 else rf"{frac_latex(mag)}{up}"
+        else:
+            pow_u = rf"{up}^{{{deg}}}"
+            body = pow_u if mag == 1 else rf"{frac_latex(mag)}{pow_u}"
+        if not out:
+            out = f"-{body}" if neg else body
+        else:
+            out += f"-{body}" if neg else f"+{body}"
+    return out or "0"
+
+
+def _lin_factor_in_u(r: Fraction, u: str, up: str) -> str:
+    """Render ``(u - r)`` cleanly for integer or rational roots."""
+    if r == 0:
+        return up if up != u else u
+    if r > 0:
+        return rf"\left({u}-{frac_latex(r)}\right)"
+    return rf"\left({u}+{frac_latex(-r)}\right)"
+
+
 def _rational_latex_in_u_display(target, u_tex: str) -> tuple[str, str]:
-    """Rational R(u_tex) and antiderivative expressed in u_tex."""
+    """Rational R(u_tex) and matching antiderivative expressed in u_tex."""
+    from question_engine.frameworks.primitives.partial_fractions import (
+        PartialFractionTarget,
+    )
+
     linears = [t for t in target.terms if getattr(t, "kind", "linear") == "linear"]
     quads = [t for t in target.terms if getattr(t, "kind", "linear") == "quadratic"]
     u = u_tex
@@ -4436,68 +4475,42 @@ def _rational_latex_in_u_display(target, u_tex: str) -> tuple[str, str]:
         r1, r2 = Fraction(t0.root), Fraction(t1.root)
         A, B = Fraction(t0.numerator), Fraction(t1.numerator)
         num_a, num_b = A + B, -(A * r2 + B * r1)
-        # num = num_a * u + num_b
-        if num_a == 1:
-            num_l = u if num_b == 0 else (
-                rf"{u}+{frac_latex(num_b)}" if num_b > 0 else rf"{u}{frac_latex(num_b)}"
-            )
-        elif num_a == -1:
-            num_l = rf"-{u}" if num_b == 0 else (
-                rf"-{u}+{frac_latex(num_b)}" if num_b > 0 else rf"-{u}{frac_latex(num_b)}"
-            )
-        else:
-            num_l = (
-                rf"{frac_latex(num_a)}{up}+{frac_latex(num_b)}"
-                if num_b >= 0
-                else rf"{frac_latex(num_a)}{up}{frac_latex(num_b)}"
-            )
-        def _d(r: Fraction) -> str:
-            if r == 0:
-                return up if up != u else u
-            if r.denominator == 1:
-                rr = int(r)
-                return rf"\left({u}-{rr}\right)" if rr > 0 else rf"\left({u}+{-rr}\right)"
-            return rf"\left({u}-{frac_latex(r)}\right)"
-        d1, d2 = _d(r1), _d(r2)
+        num_l = _poly_in_u_latex([(num_a, 1), (num_b, 0)], u, up)
+        d1, d2 = _lin_factor_in_u(r1, u, up), _lin_factor_in_u(r2, u, up)
         rat = rf"\frac{{{num_l}}}{{{d1}{d2}}}"
-        pieces = [
-            _coef_ln_piece(A, d1.strip(r"\left").strip(r"\right") if False else d1[6:-7] if d1.startswith(r"\left(") else d1),
-            _coef_ln_piece(B, d2[6:-7] if d2.startswith(r"\left(") else d2),
-        ]
-        # Simpler ln pieces with full \left(u-r\right)
         pieces = [_coef_ln_piece(A, d1), _coef_ln_piece(B, d2)]
         return rat, _join_signed_pieces(pieces)
 
     if quads:
-        t = quads[0]
-        a2 = Fraction(t.quad_a2)
-        B, C = Fraction(t.lin_coef), Fraction(t.numerator)
+        t_q = quads[0]
+        a2 = Fraction(t_q.quad_a2)
+        B, C = Fraction(t_q.lin_coef), Fraction(t_q.numerator)
         a2s = int(a2) if a2.denominator == 1 else frac_latex(a2)
-        if B == 0:
-            num_l = frac_latex(C)
-        elif C == 0:
-            num_l = rf"{frac_latex(B)}{up}" if B != 1 else up
+        den_q = rf"{up}^{{2}}+{a2s}"
+        if linears:
+            t_lin = linears[0]
+            r = Fraction(t_lin.root)
+            A = Fraction(t_lin.numerator)
+            # A/(u - r) + (B*u + C)/(u^2 + a2)
+            c2 = A + B
+            c1 = C - B * r
+            c0 = A * a2 - C * r
+            num_l = _poly_in_u_latex([(c2, 2), (c1, 1), (c0, 0)], u, up)
+            d_lin = _lin_factor_in_u(r, u, up)
+            rat = rf"\frac{{{num_l}}}{{{d_lin}\left({den_q}\right)}}"
+            sub_target = PartialFractionTarget(terms=(t_lin, t_q))
         else:
-            num_l = (
-                rf"{frac_latex(B)}{up}+{frac_latex(C)}"
-                if C > 0
-                else rf"{frac_latex(B)}{up}{frac_latex(C)}"
-            )
-        den = rf"{up}^{{2}}+{a2s}"
-        rat = rf"\frac{{{num_l}}}{{{den}}}"
-        # Build a fake target answer via antideriv with var placeholder
-        ans = _antideriv_from_pfd_target(target, "Z", include_plus_c=False)
+            num_l = _poly_in_u_latex([(B, 1), (C, 0)], u, up)
+            rat = rf"\frac{{{num_l}}}{{{den_q}}}"
+            sub_target = PartialFractionTarget(terms=(t_q,))
+        ans = _antideriv_from_pfd_target(sub_target, "Z", include_plus_c=False)
         if ans.endswith("+C"):
             ans = ans[:-2]
-        ans = ans.replace("Z", u)
+        ans = ans.replace("Z^{2}", rf"{up}^{{2}}").replace("Z", u)
         return rat, ans
 
     t = linears[0]
-    d = (
-        up
-        if Fraction(t.root) == 0
-        else rf"\left({u}-{frac_latex(Fraction(t.root))}\right)"
-    )
+    d = _lin_factor_in_u(Fraction(t.root), u, up)
     rat = rf"\frac{{{frac_latex(Fraction(t.numerator))}}}{{{d}}}"
     return rat, _coef_ln_piece(Fraction(t.numerator), d)
 

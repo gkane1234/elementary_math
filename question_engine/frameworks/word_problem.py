@@ -2721,23 +2721,94 @@ class CoordinateDistanceWordFramework(WordProblemFramework):
     problem_kind = "coordinate_distance"
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
-        x1 = _random_value(settings, lo=-5, hi=5)
-        y1 = _random_value(settings, lo=-5, hi=5)
-        dx = _random_value(settings, lo=3, hi=8)
-        dy = _random_value(settings, lo=3, hi=8)
-        x2, y2 = x1 + dx, y1 + dy
-        distance = math.sqrt(dx * dx + dy * dy)
-        answer = _format_answer(distance, settings)
-        unit = _unit_label(settings, "units") or "units"
-        latex = (
-            rf"\text{{Point A is at ({x1}, {y1}) and point B is at ({x2}, {y2}) on a coordinate plane. "
-            rf"How far apart are the points in {unit}?}}"
-        )
-        text = (
-            f"Point A is at ({x1}, {y1}) and point B is at ({x2}, {y2}) on a coordinate plane. "
-            f"How far apart are the points in {unit}?"
-        )
-        return latex, text, _append_units(answer, settings)
+        from question_engine.frameworks.difficulty_budget import settings_difficulty
+
+        d = max(0.0, settings_difficulty(settings, default=0.0))
+        horizontal = random.choice([True, False])
+        scale = 1
+
+        if d < 6.0:
+            # Quadrant I, small whole-number axis-aligned distance.
+            fixed = random.randint(1, 9)
+            v1 = random.randint(1, 5)
+            dist_units = random.randint(2, 7)
+            v2 = v1 + dist_units
+            place_a, place_b = "Point A", "point B"
+            unit = _unit_label(settings, "units") or "units"
+        elif d < 14.0:
+            # Four quadrants; cross an axis with moderate coordinates.
+            fixed = random.randint(-12, 12)
+            neg_part = random.randint(2, 9)
+            pos_part = random.randint(2, 9)
+            v1, v2 = (-neg_part, pos_part) if random.choice([True, False]) else (pos_part, -neg_part)
+            dist_units = abs(v2 - v1)
+            place_a, place_b, default_unit = random.choice(
+                [
+                    ("The library", "the park", "blocks"),
+                    ("Point A", "point B", "units"),
+                    ("The school", "the museum", "blocks"),
+                ]
+            )
+            unit = _unit_label(settings, default_unit) or default_unit
+        elif d < 20.0:
+            # Negative shared coordinate and wider axis-crossing span.
+            fixed = random.randint(-25, -2)
+            neg_part = random.randint(5, 22)
+            pos_part = random.randint(5, 22)
+            v1, v2 = (-neg_part, pos_part) if random.choice([True, False]) else (pos_part, -neg_part)
+            dist_units = abs(v2 - v1)
+            place_a, place_b, default_unit = random.choice(
+                [
+                    ("The train station", "the theater", "blocks"),
+                    ("Camp A", "Camp B", "units"),
+                    ("The library", "the stadium", "blocks"),
+                ]
+            )
+            unit = _unit_label(settings, default_unit) or default_unit
+        else:
+            # Wide cross-axis span with a map scale factor (exact integer distance).
+            fixed = random.randint(-40, -5)
+            neg_part = random.randint(8, 35)
+            pos_part = random.randint(8, 35)
+            v1, v2 = (-neg_part, pos_part) if random.choice([True, False]) else (pos_part, -neg_part)
+            dist_units = abs(v2 - v1)
+            scale = random.choice([2, 3, 4, 5])
+            place_a, place_b, default_unit = random.choice(
+                [
+                    ("The trailhead", "the lookout", "meters"),
+                    ("Station A", "Station B", "miles"),
+                    ("The harbor", "the lighthouse", "kilometers"),
+                ]
+            )
+            unit = _unit_label(settings, default_unit) or default_unit
+
+        if horizontal:
+            x1, y1 = v1, fixed
+            x2, y2 = v2, fixed
+        else:
+            x1, y1 = fixed, v1
+            x2, y2 = fixed, v2
+
+        distance = dist_units * scale
+        answer = str(distance)
+        if scale > 1:
+            place_a_mid = (
+                place_a[0].lower() + place_a[1:]
+                if place_a.startswith("The ")
+                else place_a
+            )
+            sentence = (
+                f"On a coordinate map where each grid unit represents {scale} {unit}, "
+                f"{place_a_mid} is at ({x1}, {y1}) and {place_b} is at ({x2}, {y2}). "
+                f"How far apart are they in {unit}?"
+            )
+        else:
+            sentence = (
+                f"{place_a} is at ({x1}, {y1}) and {place_b} is at ({x2}, {y2}) "
+                f"on a coordinate plane. How far apart are they in {unit}?"
+            )
+        latex = rf"\text{{{sentence}}}"
+        return latex, sentence, _append_units(answer, settings)
 
 
 class SimilarFiguresWordFramework(WordProblemFramework):

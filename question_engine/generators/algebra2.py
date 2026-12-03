@@ -1412,9 +1412,11 @@ def _descartes_rule_of_signs(topic: str, settings: dict) -> list[Question]:
             ]
         )
         expression = format_polynomial_latex(coefficients)
+        pos_counts = ", ".join(str(k) for k in range(positive, -1, -2))
+        neg_counts = ", ".join(str(k) for k in range(negative, -1, -2))
         answer = (
-            rf"\text{{positive: }} {positive}, {positive - 2}, \ldots; "
-            rf"\text{{negative: }} {negative}, {negative - 2}, \ldots"
+            rf"\text{{positive: }} {pos_counts}; "
+            rf"\text{{negative: }} {neg_counts}"
             if keyed else None
         )
         return rf"\text{{Use Descartes' Rule of Signs for }} f(x)={expression}.", "Descartes signs", answer

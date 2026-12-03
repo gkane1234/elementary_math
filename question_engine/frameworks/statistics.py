@@ -349,7 +349,7 @@ def _histogram_bins(values: list[float], bin_width: int) -> list[tuple[float, fl
 
 
 def _count_in_bin(values: list[float], low: float, high: float) -> int:
-    return sum(1 for value in values if low <= value < high or (value == high and high == max(values)))
+    return sum(1 for value in values if low <= value < high)
 
 
 def _five_number_summary(values: list[float]) -> dict[str, float]:

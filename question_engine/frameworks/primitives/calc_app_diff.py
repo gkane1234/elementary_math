@@ -251,11 +251,11 @@ def _abs_extrema_form_rows(forms: tuple[str, ...]) -> list[dict[str, Any]]:
 def _closed_interval_answer(vals: dict[int, int]) -> str:
     mn = min(vals.values())
     mx = max(vals.values())
-    xmin = next(x for x, v in vals.items() if v == mn)
-    xmax = next(x for x, v in vals.items() if v == mx)
+    xmins = ", ".join(str(x) for x in sorted(x for x, v in vals.items() if v == mn))
+    xmaxs = ", ".join(str(x) for x in sorted(x for x, v in vals.items() if v == mx))
     return (
-        rf"\text{{abs min }}{mn}\text{{ at }}x={xmin};"
-        rf"\text{{ abs max }}{mx}\text{{ at }}x={xmax}"
+        rf"\text{{abs min }}{mn}\text{{ at }}x={xmins};"
+        rf"\text{{ abs max }}{mx}\text{{ at }}x={xmaxs}"
     )
 
 

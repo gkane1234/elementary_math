@@ -370,6 +370,54 @@ function LandingWorksheetPage({
   );
 }
 
+export function LandingDemoControls() {
+  const {
+    entry,
+    slots,
+    busy,
+    generatorHref,
+    newWorksheet,
+    newQuestions,
+    shiftDifficulties,
+  } = useLandingWorksheet();
+  const canEasier = canShiftSheetDifficulties(slots, -1);
+  const canHarder = canShiftSheetDifficulties(slots, 1);
+
+  return (
+    <div className="landing-demo-controls">
+      <button type="button" onClick={newWorksheet} disabled={busy}>
+        New worksheet
+      </button>
+      <button type="button" onClick={newQuestions} disabled={busy || !entry}>
+        New questions
+      </button>
+      <button
+        type="button"
+        onClick={() => shiftDifficulties(-1)}
+        disabled={busy || !canEasier}
+      >
+        Easier
+      </button>
+      <button
+        type="button"
+        onClick={() => shiftDifficulties(1)}
+        disabled={busy || !canHarder}
+      >
+        Harder
+      </button>
+      {generatorHref ? (
+        <Link className="landing-open-editor" href={generatorHref}>
+          {OPEN_WORKSHEET_IN_EDITOR_LABEL}
+        </Link>
+      ) : (
+        <button type="button" className="landing-open-editor" disabled>
+          {OPEN_WORKSHEET_IN_EDITOR_LABEL}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function LandingSheet() {
   const {
     entry,
@@ -379,10 +427,6 @@ export function LandingSheet() {
     busy,
     error,
     status,
-    generatorHref,
-    newWorksheet,
-    newQuestions,
-    shiftDifficulties,
     setDifficulty,
   } = useLandingWorksheet();
   const ramp = entry ? galleryEntryRamp(entry) : null;
@@ -396,8 +440,6 @@ export function LandingSheet() {
     if (Math.abs(min - max) < 1e-6) return `D ${formatDifficulty(min)}`;
     return `D ${formatDifficulty(min)}\u2013${formatDifficulty(max)}`;
   })();
-  const canEasier = canShiftSheetDifficulties(slots, -1);
-  const canHarder = canShiftSheetDifficulties(slots, 1);
   const columnCount = resolveColumnCount(questions.length, "auto");
   const worksheet = useMemo(
     () =>
@@ -463,38 +505,6 @@ export function LandingSheet() {
           />
         </WorksheetPageLayout>
       </LandingWorksheetPage>
-
-      <div className="landing-demo-controls">
-        <button type="button" onClick={newWorksheet} disabled={busy}>
-          New worksheet
-        </button>
-        <button type="button" onClick={newQuestions} disabled={busy || !entry}>
-          New questions
-        </button>
-        <button
-          type="button"
-          onClick={() => shiftDifficulties(-1)}
-          disabled={busy || !canEasier}
-        >
-          Easier
-        </button>
-        <button
-          type="button"
-          onClick={() => shiftDifficulties(1)}
-          disabled={busy || !canHarder}
-        >
-          Harder
-        </button>
-        {generatorHref ? (
-          <Link className="landing-open-editor" href={generatorHref}>
-            {OPEN_WORKSHEET_IN_EDITOR_LABEL}
-          </Link>
-        ) : (
-          <button type="button" className="landing-open-editor" disabled>
-            {OPEN_WORKSHEET_IN_EDITOR_LABEL}
-          </button>
-        )}
-      </div>
     </section>
   );
 }

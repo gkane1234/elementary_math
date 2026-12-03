@@ -1,5 +1,6 @@
 import katex from "katex";
 import {
+  LandingDemoControls,
   LandingPresetList,
   LandingSheet,
   LandingWorksheetProvider,
@@ -40,15 +41,16 @@ export function LandingPage() {
     <div className="landing">
       <LandingWorksheetProvider>
         <section className="landing-hero">
-          <div>
+          <div className="landing-hero-copy">
             <h1 className="landing-title">A worksheet generator that knows how hard the question is.</h1>
             <p className="landing-lede">
               {CATALOG_TYPES_SCORED} problem types on a continuous difficulty scale. The sheet on
               this page is live, and every question is calibrated to its own effort target.
             </p>
+            <LandingDemoControls />
             <div className="landing-actions">
               <a className="landing-button landing-button-secondary" href="#question-examples">
-                Question examples
+                More question examples
               </a>
             </div>
           </div>
@@ -272,7 +274,7 @@ export function LandingPage() {
       <footer className="landing-footer">
         <p>Gmath — Next.js, Python/FastAPI question engine, KaTeX, Auth.js, and Stripe.</p>
         <p className="landing-inline-links">
-          <a href="#question-examples">Question examples</a>
+          <a href="#question-examples">More question examples</a>
           <a
             href="https://github.com/gkane1234/elementary_math"
             target="_blank"

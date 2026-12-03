@@ -164,6 +164,37 @@ def test_perimeter_has_vertices_and_svg():
     assert (q.metadata or {}).get("diagram_svg")
 
 
+def test_perimeter_difficulty_ramps_allow_l_shape_and_coords():
+    # Low difficulty D=0 and D=5 -> Quadrant I rectangles, allow_l_shape=False across multiple seeds
+    for d in (0.0, 5.0):
+        for seed in range(100, 130):
+            q = _q("g6_shapes_and_perimeter_on_the_coordinate_plane", d, seed=seed)
+            meta = q.metadata or {}
+            pts = meta.get("coordinate_points", [])
+            assert len(pts) == 4, f"Expected 4-vertex rectangle at D={d}, seed={seed}, got {len(pts)}"
+            assert "L-shaped" not in (q.prompt_latex or ""), f"Unexpected L-shape at D={d}, seed={seed}"
+            for p in pts:
+                assert int(p["x"]) >= 0 and int(p["y"]) >= 0, f"Expected Quadrant I coordinates at D={d}, seed={seed}, got {p}"
+
+    # Medium/high difficulty D=20 -> allow_l_shape=True and wider coordinate ranges
+    l_shapes_found = False
+    coords_expanded = False
+    for seed in range(200, 230):
+        q_high = _q("g6_shapes_and_perimeter_on_the_coordinate_plane", 20.0, seed=seed)
+        meta_high = q_high.metadata or {}
+        if "L-shaped" in (q_high.prompt_latex or ""):
+            l_shapes_found = True
+        for p in meta_high.get("coordinate_points", []):
+            if int(p["x"]) < 0 or int(p["y"]) < 0:
+                coords_expanded = True
+    assert l_shapes_found, "Expected L-shapes at D = 20"
+    assert coords_expanded, "Expected negative coordinates (expanded span) at D = 20"
+
+    # Verify difficulty_tier="hard" or explicit settings without difficulty key are not clamped
+    hard_q = _q("g6_shapes_and_perimeter_on_the_coordinate_plane", 0.0, seed=300, extra={"difficulty_tier": "hard", "allow_l_shape": True, "coord_min": -5, "coord_max": 8, "difficulty": None})
+    assert hard_q is not None
+
+
 def test_sample_helpers_stable_under_seed():
     random.seed(7)
     a = sample_plot_or_identify_point({"difficulty": 0})

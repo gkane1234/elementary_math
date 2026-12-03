@@ -917,6 +917,8 @@ def _sample_once(
         remain_deg=len(remain_facs),
         prefer_linear_over_linear=prefer_x_over_linear and len(remain_facs) == 1,
     )
+    if remain_facs and any(_poly_eval(goal_num, f.root()) == 0 for f in remain_facs):
+        raise ValueError("goal numerator shares root with remaining denominator")
     goal_mode: GoalMode = "constant" if not remain_facs else "fraction"
 
     # Inflate: R_num = goal_num * Π cancel; R_den = Π all factors
@@ -1468,6 +1470,8 @@ def _sample_simplify_once(
         remain_deg=len(remain_facs),
         prefer_linear_over_linear=prefer_x_over_linear and len(remain_facs) == 1,
     )
+    if remain_facs and any(_poly_eval(goal_num, f.root()) == 0 for f in remain_facs):
+        raise ValueError("goal numerator shares root with remaining denominator")
     goal_mode: GoalMode = "constant" if not remain_facs else "fraction"
 
     r_num, r_den = _inflate_from_goal(goal_num, cancel_facs, factors)
@@ -2449,7 +2453,7 @@ def sample_eq_cancel(ctx: PrimitiveContext) -> EqCancelResult:
         )
 
     if ft == 1:
-        # a / (x - r) = b   →  x = r + a/b, exclude x = r
+        # a / (fac.a * x + fac.b) = b  →  x = (a/b - fac.b) / fac.a = r + a / (b * fac.a)
         fac = sample_linear_factor(ctx, constraints=cons, d=d)
         r = fac.root()
         a = Fraction(rng.randint(1, max(2, hi // 2)))
@@ -2457,11 +2461,12 @@ def sample_eq_cancel(ctx: PrimitiveContext) -> EqCancelResult:
         den_l, den_t = render_factor(fac, var.latex)
         prompt_l = rf"\frac{{{num_latex(a)}}}{{{den_l}}} = {num_latex(b)}"
         prompt_t = f"({a})/({den_t}) = {b}"
-        sol = r + (a / b)
+        sol = r + (a / (b * fac.a))
         if sol == r:
             b = b + Fraction(1)
-            sol = r + (a / b)
+            sol = r + (a / (b * fac.a))
             prompt_l = rf"\frac{{{num_latex(a)}}}{{{den_l}}} = {num_latex(b)}"
+            prompt_t = f"({a})/({den_t}) = {b}"
         ans_l = f"{var.latex} = {num_latex(sol)}"
         note = rf"{var.latex} \neq {num_latex(r)}"
         ans_l = rf"{ans_l},\; {note}"

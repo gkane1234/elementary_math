@@ -837,12 +837,13 @@ def sample_consecutive_wp(
         start += 1
     values = [start + i * step for i in range(count)]
     phrase = _COUNT_WORDS.get(count, str(count))
+    pos_mod = "positive " if goal == "product" else ""
     if parity == "even":
-        phrase = f"{phrase} consecutive even integers"
+        phrase = f"{phrase} consecutive {pos_mod}even integers"
     elif parity == "odd":
-        phrase = f"{phrase} consecutive odd integers"
+        phrase = f"{phrase} consecutive {pos_mod}odd integers"
     else:
-        phrase = f"{phrase} consecutive integers"
+        phrase = f"{phrase} consecutive {pos_mod}integers"
 
     if goal == "product":
         clue = values[0] * values[-1]

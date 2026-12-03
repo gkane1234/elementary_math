@@ -102,45 +102,71 @@ def _trig_evaluate(topic: str, settings: dict) -> list[Question]:
 
 
 def _simple_trig_equations(topic: str, settings: dict) -> list[Question]:
-    """Solve basic unit-circle trig equations like sin(x) = 1/2."""
+    """Solve unit-circle trig equations scaling from basic to linear/multiple-angle."""
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
     from question_engine.frameworks.primitives.algebraic_ml import enrich_algebraic_meta
 
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
     params = trigonometry_params_from_settings(settings)
     use_pc = str(topic).startswith("pc_")
-    difficulty = float(settings["difficulty"] if settings.get("difficulty") is not None else 6)
+    difficulty = settings_difficulty(settings, default=6.0)
     last: dict[str, Any] = {"meta": {}}
 
     # Exact unit-circle solutions in [0, 360) for common RHS values.
-    solutions: dict[tuple[str, str], list[int]] = {
+    easy_solutions: dict[tuple[str, str], list[int]] = {
         ("sin", r"0"): [0, 180],
         ("sin", r"\frac{1}{2}"): [30, 150],
         ("sin", r"\frac{\sqrt{2}}{2}"): [45, 135],
         ("sin", r"\frac{\sqrt{3}}{2}"): [60, 120],
         ("sin", r"1"): [90],
-        ("sin", r"-1"): [270],
-        ("sin", r"-\frac{1}{2}"): [210, 330],
-        ("sin", r"-\frac{\sqrt{2}}{2}"): [225, 315],
-        ("sin", r"-\frac{\sqrt{3}}{2}"): [240, 300],
         ("cos", r"0"): [90, 270],
         ("cos", r"1"): [0],
-        ("cos", r"-1"): [180],
         ("cos", r"\frac{1}{2}"): [60, 300],
         ("cos", r"\frac{\sqrt{2}}{2}"): [45, 315],
         ("cos", r"\frac{\sqrt{3}}{2}"): [30, 330],
-        ("cos", r"-\frac{1}{2}"): [120, 240],
-        ("cos", r"-\frac{\sqrt{2}}{2}"): [135, 225],
-        ("cos", r"-\frac{\sqrt{3}}{2}"): [150, 210],
     }
+    mid_linear: list[tuple[str, str, list[int]]] = [
+        ("sin", r"2\sin(x) + 1 = 0", [210, 330]),
+        ("sin", r"2\sin(x) - \sqrt{3} = 0", [60, 120]),
+        ("sin", r"2\sin(x) + \sqrt{3} = 0", [240, 300]),
+        ("sin", r"\sqrt{2}\sin(x) + 1 = 0", [225, 315]),
+        ("sin", r"2\sin(x) - 1 = 0", [30, 150]),
+        ("cos", r"2\cos(x) + 1 = 0", [120, 240]),
+        ("cos", r"2\cos(x) + \sqrt{3} = 0", [150, 210]),
+        ("cos", r"\sqrt{2}\cos(x) + 1 = 0", [135, 225]),
+        ("cos", r"2\cos(x) - \sqrt{3} = 0", [30, 330]),
+        ("cos", r"2\cos(x) - 1 = 0", [60, 300]),
+    ]
+    hard_equations: list[tuple[str, str, list[int]]] = [
+        ("sin", r"\sin(2x) = \frac{1}{2}", [15, 75, 195, 255]),
+        ("sin", r"\sin(2x) = \frac{\sqrt{3}}{2}", [30, 60, 210, 240]),
+        ("sin", r"\sin(2x) = -\frac{1}{2}", [105, 165, 285, 345]),
+        ("cos", r"\cos(2x) = \frac{1}{2}", [30, 150, 210, 330]),
+        ("cos", r"\cos(2x) = -\frac{1}{2}", [60, 120, 240, 300]),
+        ("cos", r"\cos(2x) = 0", [45, 135, 225, 315]),
+        ("tan", r"\sqrt{3}\tan(x) + 1 = 0", [150, 330]),
+        ("tan", r"\tan(x) + \sqrt{3} = 0", [120, 300]),
+        ("tan", r"2\tan(x) - 2 = 0", [45, 225]),
+        ("sin", r"4\sin(x) - 1 = 2\sin(x) - 2", [210, 330]),
+        ("cos", r"3\cos(x) + 1 = \cos(x)", [120, 240]),
+    ]
     allowed_fns = [fn for fn in params.functions if fn in ("sin", "cos")]
     if not allowed_fns:
         allowed_fns = ["sin", "cos"]
-    keys = [key for key in solutions if key[0] in allowed_fns]
+    easy_keys = [key for key in easy_solutions if key[0] in allowed_fns]
+    mid_pool = [row for row in mid_linear if row[0] in allowed_fns] or mid_linear
+    hard_pool = [
+        row for row in hard_equations if row[0] in allowed_fns or row[0] == "tan"
+    ] or hard_equations
 
     def _angle_latex(deg: int) -> str:
         if params.angle_unit == "radians":
-            return _RADIAN_LABELS.get(deg, rf"{deg}^\circ")
+            f = Fraction(deg, 180)
+            if f.numerator == 0:
+                return "0"
+            n_s = r"\pi" if f.numerator == 1 else rf"{f.numerator}\pi"
+            return n_s if f.denominator == 1 else rf"\frac{{{n_s}}}{{{f.denominator}}}"
         if params.angle_unit == "both" and random.choice([True, False]):
             return _RADIAN_LABELS.get(deg, rf"{deg}^\circ")
         return rf"{deg}^\circ"
@@ -155,9 +181,23 @@ def _simple_trig_equations(topic: str, settings: dict) -> list[Question]:
                 d=difficulty,
                 leaf_id=str(topic or ""),
             )
-        fn, rhs = random.choice(keys)
-        degs = solutions[(fn, rhs)]
-        prompt = f"\\{fn}(x) = {rhs}"
+        domain_tex = (
+            r"0 \le x < 2\pi"
+            if params.angle_unit == "radians"
+            else r"0^\circ \le x < 360^\circ"
+        )
+        if difficulty < 6.0:
+            fn, rhs = random.choice(easy_keys)
+            degs = easy_solutions[(fn, rhs)]
+            eq_tex = f"\\{fn}(x) = {rhs}"
+            mode_tag = "unit_circle_basic"
+        elif difficulty < 14.0:
+            _fn, eq_tex, degs = random.choice(mid_pool)
+            mode_tag = "linear_trig"
+        else:
+            _fn, eq_tex, degs = random.choice(hard_pool)
+            mode_tag = "multiple_angle_or_linear"
+        prompt = rf"\text{{Solve }} {eq_tex} \text{{ for }} {domain_tex}."
         if include_answer_key:
             answers = ", ".join(_angle_latex(deg) for deg in degs)
             answer = rf"x = {answers}"
@@ -165,7 +205,7 @@ def _simple_trig_equations(topic: str, settings: dict) -> list[Question]:
             answer = None
         last["meta"] = {
             "primitive_engine": "simple_trig_equations",
-            "mode": "linear_value",
+            "mode": mode_tag,
             "function_classes": ["trig", "algebraic"],
             "methods_used": ["trig_equation"],
             **form_stamp,
@@ -1788,69 +1828,178 @@ def _trig_factoring_equations(topic: str, settings: dict) -> list[Question]:
 
 
 def _vector_3d_basics(topic: str, settings: dict) -> list[Question]:
-    """Magnitude / unit direction for 3D vectors (not cross products)."""
+    """3D vectors: magnitude, unit vectors, linear combinations, and 3D distance."""
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+    from .utils import simplified_sqrt_latex
+
     count = int(settings.get("count", 10))
     keyed = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
 
     def build() -> tuple[str, str, str | None]:
-        components = random.choice(
-            [
-                (3, 4, 0),
-                (2, 3, 6),
-                (1, 2, 2),
-                (4, 4, 7),
-                (1, 4, 8),
-            ]
-        )
-        x, y, z = components
-        mag_sq = x * x + y * y + z * z
-        root = int(math.isqrt(mag_sq))
-        mag = str(root) if root * root == mag_sq else rf"\sqrt{{{mag_sq}}}"
-        if random.choice([True, False]):
+        if d < 6.0:
+            x, y, z = random.choice([(3, 4, 0), (0, 3, 4), (1, 2, 2), (2, 1, 2), (2, 3, 6)])
+            mag = int(math.isqrt(x * x + y * y + z * z))
             prompt = rf"\text{{Find the magnitude of }}\langle {x},{y},{z}\rangle."
-            answer = mag
-        else:
-            prompt = rf"\text{{Find a unit vector in the direction of }}\langle {x},{y},{z}\rangle."
-            if root * root == mag_sq:
-                answer = rf"\left\langle\frac{{{x}}}{{{root}}},\frac{{{y}}}{{{root}}},\frac{{{z}}}{{{root}}}\right\rangle"
-            else:
-                answer = rf"\left\langle\frac{{{x}}}{{\sqrt{{{mag_sq}}}}},\frac{{{y}}}{{\sqrt{{{mag_sq}}}}},\frac{{{z}}}{{\sqrt{{{mag_sq}}}}}\right\rangle"
-        return prompt, "3d vector basics", answer if keyed else None
+            return prompt, "3d vector magnitude", str(mag) if keyed else None
+
+        if d < 14.0:
+            if random.choice([True, False]):
+                bx, by, bz = random.choice([(1, 2, 2), (2, 3, 6), (4, 4, 7), (1, 4, 8), (2, 6, 9)])
+                x = bx * random.choice([-1, 1])
+                y = by * random.choice([-1, 1])
+                z = bz * random.choice([-1, 1])
+                if x > 0 and y > 0 and z > 0:
+                    x = -x
+                root = int(math.isqrt(x * x + y * y + z * z))
+                prompt = rf"\text{{Find a unit vector in the direction of }}\langle {x},{y},{z}\rangle."
+                ux = frac_latex(Fraction(x, root))
+                uy = frac_latex(Fraction(y, root))
+                uz = frac_latex(Fraction(z, root))
+                answer = rf"\left\langle {ux}, {uy}, {uz}\right\rangle"
+                return prompt, "3d unit vector", answer if keyed else None
+            u = tuple(random.randint(-5, 5) for _ in range(3))
+            v = tuple(random.randint(-5, 5) for _ in range(3))
+            c1 = random.choice([2, 3])
+            c2 = random.choice([-3, -2, 2, 3])
+            res = tuple(c1 * u[i] + c2 * v[i] for i in range(3))
+            sign = "+" if c2 > 0 else "-"
+            prompt = (
+                rf"\text{{Find }} {c1}\langle {u[0]},{u[1]},{u[2]}\rangle "
+                rf"{sign} {abs(c2)}\langle {v[0]},{v[1]},{v[2]}\rangle."
+            )
+            answer = rf"\langle {res[0]}, {res[1]}, {res[2]}\rangle"
+            return prompt, "3d linear combination", answer if keyed else None
+
+        # High D: magnitude of a 3D linear combination or distance between 3D points (exact radical).
+        if random.choice([True, False]):
+            u = tuple(random.randint(-4, 4) for _ in range(3))
+            v = tuple(random.randint(-4, 4) for _ in range(3))
+            c1 = random.choice([2, 3])
+            c2 = random.choice([-3, -2, 2])
+            res = tuple(c1 * u[i] + c2 * v[i] for i in range(3))
+            while res == (0, 0, 0):
+                u = (1, -2, 3)
+                res = tuple(c1 * u[i] + c2 * v[i] for i in range(3))
+            mag_sq = sum(k * k for k in res)
+            sign = "+" if c2 > 0 else "-"
+            prompt = (
+                rf"\text{{Find }} \left\lVert {c1}\langle {u[0]},{u[1]},{u[2]}\rangle "
+                rf"{sign} {abs(c2)}\langle {v[0]},{v[1]},{v[2]}\rangle \right\rVert."
+            )
+            return prompt, "3d combination magnitude", simplified_sqrt_latex(mag_sq) if keyed else None
+        p = tuple(random.randint(-6, 6) for _ in range(3))
+        q = tuple(random.randint(-6, 6) for _ in range(3))
+        while p == q:
+            q = tuple(random.randint(-6, 6) for _ in range(3))
+        dist_sq = sum((q[i] - p[i]) ** 2 for i in range(3))
+        prompt = (
+            rf"\text{{Find the exact distance between }} ({p[0]},{p[1]},{p[2]}) "
+            rf"\text{{ and }} ({q[0]},{q[1]},{q[2]})."
+        )
+        return prompt, "3d distance", simplified_sqrt_latex(dist_sq) if keyed else None
 
     return _make_questions(topic, count, keyed, build, settings=settings)
 
 
 def _conic_rotation_identify(topic: str, settings: dict) -> list[Question]:
-    """Identify whether an xy-term requires axis rotation, and the angle formula."""
+    """Axis rotation: detect xy term (low), compute cot(2θ) (mid), angle/discriminant (high)."""
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
+
+    def _quad_form(a: int, b: int, c: int) -> str:
+        terms: list[str] = []
+        ax2 = format_monomial_latex(a, degree=2)
+        if ax2:
+            terms.append(ax2)
+        if b != 0:
+            bxy = format_monomial_latex(abs(b), variable="xy", degree=1)
+            terms.append((f"+ {bxy}" if b > 0 else f"- {bxy}") if terms else (bxy if b > 0 else f"-{bxy}"))
+        if c != 0:
+            cy2 = format_monomial_latex(abs(c), variable="y", degree=2)
+            terms.append((f"+ {cy2}" if c > 0 else f"- {cy2}") if terms else (cy2 if c > 0 else f"-{cy2}"))
+        return " ".join(terms)
 
     def build() -> tuple[str, str, str | None]:
-        a = random.randint(1, 5)
-        b = random.choice([0, 2, 4, 6])
-        c = random.randint(1, 5)
-        # Ax^2 + Bxy + Cy^2 + ...
-        if b == 0:
-            ax2 = format_monomial_latex(a, degree=2) or "0"
-            cy2 = format_monomial_latex(c, variable="y", degree=2) or "0"
+        if d < 6.0:
+            a = random.randint(1, 5)
+            c = random.randint(1, 5)
+            has_xy = random.choice([True, False])
+            b = random.choice([2, 4, 6]) if has_xy else 0
+            expr = _quad_form(a, b, c)
             prompt = (
-                f"\\text{{Does }} {ax2} + {cy2} = 1 "
+                f"\\text{{Does }} {expr} = 1 "
                 f"\\text{{ require a rotation of axes to eliminate an }} xy "
                 f"\\text{{ term?}}"
             )
-            answer = "no"
-        else:
-            # cot(2θ) = (A-C)/B
-            ax2 = format_monomial_latex(a, degree=2) or "0"
-            bxy = format_monomial_latex(b, variable="xy", degree=1) or "0"
-            cy2 = format_monomial_latex(c, variable="y", degree=2) or "0"
+            answer = "yes" if has_xy else "no"
+            return prompt, "conic rotation detect", answer if include_answer_key else None
+
+        if d < 14.0:
+            a = random.randint(1, 8)
+            c = random.randint(1, 8)
+            b = random.choice([-6, -4, -2, 2, 4, 6])
+            expr = _quad_form(a, b, c)
             prompt = (
-                f"\\text{{For }} {ax2} + {bxy} + {cy2} = 1,\\ "
+                f"\\text{{For }} {expr} = 1,\\ "
                 f"\\text{{find }} \\cot 2\\theta \\text{{ used to eliminate the }} xy "
                 f"\\text{{ term.}}"
             )
             answer = frac_latex(Fraction(a - c, b))
-        return prompt, "conic rotation", answer if include_answer_key else None
+            return prompt, "conic rotation cot2theta", answer if include_answer_key else None
+
+        # High D: classify via discriminant B^2 - 4AC or find exact rotation angle θ in (0°, 90°).
+        if random.choice([True, False]):
+            # Exact θ from (A - C)/B in {0, 1, -1} -> θ = 45°, 22.5°, 67.5°.
+            case = random.choice(["45", "22.5", "67.5"])
+            b = random.choice([2, 4, 6])
+            if case == "45":
+                a = random.randint(2, 7)
+                c = a
+                ans = r"45^\circ"
+            elif case == "22.5":
+                c = random.randint(1, 5)
+                a = c + b
+                ans = r"22.5^\circ"
+            else:
+                a = random.randint(1, 5)
+                c = a + b
+                ans = r"67.5^\circ"
+            expr = _quad_form(a, b, c)
+            prompt = (
+                f"\\text{{Find the acute rotation angle }} \\theta \\in (0^\\circ, 90^\\circ) "
+                f"\\text{{ that eliminates the }} xy \\text{{ term in }} {expr} = 1."
+            )
+            return prompt, "conic rotation angle", ans if include_answer_key else None
+
+        # Classify non-degenerate rotated conic using discriminant B^2 - 4AC.
+        kind = random.choice(["ellipse", "parabola", "hyperbola"])
+        if kind == "parabola":
+            p = random.choice([1, 2, 3])
+            q = random.choice([1, 2, 3])
+            a, b, c = p * p, 2 * p * q, q * q
+            ans = r"\text{parabola}"
+        elif kind == "ellipse":
+            a = random.randint(2, 6)
+            c = random.randint(2, 6)
+            max_b = max(1, int(math.isqrt(4 * a * c - 1)))
+            b = random.randint(1, max_b)
+            ans = r"\text{ellipse}"
+        else:
+            a = random.randint(1, 4)
+            c = random.randint(1, 4)
+            min_b = int(math.isqrt(4 * a * c)) + 1
+            b = random.randint(min_b, min_b + 4)
+            ans = r"\text{hyperbola}"
+        expr = _quad_form(a, b, c)
+        prompt = (
+            f"\\text{{Use the discriminant }} B^{{2}} - 4AC \\text{{ to classify the conic }} "
+            f"{expr} + 4x - 2y = 1."
+        )
+        return prompt, "conic rotation classify", ans if include_answer_key else None
 
     return _make_questions(topic, count, include_answer_key, build, settings=settings)
 
@@ -1884,20 +2033,26 @@ def _polar_graph_meta(
 
 
 def _polar_graphs(topic: str, settings: dict) -> list[Question]:
-    """Graph / identify classic polar curves (circles, roses, cardioids, limaçons)."""
+    """Graph / identify polar curves scaling from circles/lines to roses and limaçon subtypes."""
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+
     count = int(settings.get("count", 10))
     keyed = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
     last: dict[str, Any] = {"meta": {}}
 
     def build() -> tuple[str, str, str | None]:
         last["meta"] = {}
-        kind = random.choice(
-            ["circle_cos", "circle_sin", "cardioid", "rose", "limaçon", "line_theta"]
-        )
         a = random.randint(2, 5)
+        if d < 6.0:
+            kind = random.choice(["circle_cos", "circle_sin", "line_theta"])
+        elif d < 14.0:
+            kind = random.choice(["cardioid", "rose"])
+        else:
+            kind = random.choice(["limacon_loop", "limacon_dimpled", "limacon_convex", "lemniscate"])
 
         if kind == "circle_cos":
-            prompt = rf"r={2 * a}\cos\theta"
+            prompt = rf"\text{{Identify the graph of }} r={2 * a}\cos\theta."
             answer = rf"\text{{circle, center }}({a},0),\ \text{{radius }}{a}"
             last["meta"] = _polar_graph_meta(
                 settings,
@@ -1905,7 +2060,7 @@ def _polar_graphs(topic: str, settings: dict) -> list[Question]:
                 features=[(0, 0), (2 * a, 0), (a, a), (a, -a)],
             )
         elif kind == "circle_sin":
-            prompt = rf"r={2 * a}\sin\theta"
+            prompt = rf"\text{{Identify the graph of }} r={2 * a}\sin\theta."
             answer = rf"\text{{circle, center }}(0,{a}),\ \text{{radius }}{a}"
             last["meta"] = _polar_graph_meta(
                 settings,
@@ -1914,33 +2069,61 @@ def _polar_graphs(topic: str, settings: dict) -> list[Question]:
             )
         elif kind == "cardioid":
             sign = random.choice(["+", "-"])
-            prompt = rf"r={a}(1{sign}\cos\theta)"
+            fn = random.choice([r"\cos", r"\sin"])
+            prompt = rf"\text{{Identify the graph of }} r={a}(1{sign}{fn}\theta)."
             answer = r"\text{cardioid}"
-            # Blank plane only — cardioid is not a cartesian function curve.
             last["meta"] = _polar_graph_meta(
                 settings, curve="", features=[(0, 0), (2 * a, 0), (0, a), (0, -a)]
             )
         elif kind == "rose":
-            n = random.choice([2, 3, 4])
+            n = random.choice([2, 3, 4, 5])
             fn = random.choice(["cos", "sin"])
-            prompt = rf"r={a}\cos({n}\theta)" if fn == "cos" else rf"r={a}\sin({n}\theta)"
+            eq_rose = rf"r={a}\cos({n}\theta)" if fn == "cos" else rf"r={a}\sin({n}\theta)"
+            prompt = rf"\text{{Identify the graph of }} {eq_rose}."
             petals = 2 * n if n % 2 == 0 else n
             answer = rf"\text{{rose with }}{petals}\text{{ petals}}"
             last["meta"] = _polar_graph_meta(
                 settings, curve="", features=[(a, 0), (-a, 0), (0, a), (0, -a)]
             )
-        elif kind == "limaçon":
-            b = random.randint(1, max(1, a - 1))
-            prompt = rf"r={a}+{b}\cos\theta"
-            answer = r"\text{limacon}"
+        elif kind == "limacon_loop":
+            b = random.randint(a + 1, a + 4)
+            sign = random.choice(["+", "-"])
+            fn = random.choice([r"\cos", r"\sin"])
+            prompt = rf"\text{{Classify the polar curve }} r={a}{sign}{b}{fn}\theta."
+            answer = r"\text{limaçon with an inner loop}"
             last["meta"] = _polar_graph_meta(
-                settings,
-                curve="",
-                features=[(a + b, 0), (b - a, 0), (0, a), (0, -a)],
+                settings, curve="", features=[(a + b, 0), (-(a + b), 0), (0, a), (0, -a)]
+            )
+        elif kind == "limacon_dimpled":
+            b = random.randint(2, 4)
+            a_val = random.randint(b + 1, 2 * b - 1)
+            sign = random.choice(["+", "-"])
+            fn = random.choice([r"\cos", r"\sin"])
+            prompt = rf"\text{{Classify the polar curve }} r={a_val}{sign}{b}{fn}\theta."
+            answer = r"\text{dimpled limaçon}"
+            last["meta"] = _polar_graph_meta(
+                settings, curve="", features=[(a_val + b, 0), (-(a_val + b), 0), (0, a_val), (0, -a_val)]
+            )
+        elif kind == "limacon_convex":
+            b = random.randint(2, 3)
+            a_val = random.randint(2 * b, 2 * b + 3)
+            sign = random.choice(["+", "-"])
+            fn = random.choice([r"\cos", r"\sin"])
+            prompt = rf"\text{{Classify the polar curve }} r={a_val}{sign}{b}{fn}\theta."
+            answer = r"\text{convex limaçon}"
+            last["meta"] = _polar_graph_meta(
+                settings, curve="", features=[(a_val + b, 0), (-(a_val + b), 0), (0, a_val), (0, -a_val)]
+            )
+        elif kind == "lemniscate":
+            fn = random.choice([r"\cos", r"\sin"])
+            prompt = rf"\text{{Classify the polar curve }} r^{{2}}={a * a}{fn}(2\theta)."
+            answer = r"\text{lemniscate}"
+            last["meta"] = _polar_graph_meta(
+                settings, curve="", features=[(a, 0), (-a, 0), (0, a), (0, -a)]
             )
         else:
             k = random.choice([2, 3, 4, 6])
-            prompt = rf"\theta=\frac{{\pi}}{{{k}}}"
+            prompt = rf"\text{{Identify the graph of }} \theta=\frac{{\pi}}{{{k}}}."
             answer = r"\text{line through the origin}"
             last["meta"] = _polar_graph_meta(
                 settings, curve="", features=[(0, 0), (4, 4), (-4, -4)]
@@ -1956,106 +2139,234 @@ def _polar_graphs(topic: str, settings: dict) -> list[Question]:
 
 
 def _polar_rectangular_forms(topic: str, settings: dict) -> list[Question]:
-    """Convert equations between polar and rectangular form."""
+    """Convert equations between polar and rectangular form with continuous D."""
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+
     count = int(settings.get("count", 10))
     keyed = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
 
     def build() -> tuple[str, str, str | None]:
-        mode = random.choice(["r_to_rect_circle", "r_to_rect_line", "rect_to_polar"])
         a = random.randint(2, 6)
-        if mode == "r_to_rect_circle":
-            # r = 2a cos θ → (x-a)^2 + y^2 = a^2
-            prompt = (
-                rf"\text{{Convert }}r={2 * a}\cos\theta"
-                rf"\text{{ to rectangular form.}}"
-            )
-            answer = rf"(x-{a})^2+y^2={a * a}"
-        elif mode == "r_to_rect_line":
-            prompt = rf"\text{{Convert }}r\cos\theta={a}\text{{ to rectangular form.}}"
-            answer = rf"x={a}"
+        if d < 6.0:
+            mode = random.choice(["r_to_rect_line_x", "r_to_rect_line_y", "rect_to_polar_circle"])
+            if mode == "r_to_rect_line_x":
+                prompt = rf"\text{{Convert }}r\cos\theta={a}\text{{ to rectangular form.}}"
+                answer = rf"x={a}"
+            elif mode == "r_to_rect_line_y":
+                prompt = rf"\text{{Convert }}r\sin\theta={a}\text{{ to rectangular form.}}"
+                answer = rf"y={a}"
+            else:
+                prompt = rf"\text{{Convert }}x^2+y^2={a * a}\text{{ to polar form.}}"
+                answer = rf"r={a}"
+            return prompt, "polar rectangular forms", answer if keyed else None
+
+        if d < 14.0:
+            mode = random.choice(["r_to_rect_circle_cos", "r_to_rect_circle_sin", "theta_to_rect_line"])
+            if mode == "r_to_rect_circle_cos":
+                prompt = rf"\text{{Convert }}r={2 * a}\cos\theta\text{{ to rectangular form.}}"
+                answer = rf"(x-{a})^2+y^2={a * a}"
+            elif mode == "r_to_rect_circle_sin":
+                prompt = rf"\text{{Convert }}r={2 * a}\sin\theta\text{{ to rectangular form.}}"
+                answer = rf"x^2+(y-{a})^2={a * a}"
+            else:
+                angle_tex, slope_tex = random.choice([
+                    (r"\frac{\pi}{4}", "x"),
+                    (r"\frac{\pi}{3}", r"\sqrt{3}x"),
+                    (r"\frac{3\pi}{4}", "-x"),
+                ])
+                prompt = rf"\text{{Convert }}\theta={angle_tex}\text{{ to rectangular form.}}"
+                answer = rf"y={slope_tex}"
+            return prompt, "polar rectangular forms", answer if keyed else None
+
+        # High D: oblique lines and reverse shifted-circle conversions.
+        mode = random.choice(["oblique_to_polar", "polar_frac_to_rect", "shifted_circle_to_polar"])
+        if mode == "oblique_to_polar":
+            b = random.randint(2, 6)
+            c = random.randint(3, 12)
+            g = math.gcd(a, b, c)
+            a, b, c = a // g, b // g, c // g
+            a_s = "" if a == 1 else str(a)
+            b_s = "" if b == 1 else str(b)
+            sign = random.choice(["+", "-"])
+            prompt = rf"\text{{Convert }}{a_s}x{sign}{b_s}y={c}\text{{ to polar form (solve for }}r\text{{).}}"
+            answer = rf"r=\frac{{{c}}}{{{a_s}\cos\theta{sign}{b_s}\sin\theta}}"
+        elif mode == "polar_frac_to_rect":
+            b = random.randint(2, 6)
+            c = random.randint(3, 12)
+            g = math.gcd(a, b, c)
+            a, b, c = a // g, b // g, c // g
+            a_s = "" if a == 1 else str(a)
+            b_s = "" if b == 1 else str(b)
+            sign = random.choice(["+", "-"])
+            prompt = rf"\text{{Convert }}r=\frac{{{c}}}{{{a_s}\cos\theta{sign}{b_s}\sin\theta}}\text{{ to rectangular form.}}"
+            answer = rf"{a_s}x{sign}{b_s}y={c}"
         else:
-            prompt = (
-                rf"\text{{Convert }}x^2+y^2={a * a}"
-                rf"\text{{ to polar form.}}"
-            )
-            answer = rf"r={a}"
+            if random.choice([True, False]):
+                prompt = rf"\text{{Convert }}(x-{a})^2+y^2={a * a}\text{{ to polar form.}}"
+                answer = rf"r={2 * a}\cos\theta"
+            else:
+                prompt = rf"\text{{Convert }}x^2+(y+{a})^2={a * a}\text{{ to polar form.}}"
+                answer = rf"r=-{2 * a}\sin\theta"
         return prompt, "polar rectangular forms", answer if keyed else None
 
     return _make_questions(topic, count, keyed, build, settings=settings)
 
 
 def _polar_conic_forms(topic: str, settings: dict) -> list[Question]:
-    """Identify conic type from polar form r = ed / (1 ± e cos/sin θ)."""
+    """Identify conic type, eccentricity, and directrix from polar form r = ed / (1 ± e cos/sin θ)."""
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+
     count = int(settings.get("count", 10))
     keyed = bool(settings.get("include_answer_key", False))
+    d_diff = settings_difficulty(settings, default=6.0)
 
     def build() -> tuple[str, str, str | None]:
-        # e < 1 ellipse, e = 1 parabola, e > 1 hyperbola
         kind = random.choice(["ellipse", "parabola", "hyperbola"])
-        d = random.randint(2, 6)
+        directrix_dist = random.randint(2, 6)
         trig = random.choice(["\\cos", "\\sin"])
         sign = random.choice(["+", "-"])
+        axis_var = "x" if trig == "\\cos" else "y"
+        dir_val = directrix_dist if sign == "+" else -directrix_dist
+
+        if d_diff < 6.0:
+            # Already normalized denominator 1 ± e trig(θ).
+            if kind == "parabola":
+                prompt = rf"\text{{Identify the conic and eccentricity: }} r=\frac{{{directrix_dist}}}{{1{sign}{trig}\theta}}"
+                answer = r"\text{parabola}, e=1"
+            elif kind == "hyperbola":
+                e_int = random.choice([2, 3])
+                prompt = rf"\text{{Identify the conic and eccentricity: }} r=\frac{{{e_int * directrix_dist}}}{{1{sign}{e_int}{trig}\theta}}"
+                answer = rf"\text{{hyperbola}}, e={e_int}"
+            else:
+                prompt = rf"\text{{Identify the conic and eccentricity: }} r=\frac{{{directrix_dist}}}{{1{sign}\frac{{1}}{{2}}{trig}\theta}}"
+                answer = r"\text{ellipse}, e=\frac{1}{2}"
+            return prompt, "polar conic", answer if keyed else None
+
         if kind == "ellipse":
-            # Use e = p/q with p < q
             p, q = random.choice([(1, 2), (1, 3), (2, 3), (1, 4), (3, 4)])
             e_latex = rf"\frac{{{p}}}{{{q}}}"
-            num = p * d
+            num = p * directrix_dist
             den = q
-            prompt = rf"r=\frac{{{num}}}{{{den}{sign}{p}{trig}\theta}}"
-            # Normalize display: r = (ed)/(1 ± e cos) with ed = p*d/q
-            # Prefer integer numerator form already above; answer is type + e
-            answer = rf"\text{{ellipse }}, e={e_latex}"
+            eq = rf"r=\frac{{{num}}}{{{den}{sign}{p}{trig}\theta}}"
+            kind_lbl = "ellipse"
         elif kind == "parabola":
-            prompt = rf"r=\frac{{{d}}}{{1{sign}{trig}\theta}}"
-            answer = r"\text{parabola }, e=1"
+            q = random.choice([2, 3, 4])
+            e_latex = "1"
+            eq = rf"r=\frac{{{q * directrix_dist}}}{{{q}{sign}{q}{trig}\theta}}"
+            kind_lbl = "parabola"
         else:
             p, q = random.choice([(3, 2), (4, 3), (5, 2), (5, 3), (5, 4)])
             e_latex = rf"\frac{{{p}}}{{{q}}}"
-            prompt = rf"r=\frac{{{p * d}}}{{{q}{sign}{p}{trig}\theta}}"
-            answer = rf"\text{{hyperbola }}, e={e_latex}"
+            eq = rf"r=\frac{{{p * directrix_dist}}}{{{q}{sign}{p}{trig}\theta}}"
+            kind_lbl = "hyperbola"
+
+        if d_diff < 14.0:
+            prompt = rf"\text{{Identify the conic and eccentricity: }} {eq}"
+            answer = rf"\text{{{kind_lbl}}}, e={e_latex}"
+        else:
+            prompt = rf"\text{{Identify the conic, eccentricity, and directrix: }} {eq}"
+            answer = rf"\text{{{kind_lbl}}}, e={e_latex}, {axis_var}={dir_val}"
         return prompt, "polar conic", answer if keyed else None
 
     return _make_questions(topic, count, keyed, build, settings=settings)
 
 
 def _complex_polar_form(topic: str, settings: dict) -> list[Question]:
-    """Convert complex numbers between rectangular and polar (cis) form."""
+    """Convert complex numbers between rectangular/polar form and apply De Moivre's Theorem."""
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+
     count = int(settings.get("count", 10))
     keyed = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
 
-    exact: list[tuple[int, int, str]] = [
-        (1, 0, r"\cos 0+i\sin 0"),
-        (0, 1, r"\cos\frac{\pi}{2}+i\sin\frac{\pi}{2}"),
-        (-1, 0, r"\cos\pi+i\sin\pi"),
-        (0, -1, r"\cos\frac{3\pi}{2}+i\sin\frac{3\pi}{2}"),
-        (1, 1, r"\sqrt{2}\left(\cos\frac{\pi}{4}+i\sin\frac{\pi}{4}\right)"),
-        (-1, 1, r"\sqrt{2}\left(\cos\frac{3\pi}{4}+i\sin\frac{3\pi}{4}\right)"),
-        (-1, -1, r"\sqrt{2}\left(\cos\frac{5\pi}{4}+i\sin\frac{5\pi}{4}\right)"),
-        (1, -1, r"\sqrt{2}\left(\cos\frac{7\pi}{4}+i\sin\frac{7\pi}{4}\right)"),
+    easy_exact: list[tuple[str, str]] = [
+        ("1", r"\cos 0+i\sin 0"),
+        ("i", r"\cos\frac{\pi}{2}+i\sin\frac{\pi}{2}"),
+        ("-1", r"\cos\pi+i\sin\pi"),
+        ("-i", r"\cos\frac{3\pi}{2}+i\sin\frac{3\pi}{2}"),
+        ("1+i", r"\sqrt{2}\left(\cos\frac{\pi}{4}+i\sin\frac{\pi}{4}\right)"),
+    ]
+    mid_exact: list[tuple[str, str]] = [
+        (r"-1+i", r"\sqrt{2}\left(\cos\frac{3\pi}{4}+i\sin\frac{3\pi}{4}\right)"),
+        (r"-1-i", r"\sqrt{2}\left(\cos\frac{5\pi}{4}+i\sin\frac{5\pi}{4}\right)"),
+        (r"1-i", r"\sqrt{2}\left(\cos\frac{7\pi}{4}+i\sin\frac{7\pi}{4}\right)"),
+        (r"\sqrt{3}+i", r"2\left(\cos\frac{\pi}{6}+i\sin\frac{\pi}{6}\right)"),
+        (r"1+\sqrt{3}i", r"2\left(\cos\frac{\pi}{3}+i\sin\frac{\pi}{3}\right)"),
+        (r"-\sqrt{3}+i", r"2\left(\cos\frac{5\pi}{6}+i\sin\frac{5\pi}{6}\right)"),
+        (r"-1-\sqrt{3}i", r"2\left(\cos\frac{4\pi}{3}+i\sin\frac{4\pi}{3}\right)"),
+        (r"2-2i", r"2\sqrt{2}\left(\cos\frac{7\pi}{4}+i\sin\frac{7\pi}{4}\right)"),
+    ]
+    # (r, theta_deg, n) -> exact rectangular result of [r cis(theta)]^n
+    demoivre_cases: list[tuple[int, int, int]] = [
+        (2, 30, 3),
+        (2, 45, 4),
+        (2, 60, 3),
+        (3, 30, 2),
+        (2, 120, 3),
+        (2, 135, 2),
+        (3, 45, 2),
+        (2, 30, 4),
     ]
 
-    def rect_latex(a: int, b: int) -> str:
-        if a == 0 and b == 1:
-            return "i"
-        if a == 0 and b == -1:
-            return "-i"
-        if b == 0:
-            return str(a)
-        if a == 0:
-            return f"{b}i"
-        imag = "i" if abs(b) == 1 else f"{abs(b)}i"
-        return f"{a}+{imag}" if b > 0 else f"{a}-{imag}"
+    def _angle_rad_tex(deg: int) -> str:
+        f = Fraction(deg, 180)
+        if f.numerator == 0:
+            return "0"
+        n_s = r"\pi" if f.numerator == 1 else rf"{f.numerator}\pi"
+        return n_s if f.denominator == 1 else rf"\frac{{{n_s}}}{{{f.denominator}}}"
+
+    def _cis_to_rect(r_val: int, deg: int) -> str:
+        rem = deg % 360
+        cos_sin: dict[int, tuple[str, str]] = {
+            0: (str(r_val), "0"),
+            90: ("0", f"{r_val}i"),
+            180: (str(-r_val), "0"),
+            270: ("0", f"-{r_val}i"),
+            60: (frac_latex(Fraction(r_val, 2)), rf"{frac_latex(Fraction(r_val, 2))}\sqrt{{3}}i" if r_val % 2 else rf"{r_val // 2}\sqrt{{3}}i"),
+            120: (frac_latex(Fraction(-r_val, 2)), rf"{frac_latex(Fraction(r_val, 2))}\sqrt{{3}}i" if r_val % 2 else rf"{r_val // 2}\sqrt{{3}}i"),
+            240: (frac_latex(Fraction(-r_val, 2)), rf"-{frac_latex(Fraction(r_val, 2))}\sqrt{{3}}i" if r_val % 2 else rf"-{r_val // 2}\sqrt{{3}}i"),
+            300: (frac_latex(Fraction(r_val, 2)), rf"-{frac_latex(Fraction(r_val, 2))}\sqrt{{3}}i" if r_val % 2 else rf"-{r_val // 2}\sqrt{{3}}i"),
+        }
+        re_s, im_s = cos_sin[rem]
+        if im_s == "0":
+            return re_s
+        if re_s == "0":
+            return im_s
+        return f"{re_s}{im_s}" if im_s.startswith("-") else f"{re_s}+{im_s}"
 
     def build() -> tuple[str, str, str | None]:
-        if random.random() < 0.55:
-            a, b, polar = random.choice(exact)
-            prompt = rf"\text{{Write }}{rect_latex(a, b)}\text{{ in polar form.}}"
-            answer = polar
-        else:
-            a, b, polar = random.choice(exact)
-            prompt = rf"\text{{Write }}{polar}\text{{ in rectangular form.}}"
-            answer = rect_latex(a, b)
-        return prompt, "complex polar", answer if keyed else None
+        if d < 6.0:
+            rect, polar = random.choice(easy_exact)
+            if random.choice([True, False]):
+                prompt = rf"\text{{Write }}{rect}\text{{ in polar form.}}"
+                answer = polar
+            else:
+                prompt = rf"\text{{Write }}{polar}\text{{ in rectangular form.}}"
+                answer = rect
+            return prompt, "complex polar", answer if keyed else None
+
+        if d < 14.0:
+            rect, polar = random.choice(mid_exact)
+            if random.choice([True, False]):
+                prompt = rf"\text{{Write }}{rect}\text{{ in polar form.}}"
+                answer = polar
+            else:
+                prompt = rf"\text{{Write }}{polar}\text{{ in rectangular form.}}"
+                answer = rect
+            return prompt, "complex polar", answer if keyed else None
+
+        # High D: De Moivre's Theorem [r(cos θ + i sin θ)]^n in rectangular form.
+        r_base, theta_deg, exp_n = random.choice(demoivre_cases)
+        ang_tex = _angle_rad_tex(theta_deg)
+        r_out = r_base ** exp_n
+        deg_out = (theta_deg * exp_n) % 360
+        prompt = (
+            rf"\text{{Evaluate }}\left[{r_base}\left(\cos {ang_tex}+i\sin {ang_tex}\right)\right]^{{{exp_n}}}"
+            rf"\text{{ and write the result in rectangular form.}}"
+        )
+        answer = _cis_to_rect(r_out, deg_out)
+        return prompt, "complex demoivre", answer if keyed else None
 
     return _make_questions(topic, count, keyed, build, settings=settings)
 

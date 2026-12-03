@@ -1030,25 +1030,71 @@ def _inverse_function_basic(topic: str, settings: dict) -> list[Question]:
 
 
 def _function_evaluate(topic: str, settings: dict) -> list[Question]:
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+    from .utils import frac_latex
+
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
 
     def build() -> tuple[str, str, str | None]:
-        kind = random.choice(["linear", "quadratic"])
-        x = random.randint(-4, 4)
-        if kind == "linear":
-            m = random_int_range(-5, 5, exclude={0})
-            b = random.randint(-6, 6)
+        if d < 6.0:
+            x = random.randint(1, 5)
+            m = random.randint(1, 5)
+            b = random.randint(-5, 5)
             value = m * x + b
             prompt = f"\\text{{If }} f(x) = {format_linear_latex(m, b)}, \\text{{ find }} f({x})."
-        else:
-            a = random.choice([-2, -1, 1, 2])
-            h = random.randint(-3, 3)
-            k = random.randint(-6, 6)
+            answer = str(value) if include_answer_key else None
+            return prompt, f"f({x})", answer
+
+        if d < 14.0:
+            x = random_int_range(-5, 5, exclude={0, 1})
+            a = random.choice([-3, -2, -1, 2, 3])
+            h = random_int_range(-4, 4, exclude={0, x})
+            k = random.randint(-8, 8)
             value = a * (x - h) ** 2 + k
             prompt = f"\\text{{If }} f(x) = {_vertex_form_latex(a, h, k).replace('y = ', '')}, \\text{{ find }} f({x})."
-        answer = str(value) if include_answer_key else None
-        return prompt, f"f({x})", answer
+            answer = str(value) if include_answer_key else None
+            return prompt, f"f({x})", answer
+
+        # High D: cubic with negative input, rational function, or fractional input.
+        mode = random.choice(["cubic", "rational", "frac_input"])
+        if mode == "cubic":
+            a = random.choice([-2, -1, 1, 2])
+            b = random_int_range(-4, 4, exclude={0})
+            c = random.randint(-6, 6)
+            x = random.choice([-3, -2, 2, 3])
+            value = a * x ** 3 + b * x + c
+            poly = format_polynomial_latex([a, 0, b, c])
+            prompt = f"\\text{{If }} f(x) = {poly}, \\text{{ find }} f({x})."
+            answer = str(value) if include_answer_key else None
+            return prompt, f"f({x})", answer
+        if mode == "rational":
+            a = random.choice([-3, -2, 2, 3])
+            b = random_int_range(-6, 6, exclude={0})
+            c = random.choice([-3, -2, 2, 3])
+            x = random_int_range(-5, 5, exclude={0, -c})
+            num = a * x + b
+            den = x + c
+            val = Fraction(num, den)
+            den_tex = f"x + {c}" if c > 0 else f"x - {abs(c)}"
+            prompt = (
+                f"\\text{{If }} f(x) = \\frac{{{format_linear_latex(a, b)}}}{{{den_tex}}}, "
+                f"\\text{{ find }} f({x})."
+            )
+            answer = frac_latex(val) if include_answer_key else None
+            return prompt, f"f({x})", answer
+        den = random.choice([2, 3])
+        num = random.choice([n for n in range(-5, 6) if n != 0 and n % den != 0])
+        x_frac = Fraction(num, den)
+        a = random.choice([2, 3, -2])
+        b = random_int_range(-5, 5, exclude={0})
+        c = random.randint(-5, 5)
+        val = a * x_frac * x_frac + b * x_frac + c
+        poly = format_polynomial_latex([a, b, c])
+        prompt = f"\\text{{If }} f(x) = {poly}, \\text{{ find }} f\\left({frac_latex(x_frac)}\\right)."
+        answer = frac_latex(val) if include_answer_key else None
+        return prompt, f"f({x_frac})", answer
 
     return _make_questions(topic, count, include_answer_key, build)
 
@@ -1694,30 +1740,111 @@ def _system_three_variables(topic: str, settings: dict) -> list[Question]:
 
 
 def _angle_measure(topic: str, settings: dict) -> list[Question]:
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+
     count = int(settings.get("count", 10))
     keyed = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
+
+    def _rad_latex(deg: int) -> str:
+        f = Fraction(deg, 180)
+        if f.numerator == 0:
+            return "0"
+        sign = "-" if f.numerator < 0 else ""
+        n = abs(f.numerator)
+        den = f.denominator
+        num_s = r"\pi" if n == 1 else rf"{n}\pi"
+        if den == 1:
+            return f"{sign}{num_s}"
+        return rf"{sign}\frac{{{num_s}}}{{{den}}}"
 
     def build() -> tuple[str, str, str | None]:
-        measure = random.randint(15, 165)
-        relation = random.choice(["complementary", "supplementary", "vertical"])
-        answer = 90 - measure if relation == "complementary" else (180 - measure if relation == "supplementary" else measure)
-        if relation == "complementary" and answer <= 0:
-            measure = random.randint(10, 80)
-            answer = 90 - measure
-        return rf"\text{{An angle measures }} {measure}^\circ\text{{. Find the measure of its {relation} angle.}}", f"{relation} angle", rf"{answer}^\circ" if keyed else None
+        if d < 6.0:
+            relation = random.choice(["complementary", "supplementary"])
+            if relation == "complementary":
+                measure = random.randint(10, 80)
+                answer = 90 - measure
+            else:
+                measure = random.randint(15, 165)
+                answer = 180 - measure
+            return (
+                rf"\text{{An angle measures }} {measure}^\circ\text{{. Find the measure of its {relation} angle.}}",
+                f"{relation} angle",
+                rf"{answer}^\circ" if keyed else None,
+            )
+
+        if d < 14.0:
+            if random.choice([True, False]):
+                deg = random.choice([30, 45, 60, 90, 120, 135, 150, 180, 210, 225, 240, 270, 300, 315, 330])
+                prompt = rf"\text{{Convert }} {deg}^\circ \text{{ to radians.}}"
+                return prompt, "degrees to radians", _rad_latex(deg) if keyed else None
+            base = random.randint(15, 345)
+            turns = random.choice([-2, -1, 1, 2])
+            given = base + 360 * turns
+            prompt = (
+                rf"\text{{Find the coterminal angle between }} 0^\circ \text{{ and }} 360^\circ "
+                rf"\text{{ for }} {given}^\circ."
+            )
+            return prompt, "coterminal angle", rf"{base}^\circ" if keyed else None
+
+        # High D: reference angle (including negative / > 360 deg) or negative/large radian-to-degree conversion.
+        mode = random.choice(["reference", "rad_to_deg"])
+        if mode == "reference":
+            quad_angle = random.choice(
+                [115, 125, 140, 155, 205, 220, 235, 250, 290, 305, 320, 340]
+            )
+            turns = random.choice([-1, 0, 1])
+            given = quad_angle + 360 * turns
+            rem = given % 360
+            if rem <= 90:
+                ref = rem
+            elif rem <= 180:
+                ref = 180 - rem
+            elif rem <= 270:
+                ref = rem - 180
+            else:
+                ref = 360 - rem
+            prompt = rf"\text{{Find the reference angle for }} {given}^\circ."
+            return prompt, "reference angle", rf"{ref}^\circ" if keyed else None
+        deg = random.choice([-330, -315, -240, -210, -150, -135, 390, 420, 450, 480, 510, 540])
+        prompt = rf"\text{{Convert }} {_rad_latex(deg)} \text{{ radians to degrees.}}"
+        return prompt, "radians to degrees", rf"{deg}^\circ" if keyed else None
 
     return _make_questions(topic, count, keyed, build)
 
 
 def _degrees_minutes_seconds(topic: str, settings: dict) -> list[Question]:
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+
     count = int(settings.get("count", 10))
     keyed = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
 
     def build() -> tuple[str, str, str | None]:
-        degrees, minutes, seconds = random.randint(1, 179), random.randint(0, 59), random.randint(0, 59)
-        decimal = degrees + minutes / 60 + seconds / 3600
-        prompt = rf"\text{{Convert }} {degrees}^\circ {minutes}' {seconds}'' \text{{ to decimal degrees. Round to the nearest thousandth.}}"
-        return prompt, "DMS to decimal degrees", f"{decimal:.3f}^\\circ" if keyed else None
+        if d < 6.0:
+            degrees = random.randint(5, 85)
+            minutes = random.choice([6, 12, 15, 18, 24, 30, 36, 42, 45, 48, 54])
+            decimal = degrees + minutes / 60
+            prompt = rf"\text{{Convert }} {degrees}^\circ {minutes}' \text{{ to decimal degrees.}}"
+            return prompt, "DM to decimal degrees", f"{decimal:g}^\\circ" if keyed else None
+        if d < 14.0:
+            degrees = random.randint(1, 179)
+            minutes = random.randint(1, 59)
+            seconds = random.randint(1, 59)
+            decimal = degrees + minutes / 60 + seconds / 3600
+            prompt = rf"\text{{Convert }} {degrees}^\circ {minutes}' {seconds}'' \text{{ to decimal degrees. Round to the nearest thousandth.}}"
+            return prompt, "DMS to decimal degrees", f"{decimal:.3f}^\\circ" if keyed else None
+        # High D: reverse conversion — exact terminating decimal degrees to DMS.
+        degrees = random.randint(10, 175)
+        minutes = random.randrange(3, 58, 3)
+        seconds = random.choice([9, 18, 27, 36, 45, 54])
+        # minutes=3k -> 0.05k, seconds=9m -> 0.0025m => exact terminating <=4 decimals.
+        total_sec = degrees * 3600 + minutes * 60 + seconds
+        dec_val = Fraction(total_sec, 3600)
+        dec_str = f"{float(dec_val):.4f}".rstrip("0").rstrip(".")
+        prompt = rf"\text{{Convert }} {dec_str}^\circ \text{{ to degrees, minutes, and seconds.}}"
+        ans = rf"{degrees}^\circ {minutes}' {seconds}''"
+        return prompt, "decimal degrees to DMS", ans if keyed else None
 
     return _make_questions(topic, count, keyed, build)
 

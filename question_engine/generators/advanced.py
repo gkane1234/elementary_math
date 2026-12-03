@@ -418,110 +418,338 @@ def _decimal_divide(topic: str, settings: dict) -> list[Question]:
 
 
 def _vector_basics(topic: str, settings: dict) -> list[Question]:
+    from fractions import Fraction
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+    from .utils import frac_latex, simplified_sqrt_latex
+
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
 
     def build() -> tuple[str, str, str | None]:
-        a1, a2 = random.randint(-5, 5), random.randint(-5, 5)
-        b1, b2 = random.randint(-5, 5), random.randint(-5, 5)
-        op = random.choice(["add", "subtract", "magnitude"])
-        if op == "add":
-            prompt = (
-                f"\\text{{Find }} \\langle {a1}, {a2} \\rangle + "
-                f"\\langle {b1}, {b2} \\rangle."
-            )
-            answer = f"\\langle {a1 + b1}, {a2 + b2} \\rangle"
-        elif op == "subtract":
-            prompt = (
-                f"\\text{{Find }} \\langle {a1}, {a2} \\rangle - "
-                f"\\langle {b1}, {b2} \\rangle."
-            )
-            answer = f"\\langle {a1 - b1}, {a2 - b2} \\rangle"
-        else:
-            prompt = f"\\text{{Find }} \\lVert \\langle {a1}, {a2} \\rangle \\rVert."
-            mag = math.sqrt(a1 * a1 + a2 * a2)
-            answer = f"{mag:.3g}" if mag != int(mag) else str(int(mag))
-        return prompt, f"vector {op}", answer if include_answer_key else None
+        if d < 6.0:
+            a1, a2 = random.randint(-5, 5), random.randint(-5, 5)
+            b1, b2 = random.randint(-5, 5), random.randint(-5, 5)
+            op = random.choice(["add", "subtract"])
+            if op == "add":
+                prompt = f"\\text{{Find }} \\langle {a1}, {a2} \\rangle + \\langle {b1}, {b2} \\rangle."
+                answer = f"\\langle {a1 + b1}, {a2 + b2} \\rangle"
+            else:
+                prompt = f"\\text{{Find }} \\langle {a1}, {a2} \\rangle - \\langle {b1}, {b2} \\rangle."
+                answer = f"\\langle {a1 - b1}, {a2 - b2} \\rangle"
+            return prompt, f"vector {op}", answer if include_answer_key else None
+
+        if d < 14.0:
+            if random.choice([True, False]):
+                a1, a2 = random.randint(-6, 6), random.randint(-6, 6)
+                b1, b2 = random.randint(-6, 6), random.randint(-6, 6)
+                c1 = random.choice([2, 3, 4])
+                c2 = random.choice([-4, -3, -2, 2, 3])
+                sign = "+" if c2 > 0 else "-"
+                prompt = (
+                    f"\\text{{Find }} {c1}\\langle {a1}, {a2} \\rangle {sign} "
+                    f"{abs(c2)}\\langle {b1}, {b2} \\rangle."
+                )
+                answer = f"\\langle {c1 * a1 + c2 * b1}, {c1 * a2 + c2 * b2} \\rangle"
+                return prompt, "vector linear combination", answer if include_answer_key else None
+            a1, a2 = random_int_range(-8, 8, exclude={0}), random_int_range(-8, 8, exclude={0})
+            prompt = f"\\text{{Find the exact magnitude }} \\lVert \\langle {a1}, {a2} \\rangle \\rVert."
+            answer = simplified_sqrt_latex(a1 * a1 + a2 * a2)
+            return prompt, "vector magnitude", answer if include_answer_key else None
+
+        # High D: unit vector (Pythagorean triple) or magnitude of linear combination.
+        if random.choice([True, False]):
+            tx, ty, tr = random.choice([(3, 4, 5), (5, 12, 13), (8, 15, 17), (7, 24, 25), (6, 8, 10)])
+            if random.choice([True, False]):
+                tx, ty = ty, tx
+            vx = tx * random.choice([-1, 1])
+            vy = ty * random.choice([-1, 1])
+            prompt = f"\\text{{Find the unit vector in the direction of }} \\langle {vx}, {vy} \\rangle."
+            ux = frac_latex(Fraction(vx, tr))
+            uy = frac_latex(Fraction(vy, tr))
+            answer = rf"\left\langle {ux}, {uy} \right\rangle"
+            return prompt, "vector unit", answer if include_answer_key else None
+        a1, a2 = random.randint(-6, 6), random.randint(-6, 6)
+        b1, b2 = random.randint(-6, 6), random.randint(-6, 6)
+        c1 = random.choice([2, 3])
+        c2 = random.choice([-3, -2, 2, 3])
+        rx, ry = c1 * a1 + c2 * b1, c1 * a2 + c2 * b2
+        while rx == 0 and ry == 0:
+            a1 += 1
+            rx, ry = c1 * a1 + c2 * b1, c1 * a2 + c2 * b2
+        sign = "+" if c2 > 0 else "-"
+        prompt = (
+            f"\\text{{Find }} \\left\\lVert {c1}\\langle {a1}, {a2} \\rangle {sign} "
+            f"{abs(c2)}\\langle {b1}, {b2} \\rangle \\right\\rVert."
+        )
+        answer = simplified_sqrt_latex(rx * rx + ry * ry)
+        return prompt, "vector combination magnitude", answer if include_answer_key else None
 
     return _make_questions(topic, count, include_answer_key, build)
 
 
 def _vector_diagrams(topic: str, settings: dict) -> list[Question]:
-    """Tip-to-tail / resultant from described vector diagrams (text until UI)."""
+    """Tip-to-tail / resultant from described vector diagrams scaling with D."""
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+    from .utils import simplified_sqrt_latex
+
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
 
     def build() -> tuple[str, str, str | None]:
-        a1, a2 = random.randint(-6, 6), random.randint(-6, 6)
-        b1, b2 = random.randint(-6, 6), random.randint(-6, 6)
-        while a1 == 0 and a2 == 0:
-            a1, a2 = random.randint(-6, 6), random.randint(-6, 6)
-        while b1 == 0 and b2 == 0:
-            b1, b2 = random.randint(-6, 6), random.randint(-6, 6)
-        mode = random.choice(["resultant", "resultant_mag", "opposite"])
-        if mode == "resultant":
-            prompt = (
-                f"\\text{{The diagram shows }} \\langle {a1}, {a2} \\rangle "
-                f"\\text{{ tip-to-tail with }} \\langle {b1}, {b2} \\rangle. "
-                f"\\text{{Find the resultant vector.}}"
-            )
-            answer = f"\\langle {a1 + b1}, {a2 + b2} \\rangle"
-            topic_key = "vector diagram resultant"
-        elif mode == "resultant_mag":
+        if d < 6.0:
+            a1, a2 = random.randint(1, 5), random.randint(1, 5)
+            b1, b2 = random.randint(1, 5), random.randint(1, 5)
+            if random.choice([True, False]):
+                prompt = (
+                    f"\\text{{The diagram shows }} \\langle {a1}, {a2} \\rangle "
+                    f"\\text{{ tip-to-tail with }} \\langle {b1}, {b2} \\rangle. "
+                    f"\\text{{Find the resultant vector.}}"
+                )
+                answer = f"\\langle {a1 + b1}, {a2 + b2} \\rangle"
+                topic_key = "vector diagram resultant"
+            else:
+                prompt = (
+                    f"\\text{{The diagram shows vector }} \\mathbf{{u}} = "
+                    f"\\langle {a1}, {a2} \\rangle.\\ "
+                    f"\\text{{Find the opposite vector }} -\\mathbf{{u}}."
+                )
+                answer = f"\\langle {-a1}, {-a2} \\rangle"
+                topic_key = "vector diagram opposite"
+            return prompt, topic_key, answer if include_answer_key else None
+
+        if d < 14.0:
+            a1, a2 = random_int_range(-7, 7, exclude={0}), random_int_range(-7, 7, exclude={0})
+            b1, b2 = random_int_range(-7, 7, exclude={0}), random_int_range(-7, 7, exclude={0})
             rx, ry = a1 + b1, a2 + b2
-            mag = math.sqrt(rx * rx + ry * ry)
+            while rx == 0 and ry == 0:
+                b1 = random_int_range(-7, 7, exclude={0, -a1})
+                rx, ry = a1 + b1, a2 + b2
             prompt = (
                 f"\\text{{On the tip-to-tail diagram, }} \\langle {a1}, {a2} \\rangle "
-                f"\\text{{ is followed by }} \\langle {b1}, {b2} \\rangle. "
-                f"\\text{{Find the magnitude of the resultant.}}"
+                f"\\text{{ is followed by }} \\langle {b1}, {b2} \\rangle.\\ "
+                f"\\text{{Find the exact magnitude of the resultant.}}"
             )
-            answer = f"{mag:.3g}" if mag != int(mag) else str(int(mag))
-            topic_key = "vector diagram magnitude"
-        else:
+            answer = simplified_sqrt_latex(rx * rx + ry * ry)
+            return prompt, "vector diagram magnitude", answer if include_answer_key else None
+
+        # High D: three-vector tip-to-tail chain exact magnitude or scaled difference resultant magnitude.
+        if random.choice([True, False]):
+            u = (random_int_range(-6, 6, exclude={0}), random_int_range(-6, 6, exclude={0}))
+            v = (random_int_range(-6, 6, exclude={0}), random_int_range(-6, 6, exclude={0}))
+            w = (random_int_range(-6, 6, exclude={0}), random_int_range(-6, 6, exclude={0}))
+            rx, ry = u[0] + v[0] + w[0], u[1] + v[1] + w[1]
+            while rx == 0 and ry == 0:
+                w = (random_int_range(-6, 6, exclude={0}), random_int_range(-6, 6, exclude={0}))
+                rx, ry = u[0] + v[0] + w[0], u[1] + v[1] + w[1]
             prompt = (
-                f"\\text{{The diagram shows vector }} \\mathbf{{u}} = "
-                f"\\langle {a1}, {a2} \\rangle.\\ "
-                f"\\text{{Find the opposite vector }} -\\mathbf{{u}}."
+                f"\\text{{On a tip-to-tail diagram, }} \\langle {u[0]}, {u[1]} \\rangle,\\ "
+                f"\\langle {v[0]}, {v[1]} \\rangle, \\text{{ and }} \\langle {w[0]}, {w[1]} \\rangle "
+                f"\\text{{ are placed head-to-tail. Find the exact magnitude of the resultant vector.}}"
             )
-            answer = f"\\langle {-a1}, {-a2} \\rangle"
-            topic_key = "vector diagram opposite"
-        return prompt, topic_key, answer if include_answer_key else None
+            answer = simplified_sqrt_latex(rx * rx + ry * ry)
+            return prompt, "vector diagram 3-chain magnitude", answer if include_answer_key else None
+        a1, a2 = random_int_range(-6, 6, exclude={0}), random_int_range(-6, 6, exclude={0})
+        b1, b2 = random_int_range(-6, 6, exclude={0}), random_int_range(-6, 6, exclude={0})
+        c1, c2 = random.choice([2, 3]), random.choice([2, 3])
+        rx, ry = c1 * a1 - c2 * b1, c1 * a2 - c2 * b2
+        while rx == 0 and ry == 0:
+            a1 += 1
+            rx, ry = c1 * a1 - c2 * b1, c1 * a2 - c2 * b2
+        prompt = (
+            f"\\text{{In a vector diagram, }} \\mathbf{{u}} = \\langle {a1}, {a2} \\rangle "
+            f"\\text{{ and }} \\mathbf{{v}} = \\langle {b1}, {b2} \\rangle. "
+            f"\\text{{Find the exact magnitude of }} {c1}\\mathbf{{u}} - {c2}\\mathbf{{v}}."
+        )
+        answer = simplified_sqrt_latex(rx * rx + ry * ry)
+        return prompt, "vector diagram scaled diff magnitude", answer if include_answer_key else None
 
     return _make_questions(topic, count, include_answer_key, build)
 
 
 def _dot_product(topic: str, settings: dict) -> list[Question]:
+    from fractions import Fraction
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+    from .utils import frac_latex
+
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
 
     def build() -> tuple[str, str, str | None]:
-        a1, a2 = random.randint(-6, 6), random.randint(-6, 6)
-        b1, b2 = random.randint(-6, 6), random.randint(-6, 6)
+        if d < 6.0:
+            a1, a2 = random.randint(-5, 5), random.randint(-5, 5)
+            b1, b2 = random.randint(-5, 5), random.randint(-5, 5)
+            prompt = f"\\text{{Find }} \\langle {a1}, {a2} \\rangle \\cdot \\langle {b1}, {b2} \\rangle."
+            answer = str(a1 * b1 + a2 * b2) if include_answer_key else None
+            return prompt, "dot product", answer
+
+        if d < 14.0:
+            if random.choice([True, False]):
+                u = tuple(random.randint(-6, 6) for _ in range(3))
+                v = tuple(random.randint(-6, 6) for _ in range(3))
+                val = sum(u[i] * v[i] for i in range(3))
+                prompt = (
+                    f"\\text{{Find }} \\langle {u[0]}, {u[1]}, {u[2]} \\rangle \\cdot "
+                    f"\\langle {v[0]}, {v[1]}, {v[2]} \\rangle."
+                )
+                return prompt, "3d dot product", str(val) if include_answer_key else None
+            # Orthogonal check.
+            if random.choice([True, False]):
+                p, q = random_int_range(-6, 6, exclude={0}), random_int_range(-6, 6, exclude={0})
+                s = random.choice([-2, -1, 1, 2])
+                b1, b2 = -s * q, s * p
+                ans = "yes"
+            else:
+                p, q = random_int_range(-6, 6, exclude={0}), random_int_range(-6, 6, exclude={0})
+                b1, b2 = random_int_range(-6, 6, exclude={0}), random_int_range(-6, 6, exclude={0})
+                if p * b1 + q * b2 == 0:
+                    b2 += 1
+                ans = "no"
+            prompt = (
+                f"\\text{{Are the vectors }} \\langle {p}, {q} \\rangle \\text{{ and }} "
+                f"\\langle {b1}, {b2} \\rangle \\text{{ orthogonal?}}"
+            )
+            return prompt, "dot product orthogonal", ans if include_answer_key else None
+
+        # High D: solve for k so vectors are orthogonal, or find exact angle between vectors.
+        if random.choice([True, False]):
+            b2 = random_int_range(-6, 6, exclude={0})
+            k_sol = random_int_range(-6, 6, exclude={0})
+            a1 = random_int_range(-6, 6, exclude={0})
+            # a1 * b1 + k_sol * b2 = 0 => pick b1 cleanly or allow fraction k = -a1*b1 / b2
+            b1 = random_int_range(-6, 6, exclude={0})
+            k_frac = Fraction(-a1 * b1, b2)
+            prompt = (
+                f"\\text{{Find }} k \\text{{ so that }} \\langle {a1}, k \\rangle "
+                f"\\text{{ and }} \\langle {b1}, {b2} \\rangle \\text{{ are orthogonal.}}"
+            )
+            return prompt, "dot product solve k", frac_latex(k_frac) if include_answer_key else None
+
+        # Exact angle between two vectors: (u, v, deg).
+        angle_pairs: list[tuple[tuple[int, int], tuple[int, int], int]] = [
+            ((1, 0), (1, 1), 45),
+            ((1, 0), (-1, 1), 135),
+            ((2, 0), (0, 5), 90),
+            ((1, 1), (-1, 1), 90),
+            ((2, 2), (2, 0), 45),
+            ((3, -3), (0, 4), 135),
+            ((-2, 2), (2, 2), 90),
+            ((1, 1), (-3, 0), 135),
+        ]
+        u, v, deg = random.choice(angle_pairs)
         prompt = (
-            f"\\text{{Find }} \\langle {a1}, {a2} \\rangle \\cdot "
-            f"\\langle {b1}, {b2} \\rangle."
+            f"\\text{{Find the angle between }} \\mathbf{{u}} = \\langle {u[0]}, {u[1]} \\rangle "
+            f"\\text{{ and }} \\mathbf{{v}} = \\langle {v[0]}, {v[1]} \\rangle."
         )
-        answer = str(a1 * b1 + a2 * b2) if include_answer_key else None
-        return prompt, "dot product", answer
+        return prompt, "dot product angle", rf"{deg}^\circ" if include_answer_key else None
 
     return _make_questions(topic, count, include_answer_key, build)
 
 
 def _polar_coordinates(topic: str, settings: dict) -> list[Question]:
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
+
+    def _exact_rect(r: int, deg: int) -> str:
+        # Exact (r cos deg, r sin deg) for standard angles with even r when needed.
+        rem = deg % 360
+        if r < 0:
+            r = -r
+            rem = (rem + 180) % 360
+        half = r // 2
+        s2 = r"\sqrt{2}" if half == 1 else rf"{half}\sqrt{{2}}"
+        s3 = r"\sqrt{3}" if half == 1 else rf"{half}\sqrt{{3}}"
+        table: dict[int, tuple[str, str]] = {
+            0: (str(r), "0"),
+            30: (s3, str(half)),
+            45: (s2, s2),
+            60: (str(half), s3),
+            90: ("0", str(r)),
+            120: (str(-half), s3),
+            135: (f"-{s2}", s2),
+            150: (f"-{s3}", str(half)),
+            180: (str(-r), "0"),
+            210: (f"-{s3}", str(-half)),
+            225: (f"-{s2}", f"-{s2}"),
+            240: (str(-half), f"-{s3}"),
+            270: ("0", str(-r)),
+            300: (str(half), f"-{s3}"),
+            315: (s2, f"-{s2}"),
+            330: (s3, str(-half)),
+        }
+        x_s, y_s = table[rem]
+        return rf"\left({x_s}, {y_s}\right)"
 
     def build() -> tuple[str, str, str | None]:
-        r = random.randint(2, 10)
-        theta = random.choice([0, 30, 45, 60, 90, 120, 135, 150, 180])
-        x = r * math.cos(math.radians(theta))
-        y = r * math.sin(math.radians(theta))
+        if d < 6.0:
+            r = random.choice([2, 4, 6, 8])
+            theta = random.choice([0, 30, 60, 90, 180, 270])
+            prompt = (
+                f"\\text{{Convert }} ({r}, {theta}^\\circ) "
+                f"\\text{{ from polar to rectangular coordinates.}}"
+            )
+            answer = _exact_rect(r, theta) if include_answer_key else None
+            return prompt, "polar to rectangular", answer
+
+        if d < 14.0:
+            r = random.choice([2, 4, 6, 8, 10])
+            deg, rad_tex = random.choice([
+                (120, r"\frac{2\pi}{3}"),
+                (135, r"\frac{3\pi}{4}"),
+                (150, r"\frac{5\pi}{6}"),
+                (210, r"\frac{7\pi}{6}"),
+                (225, r"\frac{5\pi}{4}"),
+                (240, r"\frac{4\pi}{3}"),
+                (300, r"\frac{5\pi}{3}"),
+                (315, r"\frac{7\pi}{4}"),
+                (330, r"\frac{11\pi}{6}"),
+            ])
+            prompt = (
+                f"\\text{{Convert }} \\left({r}, {rad_tex}\\right) "
+                f"\\text{{ from polar to rectangular coordinates.}}"
+            )
+            answer = _exact_rect(r, deg) if include_answer_key else None
+            return prompt, "polar radians to rectangular", answer
+
+        # High D: negative radius polar-to-rectangular OR rectangular-to-polar (r > 0, 0 <= θ < 2π).
+        if random.choice([True, False]):
+            r_neg = -random.choice([2, 4, 6, 8])
+            deg, rad_tex = random.choice([
+                (30, r"\frac{\pi}{6}"),
+                (45, r"\frac{\pi}{4}"),
+                (60, r"\frac{\pi}{3}"),
+                (120, r"\frac{2\pi}{3}"),
+                (135, r"\frac{3\pi}{4}"),
+                (150, r"\frac{5\pi}{6}"),
+            ])
+            prompt = (
+                f"\\text{{Convert }} \\left({r_neg}, {rad_tex}\\right) "
+                f"\\text{{ from polar to rectangular coordinates.}}"
+            )
+            answer = _exact_rect(r_neg, deg) if include_answer_key else None
+            return prompt, "polar negative r to rectangular", answer
+
+        # Rectangular to polar with exact r > 0 and θ in [0, 2π).
+        rect_to_polar_cases: list[tuple[str, str]] = [
+            (r"(-3, 3)", r"\left(3\sqrt{2}, \frac{3\pi}{4}\right)"),
+            (r"(-4, -4)", r"\left(4\sqrt{2}, \frac{5\pi}{4}\right)"),
+            (r"(5, -5)", r"\left(5\sqrt{2}, \frac{7\pi}{4}\right)"),
+            (r"(-\sqrt{3}, 1)", r"\left(2, \frac{5\pi}{6}\right)"),
+            (r"(-1, -\sqrt{3})", r"\left(2, \frac{4\pi}{3}\right)"),
+            (r"(2\sqrt{3}, -2)", r"\left(4, \frac{11\pi}{6}\right)"),
+            (r"(-2, 2\sqrt{3})", r"\left(4, \frac{2\pi}{3}\right)"),
+        ]
+        pt_tex, pol_tex = random.choice(rect_to_polar_cases)
         prompt = (
-            f"\\text{{Convert }} ({r}, {theta}^\\circ) "
-            f"\\text{{ from polar to rectangular coordinates.}}"
+            rf"\text{{Convert }} {pt_tex} \text{{ from rectangular to polar coordinates with }} "
+            rf"r > 0 \text{{ and }} 0 \le \theta < 2\pi."
         )
-        answer = f"({x:.2f}, {y:.2f})" if include_answer_key else None
-        return prompt, "polar to rectangular", answer
+        return prompt, "rectangular to polar", pol_tex if include_answer_key else None
 
     return _make_questions(topic, count, include_answer_key, build)
 
@@ -632,23 +860,58 @@ def _area_between_curves(topic: str, settings: dict) -> list[Question]:
 
 
 def _inverse_trig_functions(topic: str, settings: dict) -> list[Question]:
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
 
-    values = {
-        ("arcsin", "0"): "0",
-        ("arcsin", r"\frac{1}{2}"): r"\frac{\pi}{6}",
-        ("arcsin", r"\frac{\sqrt{2}}{2}"): r"\frac{\pi}{4}",
-        ("arcsin", "1"): r"\frac{\pi}{2}",
-        ("arccos", "0"): r"\frac{\pi}{2}",
-        ("arccos", r"\frac{1}{2}"): r"\frac{\pi}{3}",
-        ("arctan", "0"): "0",
-        ("arctan", "1"): r"\frac{\pi}{4}",
-    }
+    easy_values = [
+        (r"\arcsin\left(0\right)", "0"),
+        (r"\arcsin\left(\frac{1}{2}\right)", r"\frac{\pi}{6}"),
+        (r"\arcsin\left(\frac{\sqrt{2}}{2}\right)", r"\frac{\pi}{4}"),
+        (r"\arcsin\left(\frac{\sqrt{3}}{2}\right)", r"\frac{\pi}{3}"),
+        (r"\arcsin\left(1\right)", r"\frac{\pi}{2}"),
+        (r"\arccos\left(0\right)", r"\frac{\pi}{2}"),
+        (r"\arccos\left(\frac{1}{2}\right)", r"\frac{\pi}{3}"),
+        (r"\arccos\left(\frac{\sqrt{2}}{2}\right)", r"\frac{\pi}{4}"),
+        (r"\arccos\left(1\right)", "0"),
+        (r"\arctan\left(0\right)", "0"),
+        (r"\arctan\left(1\right)", r"\frac{\pi}{4}"),
+    ]
+    mid_values = [
+        (r"\arcsin\left(-\frac{1}{2}\right)", r"-\frac{\pi}{6}"),
+        (r"\arcsin\left(-\frac{\sqrt{2}}{2}\right)", r"-\frac{\pi}{4}"),
+        (r"\arcsin\left(-\frac{\sqrt{3}}{2}\right)", r"-\frac{\pi}{3}"),
+        (r"\arcsin\left(-1\right)", r"-\frac{\pi}{2}"),
+        (r"\arccos\left(-\frac{1}{2}\right)", r"\frac{2\pi}{3}"),
+        (r"\arccos\left(-\frac{\sqrt{2}}{2}\right)", r"\frac{3\pi}{4}"),
+        (r"\arccos\left(-\frac{\sqrt{3}}{2}\right)", r"\frac{5\pi}{6}"),
+        (r"\arccos\left(-1\right)", r"\pi"),
+        (r"\arctan\left(-1\right)", r"-\frac{\pi}{4}"),
+        (r"\arctan\left(-\sqrt{3}\right)", r"-\frac{\pi}{3}"),
+        (r"\arctan\left(-\frac{\sqrt{3}}{3}\right)", r"-\frac{\pi}{6}"),
+    ]
+    hard_values = [
+        (r"\sin\left(\arccos\left(\frac{3}{5}\right)\right)", r"\frac{4}{5}"),
+        (r"\cos\left(\arcsin\left(\frac{5}{13}\right)\right)", r"\frac{12}{13}"),
+        (r"\tan\left(\arcsin\left(\frac{3}{5}\right)\right)", r"\frac{3}{4}"),
+        (r"\sin\left(\arctan\left(\frac{3}{4}\right)\right)", r"\frac{3}{5}"),
+        (r"\cos\left(\arctan\left(\frac{5}{12}\right)\right)", r"\frac{12}{13}"),
+        (r"\tan\left(\arccos\left(-\frac{3}{5}\right)\right)", r"-\frac{4}{3}"),
+        (r"\arcsin\left(\sin\left(\frac{5\pi}{6}\right)\right)", r"\frac{\pi}{6}"),
+        (r"\arccos\left(\cos\left(\frac{4\pi}{3}\right)\right)", r"\frac{2\pi}{3}"),
+        (r"\arctan\left(\tan\left(\frac{3\pi}{4}\right)\right)", r"-\frac{\pi}{4}"),
+        (r"\arcsin\left(\sin\left(\frac{4\pi}{3}\right)\right)", r"-\frac{\pi}{3}"),
+    ]
 
     def build() -> tuple[str, str, str | None]:
-        (fn, arg), val = random.choice(list(values.items()))
-        prompt = f"\\{fn}\\left({arg}\\right)"
+        if d < 6.0:
+            prompt, val = random.choice(easy_values)
+        elif d < 14.0:
+            prompt, val = random.choice(mid_values)
+        else:
+            prompt, val = random.choice(hard_values)
         answer = val if include_answer_key else None
         return prompt, "inverse trig", answer
 

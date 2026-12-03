@@ -1263,31 +1263,97 @@ def _quadratic_completing_square_solve(topic: str, settings: dict) -> list[Quest
 
 
 def _radical_distance_formula(topic: str, settings: dict) -> list[Question]:
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+    from .utils import simplified_sqrt_latex
+
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
 
     def build() -> tuple[str, str, str | None]:
-        x1, y1 = random.randint(-6, 6), random.randint(-6, 6)
-        x2, y2 = random.randint(-6, 6), random.randint(-6, 6)
-        dist = math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2)
-        prompt = f"\\text{{Find the distance between }} ({x1}, {y1}) \\text{{ and }} ({x2}, {y2})."
-        answer = f"{dist:.3g}" if include_answer_key else None
+        if d < 6.0:
+            # Quadrant I clean Pythagorean triple distances (exact integer).
+            dx, dy = random.choice([(3, 4), (4, 3), (6, 8), (8, 6)])
+            x1, y1 = random.randint(0, 5), random.randint(0, 5)
+            x2, y2 = x1 + dx, y1 + dy
+            dist_sq = dx * dx + dy * dy
+            ans = simplified_sqrt_latex(dist_sq)
+        elif d < 14.0:
+            # Signed coordinates with exact simplified radical answer.
+            x1, y1 = random.randint(-6, 6), random.randint(-6, 6)
+            x2, y2 = random.randint(-6, 6), random.randint(-6, 6)
+            while (x1, y1) == (x2, y2) or (x1 >= 0 and y1 >= 0 and x2 >= 0 and y2 >= 0):
+                x1, y1 = random.randint(-6, 6), random.randint(-6, 6)
+                x2, y2 = random.randint(-6, 6), random.randint(-6, 6)
+            dist_sq = (x2 - x1) ** 2 + (y2 - y1) ** 2
+            ans = simplified_sqrt_latex(dist_sq)
+        else:
+            # High D: wider signed coordinates guaranteeing non-trivial radical simplification a*sqrt(b).
+            scale = random.choice([2, 3, 4])
+            ux, uy = random.choice([(1, 2), (2, 1), (1, 3), (3, 1), (2, 3), (3, 2), (1, 4), (4, 1)])
+            dx = scale * ux * random.choice([-1, 1])
+            dy = scale * uy * random.choice([-1, 1])
+            x1 = random.randint(-8, 8)
+            y1 = random.randint(-8, 8)
+            x2, y2 = x1 + dx, y1 + dy
+            dist_sq = dx * dx + dy * dy
+            ans = simplified_sqrt_latex(dist_sq)
+        prompt = (
+            f"\\text{{Find the exact distance between }} ({x1}, {y1}) "
+            f"\\text{{ and }} ({x2}, {y2})."
+        )
+        answer = ans if include_answer_key else None
         return prompt, f"distance ({x1},{y1}) to ({x2},{y2})", answer
 
     return _make_questions(topic, count, include_answer_key, build, settings=settings)
 
 
 def _radical_midpoint_formula(topic: str, settings: dict) -> list[Question]:
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+
     count = int(settings.get("count", 10))
     include_answer_key = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
 
     def build() -> tuple[str, str, str | None]:
-        x1, y1 = random.randint(-8, 8), random.randint(-8, 8)
-        x2, y2 = random.randint(-8, 8), random.randint(-8, 8)
-        mx, my = (x1 + x2) / 2, (y1 + y2) / 2
-        prompt = f"\\text{{Find the midpoint of }} ({x1}, {y1}) \\text{{ and }} ({x2}, {y2})."
-        answer = f"\\left({mx:g}, {my:g}\\right)" if include_answer_key else None
-        return prompt, f"midpoint ({x1},{y1}) to ({x2},{y2})", answer
+        if d < 6.0:
+            # Quadrant I integer midpoints.
+            x1, y1 = random.randint(0, 6), random.randint(0, 6)
+            dx, dy = random.choice([2, 4, 6]), random.choice([2, 4, 6])
+            x2, y2 = x1 + dx, y1 + dy
+            mx, my = (x1 + x2) // 2, (y1 + y2) // 2
+            prompt = f"\\text{{Find the midpoint of }} ({x1}, {y1}) \\text{{ and }} ({x2}, {y2})."
+            answer = f"\\left({mx}, {my}\\right)" if include_answer_key else None
+            return prompt, f"midpoint ({x1},{y1}) to ({x2},{y2})", answer
+        if d < 14.0:
+            # Signed coordinates with exact fractional / half-integer midpoints.
+            x1, y1 = random.randint(-9, 9), random.randint(-9, 9)
+            x2, y2 = random.randint(-9, 9), random.randint(-9, 9)
+            while (x1, y1) == (x2, y2) or ((x1 + x2) % 2 == 0 and (y1 + y2) % 2 == 0):
+                x1, y1 = random.randint(-9, 9), random.randint(-9, 9)
+                x2, y2 = random.randint(-9, 9), random.randint(-9, 9)
+            mx = Fraction(x1 + x2, 2)
+            my = Fraction(y1 + y2, 2)
+            prompt = f"\\text{{Find the midpoint of }} ({x1}, {y1}) \\text{{ and }} ({x2}, {y2})."
+            answer = (
+                f"\\left({_frac_latex(mx)}, {_frac_latex(my)}\\right)"
+                if include_answer_key
+                else None
+            )
+            return prompt, f"midpoint ({x1},{y1}) to ({x2},{y2})", answer
+        # High D: find the missing endpoint given one endpoint and the midpoint.
+        x1, y1 = random.randint(-12, 12), random.randint(-12, 12)
+        mx, my = random.randint(-10, 10), random.randint(-10, 10)
+        while (x1, y1) == (mx, my):
+            mx, my = random.randint(-10, 10), random.randint(-10, 10)
+        x2, y2 = 2 * mx - x1, 2 * my - y1
+        prompt = (
+            f"\\text{{A segment has endpoint }} ({x1}, {y1}) "
+            f"\\text{{ and midpoint }} ({mx}, {my}).\\ "
+            f"\\text{{Find the other endpoint.}}"
+        )
+        answer = f"\\left({x2}, {y2}\\right)" if include_answer_key else None
+        return prompt, f"other endpoint from ({x1},{y1}) mid ({mx},{my})", answer
 
     return _make_questions(topic, count, include_answer_key, build, settings=settings)
 

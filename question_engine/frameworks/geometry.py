@@ -654,25 +654,77 @@ class ClassifyingAnglesFramework(GeometryFramework):
         self._last: dict[str, Any] = {}
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
+        from question_engine.frameworks.difficulty_budget import settings_difficulty
         from ..diagrams.figure_families import sample_figure_from_settings
 
         settings = _geo_local(settings)
-        angle_min, angle_max = _bounds(settings, "angle_min", "angle_max", 10, 170)
-        choices = list(range(max(1, angle_min), min(180, angle_max) + 1))
-        if bool(settings.get("allow_right", True)):
-            choices.append(90)
-        angle = random.choice(choices)
+        d = settings_difficulty(settings, default=6.0)
         vertex, p1, p2 = random.sample(_ANGLE_LABELS, 3)
         symbol = _angle_symbol(settings)
-        sample = sample_figure_from_settings(
-            "angle_rays", settings, measure_deg=float(angle), show_measure=True
-        )
-        base_deg = float(sample.params.get("base_deg", 15.0))
-        prompt = (
-            f"\\text{{Classify }} \\angle {p1}{vertex}{p2}"
-            f"\\text{{ as acute, right, obtuse, or straight.}}"
-        )
-        answer = _classify_angle(angle)
+
+        if d < 6.0:
+            choices = [25, 30, 40, 45, 55, 60, 75, 115, 120, 135, 145, 150, 160]
+            if bool(settings.get("allow_right", True)):
+                choices.extend([90, 90])
+            angle = random.choice(choices)
+            sample = sample_figure_from_settings(
+                "angle_rays", settings, measure_deg=float(angle), show_measure=True
+            )
+            base_deg = float(sample.params.get("base_deg", 15.0))
+            prompt = (
+                f"\\text{{Classify }} \\angle {p1}{vertex}{p2}"
+                f"\\text{{ as acute, right, obtuse, or straight.}}"
+            )
+            answer = _classify_angle(angle)
+        elif d < 14.0:
+            # Near-boundary measures (81-99, 171-180) testing precise angle classification.
+            choices = [82, 85, 88, 89, 91, 92, 95, 98, 172, 175, 179, 180]
+            if bool(settings.get("allow_right", True)):
+                choices.extend([90, 90])
+            angle = random.choice(choices)
+            sample = sample_figure_from_settings(
+                "angle_rays", settings, measure_deg=float(angle), show_measure=True
+            )
+            base_deg = float(sample.params.get("base_deg", 15.0))
+            prompt = (
+                f"\\text{{An angle }} \\angle {p1}{vertex}{p2} \\text{{ measures }} "
+                f"{angle}{symbol}.\\ \\text{{Classify }} \\angle {p1}{vertex}{p2}"
+                f"\\text{{ as acute, right, obtuse, or straight.}}"
+            )
+            answer = _classify_angle(angle)
+        else:
+            # High D: classify a combined angle or algebraic angle measure after evaluating.
+            if random.choice([True, False]):
+                part_a = random.randint(24, 95)
+                part_b = random.randint(24, min(95, 180 - part_a))
+                angle = part_a + part_b
+                prompt = (
+                    f"\\text{{Two adjacent angles measuring }} {part_a}{symbol} "
+                    f"\\text{{ and }} {part_b}{symbol} \\text{{ form }} \\angle {p1}{vertex}{p2}.\\ "
+                    f"\\text{{Classify }} \\angle {p1}{vertex}{p2} "
+                    f"\\text{{ as acute, right, obtuse, or straight.}}"
+                )
+            else:
+                angle = random.choice([54, 68, 84, 90, 96, 114, 138, 162, 180])
+                coef = random.choice([2, 3, 4, 5])
+                x_val = random.randint(6, 20)
+                const = angle - coef * x_val
+                expr = (
+                    f"{coef}x + {const}"
+                    if const > 0
+                    else (f"{coef}x - {abs(const)}" if const < 0 else f"{coef}x")
+                )
+                prompt = (
+                    f"\\text{{If }} m\\angle {p1}{vertex}{p2} = ({expr}){symbol} "
+                    f"\\text{{ and }} x = {x_val},\\ \\text{{classify }} \\angle {p1}{vertex}{p2} "
+                    f"\\text{{ as acute, right, obtuse, or straight.}}"
+                )
+            sample = sample_figure_from_settings(
+                "angle_rays", settings, measure_deg=float(angle), show_measure=True
+            )
+            base_deg = float(sample.params.get("base_deg", 15.0))
+            answer = _classify_angle(angle)
+
         self._last = {
             "angle": angle,
             "vertex": vertex,
@@ -689,8 +741,6 @@ class ClassifyingAnglesFramework(GeometryFramework):
             ),
             "figure_sample": sample,
         }
-        # Keep measure in prompt_text for answer-key context; diagram shows degrees.
-        _ = symbol
         return prompt, f"classify angle {angle}", answer
 
     def build_metadata(self, settings: dict) -> dict[str, Any]:

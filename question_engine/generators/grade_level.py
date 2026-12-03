@@ -482,37 +482,68 @@ def trigonometry_and_area(topic: str, settings: dict) -> list[Question]:
 
 
 def scatter_plot_interpret(topic: str, settings: dict) -> list[Question]:
-    """Describe association / make a prediction from a described scatter trend."""
+    """Describe association, predict from a line of best fit, or compute residuals."""
+    from question_engine.frameworks.difficulty_budget import settings_difficulty
+
     count = int(settings.get("count", 10))
     keyed = bool(settings.get("include_answer_key", False))
+    d = settings_difficulty(settings, default=6.0)
 
     def build() -> tuple[str, str, str | None]:
-        mode = random.choice(["association", "predict"])
-        if mode == "association":
+        if d < 6.0:
             kind = random.choice(
                 [
-                    ("positive", "positive"),
-                    ("negative", "negative"),
-                    ("no clear", "none"),
+                    ("an upward linear trend", "positive association"),
+                    ("a downward linear trend", "negative association"),
+                    ("no clear pattern or trend", "no association"),
                 ]
             )
             prompt = (
-                rf"\text{{A scatter plot of hours studied vs. test score shows a "
-                rf"{kind[0]} linear trend. What type of association is this?}}"
+                rf"\text{{A scatter plot of hours studied vs. test score shows "
+                rf"{kind[0]}. What type of association is this?}}"
             )
-            answer = rf"\text{{{kind[1]} association}}"
+            answer = rf"\text{{{kind[1]}}}"
             return prompt, "scatter association", answer if keyed else None
 
-        slope = random.choice([2, 3, 4, 5])
-        intercept = random.randint(10, 40)
-        x = random.randint(2, 8)
-        y = slope * x + intercept
+        if d < 14.0:
+            slope = random.choice([-4, -3, -2, 2, 3, 4, 5])
+            intercept = random.randint(20, 60)
+            x = random.randint(2, 9)
+            y = slope * x + intercept
+            prompt = (
+                rf"\text{{A line of best fit for a scatter plot is }} "
+                rf"y = {slope}x + {intercept}.\ "
+                rf"\text{{Predict }} y \text{{ when }} x = {x}."
+            )
+            return prompt, "scatter predict", str(y) if keyed else None
+
+        # High D: reverse prediction (solve for x) or residual (y_actual - y_hat) with decimal slope.
+        if random.choice([True, False]):
+            slope_tenths = random.choice([-25, -15, 15, 25, 35])
+            slope = slope_tenths / 10.0
+            x_sol = random.choice([4, 6, 8, 10, 12])
+            intercept = random.randint(20, 70)
+            y_val = slope * x_sol + intercept
+            prompt = (
+                rf"\text{{A line of best fit is }} y = {slope:g}x + {intercept}.\ "
+                rf"\text{{According to the model, what value of }} x "
+                rf"\text{{ predicts }} y = {y_val:g}\text{{?}}"
+            )
+            return prompt, "scatter inverse predict", str(x_sol) if keyed else None
+
+        slope_tenths = random.choice([-15, -25, 15, 25, 35])
+        slope = slope_tenths / 10.0
+        intercept = random.randint(15, 50)
+        x = random.choice([2, 4, 6, 8, 10])
+        y_pred = slope * x + intercept
+        residual = random.choice([-6, -4, -3, -2, 2, 3, 4, 6])
+        y_actual = y_pred + residual
         prompt = (
-            rf"\text{{A linear model for a scatter plot is }} "
-            rf"y = {slope}x + {intercept}. "
-            rf"\text{{Predict }} y \text{{ when }} x = {x}."
+            rf"\text{{A line of best fit is }} y = {slope:g}x + {intercept}. "
+            rf"\text{{An observed data point is }} ({x}, {y_actual:g}). "
+            rf"\text{{Find the residual }} (y_{{\text{{actual}}}} - y_{{\text{{predicted}}}})."
         )
-        return prompt, "scatter predict", str(y) if keyed else None
+        return prompt, "scatter residual", f"{residual:g}" if keyed else None
 
     return _make_questions(topic, count, keyed, build)
 

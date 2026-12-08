@@ -59,8 +59,12 @@ When the user approves an open `agent/*` draft PR (e.g. *"Approve PR #31"*):
 
 1. Check out the PR's `agent/<slug>` branch (do not merge it yourself unless explicitly asked).
 2. In `BACKLOG.md`, mark that item `- [x]`.
-3. Append a dated entry to `PROGRESS.md` noting the PR number, branch, what changed, and how it was verified (`pytest`, CI `pr-verify-report`, and sample review).
-4. Commit and push to that `agent/<slug>` branch so the human can merge the PR on GitHub.
+3. If the PR touched question generation (`<!-- sample-types: ... -->`), record approved `PASS` anchors into `.agents/skills/project-improver/calibration.jsonl` so future rubric edits cannot silently break good questions:
+   ```bash
+   PYTHONPATH=. python .agents/skills/project-improver/scripts/manage_calibration.py record-pass --type-id <type_id> --pr <pr_number>
+   ```
+4. Append a dated entry to `PROGRESS.md` noting the PR number, branch, what changed, and how it was verified (`pytest`, CI `pr-verify-report`, and sample review).
+5. Commit and push to that `agent/<slug>` branch so the human can merge the PR on GitHub.
 
 ---
 
@@ -68,14 +72,21 @@ When the user approves an open `agent/*` draft PR (e.g. *"Approve PR #31"*):
 
 When the user overrides a quality verdict on a generated question (e.g. *"Disagree on PR #31: D=5 shouldn't use negative fractions"*):
 
-1. **Log the disagreement:** Append an entry to `DISAGREEMENT_LOG.md` with date, `type_id`, `D`, the exact question/answer, the agent's verdict, the human's verdict, and the human's one-sentence reason.
-2. **Propose a rubric edit (do NOT commit yet):**
-   - **Hard cap:** at most **10 criteria** in `QUALITY_RUBRIC.md`.
-   - Every criterion added or updated after seeding must cite the real disagreement case (date + question) in `DISAGREEMENT_LOG.md` that motivated it.
+1. **Log the disagreement into both `DISAGREEMENT_LOG.md` and `calibration.jsonl`:**
+   ```bash
+   PYTHONPATH=. python .agents/skills/project-improver/scripts/manage_calibration.py record-disagreement \
+     --type-id <type_id> --difficulty <D> \
+     --prompt-latex "<prompt>" --answer-latex "<answer>" \
+     --agent-verdict <PASS|FAIL> --agent-reason "<agent_reason>" \
+     --human-verdict <PASS|FAIL> --human-reason "<one_sentence_reason>"
+   ```
+2. **Propose a rubric edit in a scratch file first (do NOT overwrite `QUALITY_RUBRIC.md` yet):**
+   - **Hard cap:** at most **10 criteria** in `QUALITY_RUBRIC.md` (verify deterministically with `python .agents/skills/project-improver/scripts/manage_calibration.py --rubric <proposed_rubric.md> validate-rubric`).
+   - Every criterion added or updated after seeding must cite the real disagreement case (`YYYY-MM-DD` or `cal_XXXX`) in `DISAGREEMENT_LOG.md` / `calibration.jsonl` that motivated it.
    - Prefer **MERGE** into an existing criterion, **GENERALIZE** an existing criterion, or **REPLACE** a redundant one. Never append past 10.
-3. **Regression-test the proposed rubric:** Re-grade EVERY logged case in `DISAGREEMENT_LOG.md` against the proposed rubric. It must still FAIL every failing case and PASS every passing case; if not, narrow the edit until it passes 100%.
-4. **Distillation every 10 disagreements:** Whenever `DISAGREEMENT_LOG.md` reaches a multiple of 10 cases, rewrite `QUALITY_RUBRIC.md` from scratch into its most compact equivalent form and verify 100% agreement across all logged cases.
-5. **Human gate:** Present the proposed `QUALITY_RUBRIC.md` diff and regression-test results to the user and commit ONLY after they approve.
+3. **Executable regression-test of the proposed rubric:** Invoke `run_workflow` with `ScriptPath: "<workspace_root>/.agents/skills/project-improver/scripts/eval_rubric_workflow.py"` and `Args: {"candidate_rubric_path": "<proposed_rubric.md>", "baseline_rubric_path": "QUALITY_RUBRIC.md"}` to re-grade EVERY case in `calibration.jsonl` (both `FAIL` disagreements and `PASS` anchors, across `train` and `holdout`). Narrow the edit until there are zero regressions and 100% agreement on logged failures.
+4. **Distillation every 10 disagreements:** Whenever `manage_calibration.py summary` reports `distillation_due: true` (multiples of 10 disagreement cases), rewrite the proposed `QUALITY_RUBRIC.md` into its most compact equivalent form and verify 100% agreement via `eval_rubric_workflow.py`.
+5. **Human gate:** Present the proposed `QUALITY_RUBRIC.md` diff and the `eval_rubric_workflow.py` scorecard (train/holdout accuracy, PASS anchor preservation, FAIL recall) to the user and commit ONLY after they approve.
 
 ---
 

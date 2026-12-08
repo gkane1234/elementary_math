@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -94,6 +95,23 @@ class TestImproverWindowsAndTelemetry(unittest.TestCase):
             # Either sys.executable (real running Python) or lad/Python/bin/python.exe, never WindowsApps stub
             self.assertTrue(found_py)
             self.assertFalse(self.mod._is_windows_store_stub(found_py))
+
+            # Single-pass PATH scan must find a custom dir even when WindowsApps comes FIRST in PATH
+            custom_dir = root / "custom_python"
+            custom_dir.mkdir()
+            custom_py = custom_dir / "python.exe"
+            custom_py.write_bytes(b"MZ-custom")
+            found_after_stub = self.mod._find_env_bin(
+                "python",
+                repo_root=root,
+                is_windows=True,
+                env={
+                    "LOCALAPPDATA": str(lad),
+                    "PATH": f"{stub_py.parent}{os.pathsep}{custom_dir}",
+                },
+                home=home,
+            )
+            self.assertEqual(Path(found_after_stub), custom_py)
 
     def test_find_env_bin_windows_prefers_conda_math312_and_venv(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

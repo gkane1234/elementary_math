@@ -22,6 +22,7 @@ Optional Args (passed via run_workflow Args dict):
   - reviewer_model (str, default "inherit"): model tier for Independent Reviewer
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
 import os
@@ -126,18 +127,25 @@ def _find_env_bin(
         if _is_executable_file(cand, is_windows=is_win):
             return str(cand)
 
-    # 3. PATH lookup via shutil.which (skipping WindowsApps stubs)
+    # 3. Single-pass PATH scan (skips WindowsApps stubs so later real dirs in PATH still match)
     path_arg = env_map.get("PATH")
-    if is_win:
-        stem = name[:-4] if name.lower().endswith(_WIN_EXEC_EXTS) else name
-        exts = (".cmd", ".exe", ".bat") if stem.lower() in ("npm", "npx") else (".exe", ".cmd", ".bat")
-        for ext in (*exts, ""):
-            found = which(f"{stem}{ext}", path=path_arg) if path_arg is not None else which(f"{stem}{ext}")
-            if found and _is_executable_file(found, is_windows=True):
-                return str(found)
-    else:
-        found = which(name, path=path_arg) if path_arg is not None else which(name)
-        if found and not _is_windows_store_stub(found):
+    if path_arg:
+        for entry in path_arg.split(os.pathsep):
+            entry = entry.strip().strip('"')
+            if not entry or _is_windows_store_stub(entry + os.sep):
+                continue
+            entry_dir = Path(entry)
+            if is_win:
+                for cand in _expand_win_candidates(entry_dir, name):
+                    if _is_executable_file(cand, is_windows=True):
+                        return str(cand)
+            else:
+                cand = entry_dir / name
+                if _is_executable_file(cand, is_windows=False):
+                    return str(cand)
+    elif which_fn is not None:
+        found = which(name)
+        if found and _is_executable_file(found, is_windows=is_win):
             return str(found)
 
     # 4. Windows standard per-user / system install locations
@@ -575,6 +583,7 @@ Steps:
     last_samples_md = ""
     last_verify_summary = ""
     last_diff_stat = ""
+    has_pytest_cache = None  # Cache pytest availability across rounds to avoid dead subprocess spawns
 
     try:
         for round_num in range(1, max_rounds + 1):
@@ -635,11 +644,6 @@ Re-run the required deterministic checks for `{item_kind}`, commit your fixes on
             phase(det_phase)
             _update_state(phase=det_phase)
 
-            _, diff_stat, _ = _run(["git", "diff", "--stat", "origin/main...HEAD"], ws_dir)
-            _, full_diff, _ = _run(["git", "diff", "origin/main...HEAD"], ws_dir)
-            last_diff_stat = diff_stat.strip()
-            diff_for_review = full_diff if len(full_diff) <= 24000 else (full_diff[:24000] + "\n\n... [diff truncated at 24k chars] ...")
-
             changed_files = list(coder_out.get("changed_files", []))
             test_paths = [t for t in coder_out.get("targeted_test_paths", []) if (ws_dir / t).exists()]
             py_tests = [t for t in test_paths if t.endswith(".py")]
@@ -655,23 +659,60 @@ Re-run the required deterministic checks for `{item_kind}`, commit your fixes on
                 or bool(web_tests)
             )
 
+            sample_types = []
+            for tid in (item["sample_types"] + list(coder_out.get("sample_types", []))):
+                if tid and tid not in sample_types:
+                    sample_types.append(tid)
+
             verify_sections = []
             checks_ok = []
+            quiet_env = {"QE_LOG_GENERATED": "0"}
 
-            # Python tests (fall back to unittest when pytest module is unavailable locally)
+            def _run_py_tests_task():
+                nonlocal has_pytest_cache
+                if has_pytest_cache is False:
+                    return _run([python_bin, "-m", "unittest", *py_tests], ws_dir, timeout=180, extra_env=quiet_env)
+                rc, out, err = _run(
+                    [python_bin, "-m", "pytest", *py_tests, "-q", "--tb=short"],
+                    ws_dir,
+                    timeout=180,
+                    extra_env=quiet_env,
+                )
+                if rc != 0 and "No module named pytest" in (err or ""):
+                    has_pytest_cache = False
+                    return _run([python_bin, "-m", "unittest", *py_tests], ws_dir, timeout=180, extra_env=quiet_env)
+                has_pytest_cache = True
+                return rc, out, err
+
+            # Run Python tests and ci_pr_samples.py concurrently when both apply
+            run_py = (item_kind == "generation" or touches_py) and bool(py_tests)
+            samples_cmd = None
+            uses_strict = False
+            if sample_types:
+                samples_cmd, uses_strict = _build_ci_samples_cmd(
+                    python_bin,
+                    ws_dir,
+                    sample_types,
+                    commit_sha=coder_out.get("commit_sha", ""),
+                )
+
+            py_res = None
+            samples_res = None
+            if run_py and samples_cmd:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    f_py = pool.submit(_run_py_tests_task)
+                    f_sam = pool.submit(_run, samples_cmd, ws_dir, 120, quiet_env)
+                    py_res = f_py.result()
+                    samples_res = f_sam.result()
+            else:
+                if run_py:
+                    py_res = _run_py_tests_task()
+                if samples_cmd:
+                    samples_res = _run(samples_cmd, ws_dir, timeout=120, extra_env=quiet_env)
+
             if item_kind == "generation" or touches_py:
-                if py_tests:
-                    pt_rc, pt_out, pt_err = _run(
-                        [python_bin, "-m", "pytest", *py_tests, "-q", "--tb=short"],
-                        ws_dir,
-                        timeout=180,
-                    )
-                    if pt_rc != 0 and "No module named pytest" in (pt_err or ""):
-                        pt_rc, pt_out, pt_err = _run(
-                            [python_bin, "-m", "unittest", *py_tests],
-                            ws_dir,
-                            timeout=180,
-                        )
+                if py_res is not None:
+                    pt_rc, pt_out, pt_err = py_res
                     pt_ok = pt_rc == 0
                     pt_text = (pt_out + "\n" + pt_err).strip()
                     verify_sections.append(f"pytest ({', '.join(py_tests)}): {'PASS' if pt_ok else 'FAIL'}\n{pt_text[-3000:]}")
@@ -680,7 +721,7 @@ Re-run the required deterministic checks for `{item_kind}`, commit your fixes on
                     verify_sections.append("pytest: FAIL — No valid Python targeted_test_paths returned by Coder.")
                     checks_ok.append(False)
 
-            # Web tests + tsc + next build
+            # Web tests + tsc + next build (skip slow next build if tsc already failed)
             if item_kind == "web" or touches_web:
                 if not (ws_dir / "node_modules").exists():
                     root_nm = repo_root / "node_modules"
@@ -710,11 +751,15 @@ Re-run the required deterministic checks for `{item_kind}`, commit your fixes on
                     verify_sections.append("web tests: FAIL — No valid web targeted_test_paths returned by Coder.")
                     checks_ok.append(False)
 
-                nb_rc, nb_out, nb_err = _run([npm_bin, "run", "build"], ws_dir, timeout=240)
-                nb_ok = nb_rc == 0
-                nb_text = (nb_out + "\n" + nb_err).strip()
-                verify_sections.append(f"npm run build: {'PASS' if nb_ok else 'FAIL'}\n{nb_text[-2000:]}")
-                checks_ok.append(nb_ok)
+                if tsc_ok:
+                    nb_rc, nb_out, nb_err = _run([npm_bin, "run", "build"], ws_dir, timeout=240)
+                    nb_ok = nb_rc == 0
+                    nb_text = (nb_out + "\n" + nb_err).strip()
+                    verify_sections.append(f"npm run build: {'PASS' if nb_ok else 'FAIL'}\n{nb_text[-2000:]}")
+                    checks_ok.append(nb_ok)
+                else:
+                    verify_sections.append("npm run build: SKIPPED (tsc --noEmit failed)")
+                    checks_ok.append(False)
 
             # Docs link & file check
             if item_kind == "docs":
@@ -742,21 +787,10 @@ Re-run the required deterministic checks for `{item_kind}`, commit your fixes on
                 )
                 checks_ok.append(docs_ok)
 
-            sample_types = []
-            for tid in (item["sample_types"] + list(coder_out.get("sample_types", []))):
-                if tid and tid not in sample_types:
-                    sample_types.append(tid)
-
             samples_ok = True
             samples_md = "(No sample_types specified for this item.)"
-            if sample_types:
-                samples_cmd, uses_strict = _build_ci_samples_cmd(
-                    python_bin,
-                    ws_dir,
-                    sample_types,
-                    commit_sha=coder_out.get("commit_sha", ""),
-                )
-                s_rc, s_out, s_err = _run(samples_cmd, ws_dir, timeout=120)
+            if samples_res is not None:
+                s_rc, s_out, s_err = samples_res
                 samples_ok = s_rc == 0
                 samples_md = s_out.strip() if s_out.strip() else f"ERROR running ci_pr_samples.py:\n{s_err}"
                 if not samples_ok:
@@ -771,7 +805,7 @@ Re-run the required deterministic checks for `{item_kind}`, commit your fixes on
             last_verify_summary = "\n\n".join(verify_sections) if verify_sections else "FAIL: No verification checks ran."
             log(f"Deterministic verification ({item_kind}): {'PASS' if det_ok else 'FAIL'}")
 
-            # Fast-fail before spawning Independent Reviewer when mechanical checks failed
+            # Fast-fail before reading full git diff or spawning Independent Reviewer
             if not det_ok or not samples_ok:
                 det_crit = [
                     "Deterministic verification failed; fix all failing tests, builds, or strict sample checks before Independent Review."
@@ -788,6 +822,12 @@ Re-run the required deterministic checks for `{item_kind}`, commit your fixes on
                 final_result["rounds"].append(round_record)
                 _update_state(rounds=final_result["rounds"], last_verify_summary=last_verify_summary[-2000:])
                 continue
+
+            # Compute git diff only once deterministic checks are green
+            _, diff_stat, _ = _run(["git", "diff", "--stat", "origin/main...HEAD"], ws_dir)
+            _, full_diff, _ = _run(["git", "diff", "origin/main...HEAD"], ws_dir)
+            last_diff_stat = diff_stat.strip()
+            diff_for_review = full_diff if len(full_diff) <= 24000 else (full_diff[:24000] + "\n\n... [diff truncated at 24k chars] ...")
 
             # Brand-new, read-only Independent Reviewer
             rev_phase = f"Round {round_num}/{max_rounds} — Independent Review"

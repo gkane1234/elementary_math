@@ -47,23 +47,6 @@ jobs:
           tail -n 60 /tmp/pytest.log
           exit 0
 
-      - name: Generate PR sample questions
-        id: samples
-        if: github.event_name == 'pull_request'
-        shell: bash
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: |
-          set +e
-          printf '%s' "$PR_BODY" > /tmp/pr_body.txt
-          PYTHONPATH=. python scripts/ci_pr_samples.py \
-            --pr-body-file /tmp/pr_body.txt \
-            --out /tmp/pr_samples.md > /tmp/samples.log 2>&1
-          code=$?
-          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
-          cat /tmp/samples.log
-          exit 0
-
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
@@ -72,6 +55,26 @@ jobs:
 
       - name: Install Node dependencies
         run: npm ci
+
+      - name: Generate & strictly verify PR sample questions
+        id: samples
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set +e
+          printf '%s' "$PR_BODY" > /tmp/pr_body.txt
+          PYTHONPATH=. python scripts/ci_pr_samples.py \
+            --pr-body-file /tmp/pr_body.txt \
+            --strict \
+            --seed-salt "$PR_HEAD_SHA" \
+            --out /tmp/pr_samples.md > /tmp/samples.log 2>&1
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          cat /tmp/samples.log
+          exit 0
 
       - name: Run TypeScript typecheck
         id: tsc
@@ -144,7 +147,7 @@ jobs:
               `| \`npx tsc --noEmit\` | ${tscOk ? "PASS" : "FAIL"} |`,
               `| \`npm test\` | ${webtestOk ? "PASS" : "FAIL"} |`,
               `| \`npm run build\` | ${nextbuildOk ? "PASS" : "FAIL"} |`,
-              `| Sample generation | ${samplesOk ? "OK" : "ERROR"} |`,
+              `| Sample verification (\`--strict\`) | ${samplesOk ? "PASS" : "FAIL"} |`,
               "",
             ];
 
@@ -213,20 +216,22 @@ jobs:
               );
             }
 
-            const samplesText =
-              samplesOk && fs.existsSync("/tmp/pr_samples.md")
-                ? fs.readFileSync("/tmp/pr_samples.md", "utf8").trim()
-                : "";
+            const samplesText = fs.existsSync("/tmp/pr_samples.md")
+              ? fs.readFileSync("/tmp/pr_samples.md", "utf8").trim()
+              : "";
             const hasGeneratedTables = samplesText.includes("| D | Seed |");
 
             if (!samplesOk) {
               parts.push(
-                "### Generated Samples",
+                "### Generated Samples (Strict Check Failed)",
                 "",
                 "```text",
-                readTail("/tmp/samples.log", 40) || "(sample script failed with no output)",
+                readTail("/tmp/samples.log", 40) || "(sample script failed with no stderr output)",
                 "```"
               );
+              if (hasGeneratedTables) {
+                parts.push("", samplesText);
+              }
             } else if (hasGeneratedTables) {
               parts.push("### Generated Samples", "", samplesText);
             } else {

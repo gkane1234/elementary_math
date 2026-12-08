@@ -396,7 +396,14 @@ def audit_type_report(
                 d_valid += 1
                 d_signatures.add((prompt, answer, vis_fp))
 
-            effort_val, _ = effort_fn(type_id, prompt, answer)
+            try:
+                effort_val, _ = effort_fn(type_id, prompt, answer)
+            except Exception as exc:  # noqa: BLE001
+                hard_issues.append(
+                    f"`{type_id}` D={d} seed={seed} effort scorer raised `{type(exc).__name__}: {exc}`"
+                )
+                effort_val = None
+                row_errored = True
             if effort_val is not None:
                 efforts_by_d.setdefault(int(d), []).append(float(effort_val))
             effort_str = f"{effort_val:.2f}" if effort_val is not None else "n/a"

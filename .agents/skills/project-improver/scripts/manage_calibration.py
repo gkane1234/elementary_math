@@ -19,8 +19,10 @@ from __future__ import annotations
 import argparse
 import contextlib
 from datetime import datetime, timezone
+import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -34,6 +36,7 @@ DEFAULT_CALIBRATION_PATH = REPO_ROOT / ".agents" / "skills" / "project-improver"
 DEFAULT_DISAGREEMENT_LOG_PATH = REPO_ROOT / "DISAGREEMENT_LOG.md"
 DEFAULT_RUBRIC_PATH = REPO_ROOT / "QUALITY_RUBRIC.md"
 DEFAULT_EVAL_OUT_PATH = REPO_ROOT / "scripts" / "output" / "rubric_eval_latest.json"
+DEFAULT_EVAL_CACHE_PATH = REPO_ROOT / "scripts" / "output" / "rubric_eval_cache.json"
 
 MAX_RUBRIC_CRITERIA = 10
 VALID_VERDICTS = ("PASS", "FAIL")
@@ -79,13 +82,53 @@ def load_calibration_cases(path: Path = DEFAULT_CALIBRATION_PATH) -> list[dict[s
     return cases
 
 
-def _next_calibration_id(existing: list[dict[str, Any]]) -> str:
+def _next_calibration_num(existing: list[dict[str, Any]]) -> int:
     max_num = 0
     for row in existing:
         m = re.match(r"^cal_(\d+)$", str(row.get("id") or ""))
         if m:
             max_num = max(max_num, int(m.group(1)))
-    return f"cal_{max_num + 1:04d}"
+    return max_num + 1
+
+
+def _next_calibration_id(existing: list[dict[str, Any]]) -> str:
+    return f"cal_{_next_calibration_num(existing):04d}"
+
+
+def case_eval_cache_key(rubric_text: str, reviewer_model: str, case: dict[str, Any]) -> str:
+    """Content-addressed cache key for a single (rubric, model, calibration case) verdict."""
+    payload = json.dumps(
+        {
+            "rubric": rubric_text,
+            "model": str(reviewer_model or "inherit"),
+            "type_id": case.get("type_id"),
+            "difficulty": case.get("difficulty"),
+            "prompt_latex": case.get("prompt_latex"),
+            "answer_latex": case.get("answer_latex"),
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
+
+
+def load_eval_cache(path: Path = DEFAULT_EVAL_CACHE_PATH) -> dict[str, dict[str, Any]]:
+    p = Path(path)
+    if not p.is_file():
+        return {}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def save_eval_cache(cache: dict[str, dict[str, Any]], path: Path = DEFAULT_EVAL_CACHE_PATH) -> None:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.parent / f".{p.name}.{os.getpid()}.tmp"
+    tmp.write_text(json.dumps(cache, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(str(tmp), str(p))
 
 
 def choose_split(existing: list[dict[str, Any]], explicit: str = "") -> str:
@@ -193,52 +236,63 @@ def record_pass_anchors(
     new_rows: list[dict[str, Any]] = []
     today = date_str or _today_iso()
     auto_tags = list(dict.fromkeys([type_id.split("_")[0], *tags]))
+    next_num = _next_calibration_num(existing)
+    total_count = len(existing)
+    prev_log = os.environ.get("QE_LOG_GENERATED")
+    os.environ["QE_LOG_GENERATED"] = "0"
 
-    for d in difficulties:
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            qs = generate_fn(
-                type_id,
-                {
-                    "difficulty": int(d),
-                    "seed": int(seed),
-                    "count": 1,
-                    "include_answer_key": True,
-                },
-            )
-        if not qs:
-            continue
-        q = qs[0]
-        prompt = (q.prompt_latex or q.prompt_text or "").strip()
-        answer = (q.answer_latex or "").strip()
-        dedup_key = (type_id, int(d), prompt)
-        if not prompt or dedup_key in existing_keys:
-            continue
-        existing_keys.add(dedup_key)
+    try:
+        for d in difficulties:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                qs = generate_fn(
+                    type_id,
+                    {
+                        "difficulty": int(d),
+                        "seed": int(seed),
+                        "count": 1,
+                        "include_answer_key": True,
+                    },
+                )
+            if not qs:
+                continue
+            q = qs[0]
+            prompt = (q.prompt_latex or q.prompt_text or "").strip()
+            answer = (q.answer_latex or "").strip()
+            dedup_key = (type_id, int(d), prompt)
+            if not prompt or dedup_key in existing_keys:
+                continue
+            existing_keys.add(dedup_key)
 
-        combined = [*existing, *new_rows]
-        cid = _next_calibration_id(combined)
-        split = choose_split(combined)
-        pr_label = f" in PR #{pr_number}" if pr_number is not None else ""
-        reason = human_reason.strip() or f"Human-approved{pr_label} sample for {type_id} at D={d}."
+            cid = f"cal_{next_num:04d}"
+            next_num += 1
+            total_count += 1
+            split = "holdout" if (total_count % 4 == 0) else "train"
+            pr_label = f" in PR #{pr_number}" if pr_number is not None else ""
+            reason = human_reason.strip() or f"Human-approved{pr_label} sample for {type_id} at D={d}."
 
-        row: dict[str, Any] = {
-            "id": cid,
-            "date": today,
-            "source": "pr_approval",
-            "pr_number": pr_number,
-            "type_id": type_id,
-            "difficulty": int(d),
-            "seed": int(seed),
-            "prompt_latex": prompt,
-            "answer_latex": answer,
-            "agent_verdict": "PASS",
-            "agent_reason": f"Passed Project Improver verification{pr_label}.",
-            "human_verdict": "PASS",
-            "human_reason": reason,
-            "tags": auto_tags,
-            "split": split,
-        }
-        new_rows.append(row)
+            row: dict[str, Any] = {
+                "id": cid,
+                "date": today,
+                "source": "pr_approval",
+                "pr_number": pr_number,
+                "type_id": type_id,
+                "difficulty": int(d),
+                "seed": int(seed),
+                "prompt_latex": prompt,
+                "answer_latex": answer,
+                "agent_verdict": "PASS",
+                "agent_reason": f"Passed Project Improver verification{pr_label}.",
+                "human_verdict": "PASS",
+                "human_reason": reason,
+                "tags": auto_tags,
+                "split": split,
+            }
+            new_rows.append(row)
+    finally:
+        if prev_log is None:
+            os.environ.pop("QE_LOG_GENERATED", None)
+        else:
+            os.environ["QE_LOG_GENERATED"] = prev_log
 
     if new_rows:
         _append_calibration_rows(calibration_path, new_rows)

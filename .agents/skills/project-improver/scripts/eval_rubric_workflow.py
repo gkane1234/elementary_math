@@ -1,8 +1,15 @@
 """Antigravity run_workflow script to regression-test QUALITY_RUBRIC.md on calibration.jsonl.
 
-Evaluates every calibration case (both human-approved PASS anchors and Mode 3
-disagreement cases) in parallel using fresh read-only Quality Judge agents
+Evaluates calibration cases (both human-approved PASS anchors and Mode 3
+disagreement cases) using fresh read-only Quality Judge agents
 (`type_name="research"`), requiring zero external LLM API keys.
+
+Efficiency features:
+- Runs candidate and baseline rubric tasks together in bounded concurrency batches
+  (`batch_size`, default 10) instead of running baseline sequentially after candidate.
+- Uses a content-addressed cache (`scripts/output/rubric_eval_cache.json`) keyed on
+  `(rubric_text, reviewer_model, case)` so unchanged baseline/anchor evaluations do
+  not burn repeat LLM calls across rubric-tuning iterations (disable with `no_cache=true`).
 
 Optional Args (passed via run_workflow Args dict):
   - candidate_rubric_path (str, default "QUALITY_RUBRIC.md"): rubric Markdown to test
@@ -10,6 +17,8 @@ Optional Args (passed via run_workflow Args dict):
   - calibration_path (str, default ".agents/skills/project-improver/calibration.jsonl")
   - reviewer_model (str, default "inherit"): "inherit", "flash", or "pro"
   - split (str, default "all"): "all", "train", or "holdout"
+  - batch_size (int, default 10): max concurrent Judge agents per batch
+  - no_cache (bool, default False): bypass cached per-case verdicts
 """
 
 import json
@@ -45,31 +54,6 @@ Check cold answerability, difficulty match for `D={case.get('difficulty')}`, tex
 Return `verdict` ("PASS" or "FAIL"), a concise one-sentence `reason`, and `failed_criteria` via `finish`."""
 
 
-async def _evaluate_one_rubric(label, rubric_path, cases, reviewer_model, manage_mod):
-    rubric_text = Path(rubric_path).read_text(encoding="utf-8")
-    cap_ok, cap_issues = manage_mod.validate_rubric_cap(rubric_text)
-
-    phase(f"Evaluate {label} ({len(cases)} calibration cases)")
-    if not cap_ok:
-        log(f"WARNING: {label} failed rubric cap/citation check: {cap_issues}")
-
-    verdicts = await parallel(
-        cases,
-        lambda c: agent(
-            prompt=_build_case_judge_prompt(rubric_text, c),
-            schema=CASE_JUDGE_SCHEMA,
-            role=f"Judge {c['id']} ({c['type_id']} D={c['difficulty']})",
-            type_name="research",
-            model=reviewer_model,
-        ),
-    )
-    preds = {c["id"]: v for c, v in zip(cases, verdicts)}
-    report = manage_mod.score_rubric_predictions(cases, preds, rubric_label=label)
-    report["rubric_cap_valid"] = cap_ok
-    report["rubric_cap_issues"] = cap_issues
-    return report
-
-
 async def _run_eval_workflow():
     repo_root = Path(WORKSPACES[0]).resolve() if WORKSPACES else Path.cwd().resolve()
     if str(repo_root) not in sys.path:
@@ -88,40 +72,112 @@ async def _run_eval_workflow():
     )
     reviewer_model = str(wf_args.get("reviewer_model") or "inherit")
     split_filter = str(wf_args.get("split") or "all").lower()
+    batch_size = max(1, min(25, int(wf_args.get("batch_size", 10))))
+    use_cache = not bool(wf_args.get("no_cache", False))
 
     cand_path = (repo_root / cand_rel).resolve() if not Path(cand_rel).is_absolute() else Path(cand_rel)
     cal_path = (repo_root / cal_rel).resolve() if not Path(cal_rel).is_absolute() else Path(cal_rel)
 
     all_cases = manage_mod.load_calibration_cases(cal_path)
-    if split_filter in ("train", "holdout"):
-        cases = [c for c in all_cases if c.get("split") == split_filter]
-    else:
-        cases = all_cases
+    cases = (
+        [c for c in all_cases if c.get("split") == split_filter]
+        if split_filter in ("train", "holdout")
+        else all_cases
+    )
 
     if not cases:
-        out = {"status": "empty_calibration", "total": 0}
-        print(json.dumps(out, indent=2))
+        print(json.dumps({"status": "empty_calibration", "total": 0}, indent=2))
         return
 
-    cand_report = await _evaluate_one_rubric(cand_rel, cand_path, cases, reviewer_model, manage_mod)
+    cache_path = repo_root / "scripts" / "output" / "rubric_eval_cache.json"
+    cache = manage_mod.load_eval_cache(cache_path) if use_cache else {}
+
+    rubric_specs = [("candidate", cand_rel, cand_path.read_text(encoding="utf-8"))]
+    if base_rel:
+        base_path = (repo_root / base_rel).resolve() if not Path(base_rel).is_absolute() else Path(base_rel)
+        rubric_specs.append(("baseline", base_rel, base_path.read_text(encoding="utf-8")))
+
+    # Collect unique uncached (rubric_text, case) tasks across both candidate & baseline
+    preds_by_slot = {slot: {} for slot, _, _ in rubric_specs}
+    pending_by_key = {}
+    cache_hits = 0
+
+    for slot, label, r_text in rubric_specs:
+        for case in cases:
+            ckey = manage_mod.case_eval_cache_key(r_text, reviewer_model, case)
+            if use_cache and ckey in cache:
+                preds_by_slot[slot][case["id"]] = cache[ckey]
+                cache_hits += 1
+            else:
+                if ckey not in pending_by_key:
+                    pending_by_key[ckey] = {
+                        "key": ckey,
+                        "label": label,
+                        "rubric_text": r_text,
+                        "case": case,
+                        "targets": [],
+                    }
+                pending_by_key[ckey]["targets"].append((slot, case["id"]))
+
+    pending_tasks = list(pending_by_key.values())
+    phase(
+        f"Evaluate rubrics ({len(pending_tasks)} LLM call(s), {cache_hits} cached, batch_size={batch_size})"
+    )
+
+    if pending_tasks:
+        chunks = [
+            pending_tasks[i : i + batch_size]
+            for i in range(0, len(pending_tasks), batch_size)
+        ]
+        chunk_results = await pipeline(
+            chunks,
+            lambda chunk: parallel(
+                chunk,
+                lambda task: agent(
+                    prompt=_build_case_judge_prompt(task["rubric_text"], task["case"]),
+                    schema=CASE_JUDGE_SCHEMA,
+                    role=f"Judge {task['case']['id']} ({task['label']})",
+                    type_name="research",
+                    model=reviewer_model,
+                ),
+            ),
+        )
+        flat_verdicts = [v for chunk_out in chunk_results for v in chunk_out]
+        for task, verdict in zip(pending_tasks, flat_verdicts):
+            cache[task["key"]] = verdict
+            for slot, cid in task["targets"]:
+                preds_by_slot[slot][cid] = verdict
+        if use_cache:
+            manage_mod.save_eval_cache(cache, cache_path)
+
+    reports = {}
+    for slot, label, r_text in rubric_specs:
+        cap_ok, cap_issues = manage_mod.validate_rubric_cap(r_text)
+        rep = manage_mod.score_rubric_predictions(cases, preds_by_slot[slot], rubric_label=label)
+        rep["rubric_cap_valid"] = cap_ok
+        rep["rubric_cap_issues"] = cap_issues
+        reports[slot] = rep
+
     result = {
         "status": "evaluated",
         "split": split_filter,
-        "candidate": cand_report,
+        "cache_hits": cache_hits,
+        "llm_calls": len(pending_tasks),
+        "candidate": reports["candidate"],
     }
-
-    if base_rel:
-        base_path = (repo_root / base_rel).resolve() if not Path(base_rel).is_absolute() else Path(base_rel)
-        base_report = await _evaluate_one_rubric(base_rel, base_path, cases, reviewer_model, manage_mod)
-        result["baseline"] = base_report
-        result["comparison"] = manage_mod.compare_rubric_evaluations(base_report, cand_report)
+    if "baseline" in reports:
+        result["baseline"] = reports["baseline"]
+        result["comparison"] = manage_mod.compare_rubric_evaluations(
+            reports["baseline"], reports["candidate"]
+        )
 
     out_path = repo_root / "scripts" / "output" / "rubric_eval_latest.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    cand_rep = reports["candidate"]
     log(
-        f"Candidate accuracy: {cand_report['overall_accuracy']} "
-        f"({cand_report['matched']}/{cand_report['total']}); saved {out_path}"
+        f"Candidate accuracy: {cand_rep['overall_accuracy']} "
+        f"({cand_rep['matched']}/{cand_rep['total']}); llm_calls={len(pending_tasks)}, cache_hits={cache_hits}"
     )
     print(json.dumps(result, indent=2))
 

@@ -130,6 +130,22 @@ class TestEvalRubricAndCalibration(unittest.TestCase):
             self.assertEqual(comp["improvements"], ["cal_0004"])
             self.assertEqual(comp["regressions"], [])
 
+    def test_case_eval_cache_key_invalidates_on_rubric_or_model_change(self) -> None:
+        case = {"type_id": "g6_ratios", "difficulty": 5, "prompt_latex": "2:4", "answer_latex": "1:2"}
+        k1 = self.mod.case_eval_cache_key("rubric v1", "inherit", case)
+        k1_same = self.mod.case_eval_cache_key("rubric v1", "inherit", case)
+        k_rubric = self.mod.case_eval_cache_key("rubric v2", "inherit", case)
+        k_model = self.mod.case_eval_cache_key("rubric v1", "pro", case)
+        self.assertEqual(k1, k1_same)
+        self.assertNotEqual(k1, k_rubric)
+        self.assertNotEqual(k1, k_model)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cpath = Path(tmp) / "cache.json"
+            self.mod.save_eval_cache({k1: {"verdict": "PASS", "reason": "ok"}}, cpath)
+            loaded = self.mod.load_eval_cache(cpath)
+            self.assertEqual(loaded[k1]["verdict"], "PASS")
+
 
 if __name__ == "__main__":
     unittest.main()

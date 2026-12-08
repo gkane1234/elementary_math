@@ -17,8 +17,9 @@ HTTP methods with ``405 Method Not Allowed``.
 from __future__ import annotations
 
 import argparse
-from collections import Counter
+from collections import Counter, deque
 from datetime import datetime, timezone
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -26,20 +27,52 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 
-_GH_CACHE: dict[str, Any] = {"ts": 0.0, "prs": [], "available": False}
+_GH_CACHE_LOCK = threading.Lock()
+_GH_CACHE_BY_ROOT: dict[str, dict[str, Any]] = {}
 _GH_CACHE_TTL_SEC = 15.0
+
+_FILE_CACHE_LOCK = threading.Lock()
+_FILE_PARSE_CACHE: dict[tuple[str, str], tuple[tuple[int, int] | None, Any]] = {}
 
 _CRITERION_RE = re.compile(r"^\s*(\d+)\.\s+\*\*(.+?)\*\*(.*)$")
 
 
 def _utc_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _file_stat_sig(path: Path) -> tuple[int, int] | None:
+    try:
+        st = path.stat()
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def _cached_file_parse(
+    path: Path,
+    parser_key: str,
+    parse_fn: Callable[[Path], Any],
+    default_fn: Callable[[], Any],
+) -> tuple[Any, tuple[int, int] | None]:
+    """Return cached parse result keyed on (path, parser_key, mtime_ns, size)."""
+    sig = _file_stat_sig(path)
+    cache_key = (str(path), parser_key)
+    with _FILE_CACHE_LOCK:
+        hit = _FILE_PARSE_CACHE.get(cache_key)
+        if hit is not None and hit[0] == sig:
+            return hit[1], sig
+    value = default_fn() if sig is None else parse_fn(path)
+    with _FILE_CACHE_LOCK:
+        _FILE_PARSE_CACHE[cache_key] = (sig, value)
+    return value, sig
 
 
 def _read_json_if_exists(path: Path) -> Any:
@@ -54,17 +87,18 @@ def _read_json_if_exists(path: Path) -> Any:
 def _read_jsonl_if_exists(path: Path, max_rows: int = 200) -> list[dict[str, Any]]:
     if not path.is_file():
         return []
-    rows: list[dict[str, Any]] = []
+    tail: deque[str] = deque(maxlen=max_rows)
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        with path.open("r", encoding="utf-8") as fh:
+            for line in fh:
+                if line.strip():
+                    tail.append(line)
     except OSError:
         return []
-    for raw in lines[-max_rows:]:
-        s = raw.strip()
-        if not s:
-            continue
+    rows: list[dict[str, Any]] = []
+    for raw in tail:
         try:
-            obj = json.loads(s)
+            obj = json.loads(raw)
             if isinstance(obj, dict):
                 rows.append(obj)
         except json.JSONDecodeError:
@@ -259,9 +293,12 @@ def _parse_disagreement_markdown(path: Path) -> list[dict[str, str]]:
 
 
 def _query_open_agent_prs(repo_root: Path) -> tuple[list[dict[str, Any]], bool]:
+    cache_key = str(Path(repo_root).resolve())
     now = time.monotonic()
-    if now - float(_GH_CACHE["ts"]) < _GH_CACHE_TTL_SEC:
-        return list(_GH_CACHE["prs"]), bool(_GH_CACHE["available"])
+    with _GH_CACHE_LOCK:
+        entry = _GH_CACHE_BY_ROOT.get(cache_key)
+        if entry is not None and (now - float(entry["ts"])) < _GH_CACHE_TTL_SEC:
+            return list(entry["prs"]), bool(entry["available"])
 
     gh_bin = shutil.which("gh") or (
         r"C:\Program Files\GitHub CLI\gh.exe"
@@ -269,7 +306,8 @@ def _query_open_agent_prs(repo_root: Path) -> tuple[list[dict[str, Any]], bool]:
         else ""
     )
     if not gh_bin:
-        _GH_CACHE.update({"ts": now, "prs": [], "available": False})
+        with _GH_CACHE_LOCK:
+            _GH_CACHE_BY_ROOT[cache_key] = {"ts": now, "prs": [], "available": False}
         return [], False
 
     try:
@@ -293,26 +331,101 @@ def _query_open_agent_prs(repo_root: Path) -> tuple[list[dict[str, Any]], bool]:
             agent_prs = [
                 p for p in all_prs if str(p.get("headRefName", "")).startswith("agent/")
             ]
-            _GH_CACHE.update({"ts": now, "prs": agent_prs, "available": True})
+            with _GH_CACHE_LOCK:
+                _GH_CACHE_BY_ROOT[cache_key] = {"ts": now, "prs": agent_prs, "available": True}
             return agent_prs, True
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
         pass
 
-    _GH_CACHE.update({"ts": now, "prs": [], "available": False})
+    with _GH_CACHE_LOCK:
+        _GH_CACHE_BY_ROOT[cache_key] = {"ts": now, "prs": [], "available": False}
     return [], False
 
 
-def collect_dashboard_snapshot(
+def _parse_quality_queue_compact(path: Path) -> dict[str, Any]:
+    raw_queue = _read_json_if_exists(path)
+    if not isinstance(raw_queue, dict):
+        return {"available": False, "generators": [], "defect_counts": {}}
+    return {
+        "available": True,
+        "generated_at": raw_queue.get("generated_at"),
+        "seed_salt": raw_queue.get("seed_salt"),
+        "total_ready_types_scanned": raw_queue.get("total_ready_types_scanned", 0),
+        "healthy_types_count": raw_queue.get("healthy_types_count", 0),
+        "flagged_types_count": raw_queue.get("flagged_types_count", 0),
+        "health_pct": raw_queue.get("health_pct", 0.0),
+        "total_generators_scanned": raw_queue.get("total_generators_scanned", 0),
+        "flagged_generators_count": raw_queue.get("flagged_generators_count", 0),
+        "defect_counts": raw_queue.get("defect_counts") or {},
+        "generators": (raw_queue.get("generators") or [])[:50],
+    }
+
+
+def collect_dashboard_snapshot_with_etag(
     repo_root: Path = ROOT,
     *,
     include_gh: bool = True,
-) -> dict[str, Any]:
-    """Read-only aggregation of all Project Improver telemetry and repo artifacts."""
+) -> tuple[dict[str, Any], str]:
+    """Read-only aggregation with mtime/size file caching and a content ETag."""
     root = Path(repo_root)
     out_dir = root / "scripts" / "output"
+    sig_parts: list[Any] = []
 
-    live_state = _read_json_if_exists(out_dir / "improver_state.json")
-    runs = _read_jsonl_if_exists(out_dir / "improver_runs.jsonl", max_rows=100)
+    live_state, s1 = _cached_file_parse(out_dir / "improver_state.json", "json", _read_json_if_exists, lambda: None)
+    runs, s2 = _cached_file_parse(
+        out_dir / "improver_runs.jsonl",
+        "jsonl:100",
+        lambda p: _read_jsonl_if_exists(p, max_rows=100),
+        list,
+    )
+    backlog, s3 = _cached_file_parse(
+        root / "BACKLOG.md",
+        "backlog",
+        _parse_backlog_summary,
+        lambda: _parse_backlog_summary(root / "BACKLOG.md"),
+    )
+    progress, s4 = _cached_file_parse(root / "PROGRESS.md", "progress", _parse_progress_entries, list)
+    quality_queue, s5 = _cached_file_parse(
+        out_dir / "quality_queue.json",
+        "quality_queue",
+        _parse_quality_queue_compact,
+        lambda: {"available": False, "generators": [], "defect_counts": {}},
+    )
+    quality_rubric, s6 = _cached_file_parse(
+        root / "QUALITY_RUBRIC.md",
+        "rubric",
+        _parse_rubric_doc,
+        lambda: {"exists": False, "count": 0, "cap": 10, "criteria": []},
+    )
+    ux_rubric, s7 = _cached_file_parse(
+        root / "UX_RUBRIC.md",
+        "rubric",
+        _parse_rubric_doc,
+        lambda: {"exists": False, "count": 0, "cap": 10, "criteria": []},
+    )
+    disagreement_md, s8 = _cached_file_parse(
+        root / "DISAGREEMENT_LOG.md",
+        "disagree",
+        _parse_disagreement_markdown,
+        list,
+    )
+    cal_cases, s9 = _cached_file_parse(
+        root / ".agents" / "skills" / "project-improver" / "calibration.jsonl",
+        "jsonl:300",
+        lambda p: _read_jsonl_if_exists(p, max_rows=300),
+        list,
+    )
+    rubric_eval, s10 = _cached_file_parse(
+        out_dir / "rubric_eval_latest.json",
+        "json",
+        _read_json_if_exists,
+        lambda: None,
+    )
+
+    open_prs, gh_available = _query_open_agent_prs(root) if include_gh else ([], False)
+    sig_parts.extend([s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, gh_available, open_prs])
+    etag = '"' + hashlib.sha256(json.dumps(sig_parts, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:20] + '"'
+
     passed_statuses = {"draft_pr_opened", "dry_run_passed", "branch_pushed_no_gh", "branch_pushed_gh_failed"}
     passed_runs = [r for r in runs if r.get("status") in passed_statuses]
     rounds_list = [len(r.get("rounds") or []) for r in passed_runs if r.get("rounds")]
@@ -324,38 +437,6 @@ def collect_dashboard_snapshot(
         "avg_rounds_to_pass": round(sum(rounds_list) / len(rounds_list), 2) if rounds_list else None,
     }
 
-    open_prs, gh_available = _query_open_agent_prs(root) if include_gh else ([], False)
-
-    backlog = _parse_backlog_summary(root / "BACKLOG.md")
-    progress = _parse_progress_entries(root / "PROGRESS.md")
-
-    raw_queue = _read_json_if_exists(out_dir / "quality_queue.json")
-    if isinstance(raw_queue, dict):
-        quality_queue = {
-            "available": True,
-            "generated_at": raw_queue.get("generated_at"),
-            "seed_salt": raw_queue.get("seed_salt"),
-            "total_ready_types_scanned": raw_queue.get("total_ready_types_scanned", 0),
-            "healthy_types_count": raw_queue.get("healthy_types_count", 0),
-            "flagged_types_count": raw_queue.get("flagged_types_count", 0),
-            "health_pct": raw_queue.get("health_pct", 0.0),
-            "total_generators_scanned": raw_queue.get("total_generators_scanned", 0),
-            "flagged_generators_count": raw_queue.get("flagged_generators_count", 0),
-            "defect_counts": raw_queue.get("defect_counts") or {},
-            "generators": (raw_queue.get("generators") or [])[:50],
-        }
-    else:
-        quality_queue = {"available": False, "generators": [], "defect_counts": {}}
-
-    quality_rubric = _parse_rubric_doc(root / "QUALITY_RUBRIC.md")
-    ux_rubric = _parse_rubric_doc(root / "UX_RUBRIC.md")
-    disagreement_md = _parse_disagreement_markdown(root / "DISAGREEMENT_LOG.md")
-    cal_cases = _read_jsonl_if_exists(
-        root / ".agents" / "skills" / "project-improver" / "calibration.jsonl",
-        max_rows=300,
-    )
-    rubric_eval = _read_json_if_exists(out_dir / "rubric_eval_latest.json")
-
     cal_summary = {
         "total_cases": len(cal_cases),
         "pass_anchors": sum(1 for c in cal_cases if str(c.get("human_verdict")).upper() == "PASS"),
@@ -366,7 +447,7 @@ def collect_dashboard_snapshot(
         "recent_cases": list(reversed(cal_cases))[:20],
     }
 
-    return {
+    snap = {
         "snapshot_at": _utc_iso(),
         "read_only": True,
         "live_state": live_state,
@@ -385,6 +466,17 @@ def collect_dashboard_snapshot(
             "latest_eval": rubric_eval,
         },
     }
+    return snap, etag
+
+
+def collect_dashboard_snapshot(
+    repo_root: Path = ROOT,
+    *,
+    include_gh: bool = True,
+) -> dict[str, Any]:
+    """Read-only aggregation of all Project Improver telemetry and repo artifacts."""
+    snap, _etag = collect_dashboard_snapshot_with_etag(repo_root, include_gh=include_gh)
+    return snap
 
 
 DASHBOARD_HTML = r"""<!doctype html>
@@ -566,6 +658,8 @@ DASHBOARD_HTML = r"""<!doctype html>
 
   <script>
     let latestData = null;
+    let lastEtag = null;
+    let lastDefectSig = "";
 
     function esc(s) {
       return String(s == null ? "" : s)
@@ -707,6 +801,9 @@ DASHBOARD_HTML = r"""<!doctype html>
     }
 
     function populateDefectDropdown(defectCounts) {
+      const sig = JSON.stringify(defectCounts || {});
+      if (sig === lastDefectSig) return;
+      lastDefectSig = sig;
       const sel = document.getElementById("defectFilter");
       const current = sel.value;
       const keys = Object.keys(defectCounts || {});
@@ -848,10 +945,13 @@ DASHBOARD_HTML = r"""<!doctype html>
       `;
     }
 
-    async function refreshSnapshot() {
+    async function refreshSnapshot(force = false) {
       try {
-        const res = await fetch("/api/snapshot", { cache: "no-store" });
+        const headers = (!force && lastEtag) ? { "If-None-Match": lastEtag } : {};
+        const res = await fetch("/api/snapshot", { cache: "no-store", headers });
+        if (res.status === 304) return;
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        lastEtag = res.headers.get("ETag");
         const data = await res.json();
         latestData = data;
         document.getElementById("updatedAt").textContent = `Snapshot: ${data.snapshot_at}`;
@@ -866,18 +966,24 @@ DASHBOARD_HTML = r"""<!doctype html>
       }
     }
 
-    document.getElementById("refreshBtn").addEventListener("click", refreshSnapshot);
+    document.getElementById("refreshBtn").addEventListener("click", () => refreshSnapshot(true));
     document.getElementById("genSearch").addEventListener("input", () => latestData && renderQueueTable(latestData));
     document.getElementById("defectFilter").addEventListener("change", () => latestData && renderQueueTable(latestData));
     document.getElementById("courseFilter").addEventListener("change", () => latestData && renderQueueTable(latestData));
 
     setInterval(() => {
-      if (document.getElementById("autoPoll").checked) {
-        refreshSnapshot();
+      if (!document.hidden && document.getElementById("autoPoll").checked) {
+        refreshSnapshot(false);
       }
     }, 3000);
 
-    window.addEventListener("DOMContentLoaded", refreshSnapshot);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && document.getElementById("autoPoll").checked) {
+        refreshSnapshot(false);
+      }
+    });
+
+    window.addEventListener("DOMContentLoaded", () => refreshSnapshot(true));
   </script>
 </body>
 </html>
@@ -886,11 +992,21 @@ DASHBOARD_HTML = r"""<!doctype html>
 
 def make_dashboard_handler(repo_root: Path = ROOT, *, include_gh: bool = True):
     class ReadOnlyDashboardHandler(BaseHTTPRequestHandler):
-        def _send(self, code: int, content_type: str, payload: bytes, *, head_only: bool = False) -> None:
+        def _send(
+            self,
+            code: int,
+            content_type: str,
+            payload: bytes,
+            *,
+            head_only: bool = False,
+            extra_headers: dict[str, str] | None = None,
+        ) -> None:
             self.send_response(code)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(payload)))
             self.send_header("Cache-Control", "no-store")
+            for k, v in (extra_headers or {}).items():
+                self.send_header(k, v)
             self.end_headers()
             if not head_only:
                 self.wfile.write(payload)
@@ -931,9 +1047,22 @@ def make_dashboard_handler(repo_root: Path = ROOT, *, include_gh: bool = True):
                 self._send(200, "application/json; charset=utf-8", b'{"ok":true,"read_only":true}', head_only=head_only)
                 return
             if parsed.path == "/api/snapshot":
-                snap = collect_dashboard_snapshot(repo_root, include_gh=include_gh)
+                snap, etag = collect_dashboard_snapshot_with_etag(repo_root, include_gh=include_gh)
+                inm = (self.headers.get("If-None-Match") or "").strip()
+                if inm and inm == etag:
+                    self.send_response(304)
+                    self.send_header("ETag", etag)
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    return
                 raw = json.dumps(snap, ensure_ascii=False).encode("utf-8")
-                self._send(200, "application/json; charset=utf-8", raw, head_only=head_only)
+                self._send(
+                    200,
+                    "application/json; charset=utf-8",
+                    raw,
+                    head_only=head_only,
+                    extra_headers={"ETag": etag},
+                )
                 return
             self._send(404, "application/json; charset=utf-8", b'{"error":"Not found"}', head_only=head_only)
 

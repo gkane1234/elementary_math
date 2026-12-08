@@ -26,15 +26,28 @@ class _InMemorySocket:
         pass
 
 
-def _dispatch_http(handler_cls: type, method: str, path: str) -> tuple[int, str]:
-    raw_req = f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:8788\r\nConnection: close\r\n\r\n".encode("utf-8")
+def _dispatch_http(
+    handler_cls: type,
+    method: str,
+    path: str,
+    headers: dict[str, str] | None = None,
+) -> tuple[int, dict[str, str], str]:
+    header_lines = [f"{method} {path} HTTP/1.1", "Host: 127.0.0.1:8788", "Connection: close"]
+    for k, v in (headers or {}).items():
+        header_lines.append(f"{k}: {v}")
+    raw_req = ("\r\n".join(header_lines) + "\r\n\r\n").encode("utf-8")
     sock = _InMemorySocket(raw_req)
     handler_cls(sock, ("127.0.0.1", 55000), None)
     raw_resp = sock.wfile.getvalue().decode("utf-8", errors="replace")
     header_block, _, body = raw_resp.partition("\r\n\r\n")
-    status_line = header_block.splitlines()[0]
-    status_code = int(status_line.split()[1])
-    return status_code, body
+    lines = header_block.splitlines()
+    status_code = int(lines[0].split()[1])
+    resp_headers: dict[str, str] = {}
+    for line in lines[1:]:
+        if ":" in line:
+            k, _, v = line.partition(":")
+            resp_headers[k.strip().lower()] = v.strip()
+    return status_code, resp_headers, body
 
 
 class TestImproverDashboard(unittest.TestCase):
@@ -95,22 +108,31 @@ class TestImproverDashboard(unittest.TestCase):
     def test_http_handler_serves_get_and_rejects_mutations_with_405(self) -> None:
         handler_cls = improver_dashboard.make_dashboard_handler(include_gh=False)
 
-        code_html, html = _dispatch_http(handler_cls, "GET", "/")
+        code_html, _h1, html = _dispatch_http(handler_cls, "GET", "/")
         self.assertEqual(code_html, 200)
         self.assertIn("Project Improver Dashboard", html)
 
-        code_health, health_body = _dispatch_http(handler_cls, "GET", "/healthz")
+        code_health, _h2, health_body = _dispatch_http(handler_cls, "GET", "/healthz")
         self.assertEqual(code_health, 200)
         self.assertTrue(json.loads(health_body)["read_only"])
 
-        code_snap, snap_body = _dispatch_http(handler_cls, "GET", "/api/snapshot")
+        code_snap, snap_headers, snap_body = _dispatch_http(handler_cls, "GET", "/api/snapshot")
         self.assertEqual(code_snap, 200)
+        etag = snap_headers.get("etag", "")
+        self.assertTrue(etag)
         data = json.loads(snap_body)
         self.assertTrue(data["read_only"])
         self.assertTrue(data["backlog"]["exists"])
 
+        # Re-requesting with matching If-None-Match returns 304 Not Modified (0 bytes)
+        code_304, _h3, body_304 = _dispatch_http(
+            handler_cls, "GET", "/api/snapshot", headers={"If-None-Match": etag}
+        )
+        self.assertEqual(code_304, 304)
+        self.assertEqual(body_304, "")
+
         for method in ("POST", "PUT", "PATCH", "DELETE"):
-            code_mut, mut_body = _dispatch_http(handler_cls, method, "/api/snapshot")
+            code_mut, _hm, mut_body = _dispatch_http(handler_cls, method, "/api/snapshot")
             self.assertEqual(code_mut, 405)
             self.assertIn("read-only", json.loads(mut_body)["error"])
 

@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -148,9 +149,15 @@ def _load_form_catalog_members(repo_root: Path = ROOT) -> set[str]:
     return members
 
 
-def _quiet_gen(generate_fn: Any, type_id: str, settings: dict[str, Any]) -> list[Any]:
-    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-        return generate_fn(type_id, settings)
+def _sig_digest(prompt: str, answer: str, vis: str) -> bytes:
+    """Compact 16-byte digest for cross-topic collision tracking without holding full prompt strings."""
+    h = hashlib.blake2b(digest_size=16)
+    h.update(prompt.encode("utf-8"))
+    h.update(b"\x00")
+    h.update(answer.encode("utf-8"))
+    h.update(b"\x00")
+    h.update(vis.encode("utf-8"))
+    return h.digest()
 
 
 def _format_backlog_snippet(gen_entry: dict[str, Any]) -> str:
@@ -256,175 +263,182 @@ def run_quality_scan(
 
     d_low = min(difficulties)
     d_high = max(difficulties)
-    d_mid = difficulties[len(difficulties) // 2]
+    repro_target_d = 6 if 6 in difficulties else difficulties[0]
 
     topic_records: dict[str, dict[str, Any]] = {}
-    chapter_sig_owners: dict[tuple[str, str], dict[tuple[str, str, str], set[str]]] = defaultdict(
+    chapter_sig_owners: dict[tuple[str, str], dict[bytes, set[str]]] = defaultdict(
         lambda: defaultdict(set)
     )
 
-    for entry in entries:
-        tid = str(entry.id)
-        gen_key = str(getattr(entry, "generator", "") or tid)
-        category = str(getattr(entry, "category", "") or "uncategorized")
-        course = _course_prefix(tid)
+    # Silence QE_LOG_GENERATED once for the entire sweep (avoids ~10k throwaway debug log builds)
+    prev_log = os.environ.get("QE_LOG_GENERATED")
+    os.environ["QE_LOG_GENERATED"] = "0"
+    null_out = io.StringIO()
+    null_err = io.StringIO()
 
-        defects: list[str] = []
-        details: list[str] = []
+    try:
+        with contextlib.redirect_stdout(null_out), contextlib.redirect_stderr(null_err):
+            for entry in entries:
+                tid = str(entry.id)
+                gen_key = str(getattr(entry, "generator", "") or tid)
+                category = str(getattr(entry, "category", "") or "uncategorized")
+                course = _course_prefix(tid)
 
-        # 1. Fixed-seed reproducibility check
-        try:
-            r1 = _quiet_gen(generate_fn, tid, {"difficulty": 6, "seed": 101, "count": 1, "include_answer_key": True})
-            r2 = _quiet_gen(generate_fn, tid, {"difficulty": 6, "seed": 101, "count": 1, "include_answer_key": True})
-            if r1 and r2:
-                q1, q2 = r1[0], r2[0]
-                s1 = (
-                    (q1.prompt_latex or q1.prompt_text or "").strip(),
-                    (q1.answer_latex or "").strip(),
-                    visual_sig_fn(getattr(q1, "metadata", None)),
-                )
-                s2 = (
-                    (q2.prompt_latex or q2.prompt_text or "").strip(),
-                    (q2.answer_latex or "").strip(),
-                    visual_sig_fn(getattr(q2, "metadata", None)),
-                )
-                if s1 != s2:
-                    defects.append("nondeterministic_seed")
-                    details.append("non-deterministic at fixed (D=6, seed=101)")
-        except Exception:  # noqa: BLE001
-            pass
+                defects: list[str] = []
+                details: list[str] = []
+                repro_checked = False
 
-        prompts_by_tier: dict[str, list[str]] = {"easy": [], "medium": [], "hard": []}
-        answers_by_tier: dict[str, list[str]] = {"easy": [], "medium": [], "hard": []}
-        visuals_by_tier: dict[str, list[str]] = {"easy": [], "medium": [], "hard": []}
-        errors_by_tier: dict[str, list[str]] = {"easy": [], "medium": [], "hard": []}
+                prompts_by_tier: dict[str, list[str]] = {"easy": [], "medium": [], "hard": []}
+                answers_by_tier: dict[str, list[str]] = {"easy": [], "medium": [], "hard": []}
+                visuals_by_tier: dict[str, list[str]] = {"easy": [], "medium": [], "hard": []}
+                errors_by_tier: dict[str, list[str]] = {"easy": [], "medium": [], "hard": []}
 
-        has_crash_or_invalid = False
-        has_stuck_pool = False
-        has_low_variety = False
-        any_visual = False
-        efforts: list[float] = []
-        efforts_d_seen: set[int] = set()
+                has_crash_or_invalid = False
+                has_stuck_pool = False
+                has_low_variety = False
+                any_visual = False
+                efforts: list[float] = []
+                efforts_d_seen: set[int] = set()
 
-        for d in difficulties:
-            tier = "easy" if d == d_low else ("hard" if d == d_high else "medium")
-            seeds = derive_seeds(salt, tid, d, num_seeds)
-            d_sigs: set[tuple[str, str, str]] = set()
-            d_valid = 0
+                for d in difficulties:
+                    tier = "easy" if d == d_low else ("hard" if d == d_high else "medium")
+                    seeds = derive_seeds(salt, tid, d, num_seeds)
+                    d_sigs: set[bytes] = set()
+                    d_valid = 0
 
-            for seed in seeds:
+                    for s_idx, seed in enumerate(seeds):
+                        settings = {"difficulty": d, "seed": seed, "count": 1, "include_answer_key": True}
+                        try:
+                            qs = generate_fn(tid, settings)
+                        except Exception as exc:  # noqa: BLE001
+                            has_crash_or_invalid = True
+                            details.append(f"D={d} raised {type(exc).__name__}: {exc}")
+                            prompts_by_tier[tier].append("")
+                            answers_by_tier[tier].append("")
+                            visuals_by_tier[tier].append("")
+                            errors_by_tier[tier].append(str(exc))
+                            continue
+
+                        if not qs:
+                            has_crash_or_invalid = True
+                            details.append(f"D={d} returned 0 questions")
+                            continue
+
+                        q = qs[0]
+                        prompt = (q.prompt_latex or q.prompt_text or "").strip()
+                        answer = (q.answer_latex or "").strip()
+                        vis = visual_sig_fn(getattr(q, "metadata", None))
+                        if vis:
+                            any_visual = True
+                        sig_hash = _sig_digest(prompt, answer, vis)
+
+                        # Re-run the first salted draw at repro_target_d once (saves 600+ draws vs fixed pair)
+                        if not repro_checked and d == repro_target_d and s_idx == 0:
+                            repro_checked = True
+                            try:
+                                qs_rep = generate_fn(tid, dict(settings))
+                                if qs_rep:
+                                    q_rep = qs_rep[0]
+                                    rep_hash = _sig_digest(
+                                        (q_rep.prompt_latex or q_rep.prompt_text or "").strip(),
+                                        (q_rep.answer_latex or "").strip(),
+                                        visual_sig_fn(getattr(q_rep, "metadata", None)),
+                                    )
+                                    if rep_hash != sig_hash:
+                                        defects.append("nondeterministic_seed")
+                                        details.append(f"non-deterministic at (D={d}, seed={seed})")
+                            except Exception:  # noqa: BLE001
+                                pass
+
+                        if not prompt or not answer:
+                            has_crash_or_invalid = True
+                            details.append(f"D={d} empty prompt or missing answer")
+                        else:
+                            l_err = _check_latex_basic(q.prompt_latex or "") or _check_latex_basic(answer)
+                            if l_err:
+                                has_crash_or_invalid = True
+                                details.append(f"D={d} LaTeX error ({l_err})")
+
+                        prompts_by_tier[tier].append(prompt)
+                        answers_by_tier[tier].append(answer)
+                        visuals_by_tier[tier].append(vis)
+                        errors_by_tier[tier].append("")
+
+                        if prompt:
+                            d_sigs.add(sig_hash)
+                            d_valid += 1
+                            if d >= 6:
+                                chapter_sig_owners[(course, category)][sig_hash].add(tid)
+
+                        try:
+                            eff_val, _ = effort_fn(tid, prompt, answer)
+                        except Exception as exc:  # noqa: BLE001
+                            has_crash_or_invalid = True
+                            details.append(f"D={d} effort scorer raised {type(exc).__name__}: {exc}")
+                            eff_val = None
+                        if eff_val is not None:
+                            efforts.append(float(eff_val))
+                            efforts_d_seen.add(int(d))
+
+                    if d_valid >= 3 and d >= 6 and len(d_sigs) == 1:
+                        has_stuck_pool = True
+                        details.append(f"D={d} stuck on 1 identical draw across {d_valid} seeds")
+                    elif d_valid >= 4 and d >= 15 and len(d_sigs) < 3:
+                        has_low_variety = True
+                        details.append(f"D={d} low variety ({len(d_sigs)}/{d_valid} distinct draws)")
+
+                if has_crash_or_invalid:
+                    defects.append("crash_or_invalid")
+                if has_stuck_pool:
+                    defects.append("stuck_pool")
+
+                # Topic-fit evaluation
                 try:
-                    qs = _quiet_gen(
-                        generate_fn,
-                        tid,
-                        {"difficulty": d, "seed": seed, "count": 1, "include_answer_key": True},
+                    tf_res = topic_fit_fn(
+                        entry,
+                        prompts_by_tier,
+                        errors_by_tier=errors_by_tier,
+                        answers_by_tier=answers_by_tier,
+                        visuals_by_tier=visuals_by_tier,
                     )
+                    if tf_res.status == "FAIL" and not has_crash_or_invalid:
+                        defects.append("topic_fit_fail")
+                        details.extend(tf_res.hard_fails[:2])
+                    if any("weak diversity" in n for n in tf_res.notes):
+                        has_low_variety = True
+                        details.append("weak template diversity across D ladder")
                 except Exception as exc:  # noqa: BLE001
                     has_crash_or_invalid = True
-                    details.append(f"D={d} raised {type(exc).__name__}: {exc}")
-                    prompts_by_tier[tier].append("")
-                    answers_by_tier[tier].append("")
-                    visuals_by_tier[tier].append("")
-                    errors_by_tier[tier].append(str(exc))
-                    continue
+                    if "crash_or_invalid" not in defects:
+                        defects.append("crash_or_invalid")
+                    details.append(f"topic_fit raised {type(exc).__name__}: {exc}")
 
-                if not qs:
-                    has_crash_or_invalid = True
-                    details.append(f"D={d} returned 0 questions")
-                    continue
+                if has_low_variety and "stuck_pool" not in defects:
+                    defects.append("low_variety")
 
-                q = qs[0]
-                prompt = (q.prompt_latex or q.prompt_text or "").strip()
-                answer = (q.answer_latex or "").strip()
-                vis = visual_sig_fn(getattr(q, "metadata", None))
-                if vis:
-                    any_visual = True
+                if tid in req_diag and not any_visual:
+                    defects.append("missing_diagram")
+                    details.append("listed in REQUIRES_DIAGRAM_TYPE_IDS with no rendered visual")
 
-                if not prompt or not answer:
-                    has_crash_or_invalid = True
-                    details.append(f"D={d} empty prompt or missing answer")
-                else:
-                    l_err = _check_latex_basic(q.prompt_latex or "") or _check_latex_basic(answer)
-                    if l_err:
-                        has_crash_or_invalid = True
-                        details.append(f"D={d} LaTeX error ({l_err})")
+                if len(efforts_d_seen) >= 2 and efforts and max(efforts) <= min(efforts):
+                    defects.append("flat_effort")
+                    details.append(f"flat score_effort ({min(efforts):.2f}..{max(efforts):.2f})")
 
-                prompts_by_tier[tier].append(prompt)
-                answers_by_tier[tier].append(answer)
-                visuals_by_tier[tier].append(vis)
-                errors_by_tier[tier].append("")
-
-                if prompt:
-                    sig = (prompt, answer, vis)
-                    d_sigs.add(sig)
-                    d_valid += 1
-                    if d >= 6:
-                        chapter_sig_owners[(course, category)][sig].add(tid)
-
-                try:
-                    eff_val, _ = effort_fn(tid, prompt, answer)
-                except Exception as exc:  # noqa: BLE001
-                    has_crash_or_invalid = True
-                    details.append(f"D={d} effort scorer raised {type(exc).__name__}: {exc}")
-                    eff_val = None
-                if eff_val is not None:
-                    efforts.append(float(eff_val))
-                    efforts_d_seen.add(int(d))
-
-            if d_valid >= 3 and d >= 6 and len(d_sigs) == 1:
-                has_stuck_pool = True
-                details.append(f"D={d} stuck on 1 identical draw across {d_valid} seeds")
-            elif d_valid >= 4 and d >= 15 and len(d_sigs) < 3:
-                has_low_variety = True
-                details.append(f"D={d} low variety ({len(d_sigs)}/{d_valid} distinct draws)")
-
-        if has_crash_or_invalid:
-            defects.append("crash_or_invalid")
-        if has_stuck_pool:
-            defects.append("stuck_pool")
-
-        # Topic-fit evaluation
-        try:
-            tf_res = topic_fit_fn(
-                entry,
-                prompts_by_tier,
-                errors_by_tier=errors_by_tier,
-                answers_by_tier=answers_by_tier,
-                visuals_by_tier=visuals_by_tier,
-            )
-            if tf_res.status == "FAIL" and not has_crash_or_invalid:
-                defects.append("topic_fit_fail")
-                details.extend(tf_res.hard_fails[:2])
-            if any("weak diversity" in n for n in tf_res.notes):
-                has_low_variety = True
-                details.append("weak template diversity across D ladder")
-        except Exception as exc:  # noqa: BLE001
-            has_crash_or_invalid = True
-            if "crash_or_invalid" not in defects:
-                defects.append("crash_or_invalid")
-            details.append(f"topic_fit raised {type(exc).__name__}: {exc}")
-
-        if has_low_variety and "stuck_pool" not in defects:
-            defects.append("low_variety")
-
-        if tid in req_diag and not any_visual:
-            defects.append("missing_diagram")
-            details.append("listed in REQUIRES_DIAGRAM_TYPE_IDS with no rendered visual")
-
-        if len(efforts_d_seen) >= 2 and efforts and max(efforts) <= min(efforts):
-            defects.append("flat_effort")
-            details.append(f"flat score_effort ({min(efforts):.2f}..{max(efforts):.2f})")
-
-        topic_records[tid] = {
-            "type_id": tid,
-            "name": getattr(entry, "name", tid) or tid,
-            "course": course,
-            "category": category,
-            "generator": gen_key,
-            "defects": defects,
-            "defect_details": list(dict.fromkeys(details)),
-            "defect_score": 0,  # computed after chapter collision pass
-        }
+                topic_records[tid] = {
+                    "type_id": tid,
+                    "name": getattr(entry, "name", tid) or tid,
+                    "course": course,
+                    "category": category,
+                    "generator": gen_key,
+                    "defects": defects,
+                    "defect_details": list(dict.fromkeys(details)),
+                    "defect_score": 0,  # computed after chapter collision pass
+                }
+    finally:
+        if prev_log is None:
+            os.environ.pop("QE_LOG_GENERATED", None)
+        else:
+            os.environ["QE_LOG_GENERATED"] = prev_log
 
     # Cross-topic chapter collision pass
     collisions_by_tid: dict[str, set[str]] = defaultdict(set)

@@ -166,6 +166,27 @@ class TestCiPrSamplesStrict(unittest.TestCase):
             self.assertIn("Audit seed salt: `abc1234`", rendered)
             self.assertIn("Structural check: **PASS**", rendered)
 
+    def test_audit_types_batch_invokes_katex_once_across_all_types(self) -> None:
+        calls = {"n": 0}
+
+        def fake_katex(snippets: list[str], *, repo_root: Path | None = None):
+            calls["n"] += 1
+            return {}, True
+
+        results = ci_pr_samples.audit_types_batch(
+            ["t1", "t2", "t3"],
+            difficulties=(0, 5),
+            seeds=(1, 2, 3, 4),
+            seed_salt="batch-salt",
+            generate_fn=lambda t, s: [_FakeQuestion(prompt_latex=f"{t}+{s['seed']}", answer_latex=str(s["seed"]))],
+            registered_types={"t1": object(), "t2": object(), "t3": object()},
+            effort_fn=lambda _t, _p, _a: (float(len(_p)), {}),
+            katex_batch_fn=fake_katex,
+        )
+        self.assertEqual(len(results), 3)
+        self.assertEqual(calls["n"], 1)
+        self.assertTrue(all(r.katex_checked and not r.hard_issues for r in results))
+
 
 if __name__ == "__main__":
     unittest.main()

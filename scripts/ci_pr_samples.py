@@ -237,14 +237,33 @@ def _question_visual_fingerprint(question: Any) -> str:
     meta = getattr(question, "metadata", None)
     if not isinstance(meta, dict):
         return ""
-    parts: list[str] = []
-    for key in ("diagram_svg", "svg", "diagram", "graph", "chart", "number_line"):
+    hasher = None
+    for key in (
+        "diagram_svg",
+        "diagram_spec",
+        "graph_spec",
+        "answer_graph_spec",
+        "number_line_spec",
+        "answer_number_line_spec",
+        "svg",
+        "diagram",
+        "graph",
+        "chart",
+        "number_line",
+    ):
         val = meta.get(key)
-        if val:
-            parts.append(json.dumps(val, sort_keys=True, default=str))
-    if not parts:
-        return ""
-    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:12]
+        if not val:
+            continue
+        if hasher is None:
+            hasher = hashlib.sha256()
+        hasher.update(key.encode("utf-8"))
+        hasher.update(b"=")
+        if isinstance(val, str):
+            hasher.update(val.encode("utf-8"))
+        else:
+            hasher.update(json.dumps(val, sort_keys=True, default=str).encode("utf-8"))
+        hasher.update(b"\x00")
+    return hasher.hexdigest()[:12] if hasher is not None else ""
 
 
 def _has_fake_metric_padding(question: Any) -> bool:
@@ -258,11 +277,57 @@ def _has_fake_metric_padding(question: Any) -> bool:
 
 
 def _quiet_generate(generate_fn: Any, type_id: str, settings: dict[str, Any]) -> list[Any]:
-    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-        return generate_fn(type_id, settings)
+    prev = os.environ.get("QE_LOG_GENERATED")
+    os.environ["QE_LOG_GENERATED"] = "0"
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return generate_fn(type_id, settings)
+    finally:
+        if prev is None:
+            os.environ.pop("QE_LOG_GENERATED", None)
+        else:
+            os.environ["QE_LOG_GENERATED"] = prev
 
 
-def audit_type_report(
+def _render_type_markdown(
+    type_id: str,
+    rows: list[str],
+    hard_issues: list[str],
+    soft_warnings: list[str],
+    *,
+    seed_salt: str,
+    num_seeds: int,
+    katex_checked: bool,
+) -> str:
+    if hard_issues:
+        status_line = "Structural check: **FAIL** — " + "; ".join(hard_issues)
+        if soft_warnings:
+            status_line += " *(Warnings: " + "; ".join(soft_warnings) + ")*"
+    elif soft_warnings:
+        status_line = "Structural check: **WARN** — " + "; ".join(soft_warnings)
+    else:
+        status_line = "Structural check: **PASS** (all prompts/answers valid, deterministic, and varied)."
+
+    salt_note = (
+        f"_Audit seed salt: `{seed_salt}` ({num_seeds} rotating seeds/D; KaTeX={'yes' if katex_checked else 'python-fallback'})_\n\n"
+        if seed_salt
+        else ""
+    )
+    return "\n".join(
+        [
+            f"#### `{type_id}`",
+            "",
+            salt_note + status_line,
+            "",
+            "| D | Seed | Prompt (LaTeX/text) | Answer | Effort |",
+            "|---:|---:|---|---|---:|",
+            *rows,
+            "",
+        ]
+    )
+
+
+def _audit_type_core(
     type_id: str,
     difficulties: tuple[int, ...] = DEFAULT_DIFFICULTIES,
     seeds: tuple[int, ...] | None = None,
@@ -271,59 +336,23 @@ def audit_type_report(
     num_seeds: int = STRICT_NUM_SEEDS,
     display_seeds: int = STRICT_DISPLAY_SEEDS,
     fail_on_flat_effort: bool = False,
-    repo_root: Path | None = None,
-    generate_fn: Any | None = None,
-    registered_types: Any | None = None,
-    effort_fn: Any | None = None,
-) -> TypeAuditResult:
-    """Audit one ``type_id`` across difficulties and fixed or rotating seeds."""
-    if generate_fn is None or registered_types is None or effort_fn is None:
-        import question_engine.types  # noqa: F401
-        from question_engine.api.handler import _generate_for_type
-        from question_engine.core.base import QUESTION_TYPES
-        from question_engine.ml.effort import score_effort
-
-        generate_fn = _generate_for_type if generate_fn is None else generate_fn
-        registered_types = QUESTION_TYPES if registered_types is None else registered_types
-        effort_fn = score_effort if effort_fn is None else effort_fn
-
+    generate_fn: Any,
+    registered_types: Any,
+    effort_fn: Any,
+) -> dict[str, Any]:
     hard_issues: list[str] = []
     soft_warnings: list[str] = []
 
     if type_id not in registered_types:
         hard_issues.append(f"Unknown `type_id`: `{type_id}`")
         md = f"#### `{type_id}`\n\n> Unknown `type_id` (not registered in `QUESTION_TYPES`).\n"
-        return TypeAuditResult(type_id=type_id, markdown=md, hard_issues=hard_issues)
+        return {
+            "unknown": True,
+            "result": TypeAuditResult(type_id=type_id, markdown=md, hard_issues=hard_issues),
+        }
 
-    # 1. Fixed-seed reproducibility check (catches unseeded global random leaks)
-    repro_settings = {
-        "difficulty": 5,
-        "seed": 101,
-        "count": 1,
-        "include_answer_key": True,
-    }
-    try:
-        r1 = _quiet_generate(generate_fn, type_id, dict(repro_settings))
-        r2 = _quiet_generate(generate_fn, type_id, dict(repro_settings))
-        if r1 and r2:
-            q1, q2 = r1[0], r2[0]
-            sig1 = (
-                (q1.prompt_latex or q1.prompt_text or "").strip(),
-                (q1.answer_latex or "").strip(),
-                _question_visual_fingerprint(q1),
-            )
-            sig2 = (
-                (q2.prompt_latex or q2.prompt_text or "").strip(),
-                (q2.answer_latex or "").strip(),
-                _question_visual_fingerprint(q2),
-            )
-            if sig1 != sig2:
-                hard_issues.append(
-                    f"`{type_id}` is non-deterministic for fixed `(D=5, seed=101)` (unseeded global `random` leak)"
-                )
-    except Exception:  # noqa: BLE001
-        # Exception will be recorded with exact D/seed in the ladder loop below.
-        pass
+    repro_target_d = 5 if 5 in difficulties else difficulties[0]
+    repro_checked = False
 
     rows: list[str] = []
     empty_prompt_count = 0
@@ -371,6 +400,26 @@ def audit_type_report(
             prompt = (q.prompt_latex or q.prompt_text or "").strip()
             answer = (q.answer_latex or "").strip()
             vis_fp = _question_visual_fingerprint(q)
+            sig = (prompt, answer, vis_fp)
+
+            # Re-run the first draw at repro_target_d once to verify seed determinism (1 extra draw, not 2)
+            if not repro_checked and d == repro_target_d and s_idx == 0:
+                repro_checked = True
+                try:
+                    qs_rep = _quiet_generate(generate_fn, type_id, dict(settings))
+                    if qs_rep:
+                        q_rep = qs_rep[0]
+                        sig_rep = (
+                            (q_rep.prompt_latex or q_rep.prompt_text or "").strip(),
+                            (q_rep.answer_latex or "").strip(),
+                            _question_visual_fingerprint(q_rep),
+                        )
+                        if sig_rep != sig:
+                            hard_issues.append(
+                                f"`{type_id}` is non-deterministic for `(D={d}, seed={seed})` (unseeded global `random` leak)"
+                            )
+                except Exception:  # noqa: BLE001
+                    pass
 
             row_errored = False
             if not prompt:
@@ -394,7 +443,7 @@ def audit_type_report(
 
             if prompt:
                 d_valid += 1
-                d_signatures.add((prompt, answer, vis_fp))
+                d_signatures.add(sig)
 
             try:
                 effort_val, _ = effort_fn(type_id, prompt, answer)
@@ -440,22 +489,14 @@ def audit_type_report(
     if cost_pad_count:
         hard_issues.append(f"`{type_id}` used prohibited `cost_pad` metadata on {cost_pad_count} draw(s)")
 
-    # LaTeX / KaTeX validation
     seen_py_err: set[str] = set()
-    for snip in dict.fromkeys(latex_snippets):
+    unique_snippets = list(dict.fromkeys(latex_snippets))
+    for snip in unique_snippets:
         py_err = validate_latex_python(snip)
         if py_err and snip not in seen_py_err:
             seen_py_err.add(snip)
             hard_issues.append(f"`{type_id}` invalid LaTeX at {latex_owners.get(snip, '?')}: {py_err}")
 
-    katex_errs, katex_checked = validate_latex_katex_batch(latex_snippets, repo_root=repo_root)
-    for snip, k_err in katex_errs.items():
-        if snip not in seen_py_err:
-            hard_issues.append(
-                f"`{type_id}` KaTeX parse error at {latex_owners.get(snip, '?')}: {k_err}"
-            )
-
-    # Effort progression check across the D ladder
     all_efforts = [v for vals in efforts_by_d.values() for v in vals]
     if len(efforts_by_d) >= 2 and all_efforts and max(all_efforts) <= min(all_efforts):
         msg = f"`{type_id}` effort score is flat ({min(all_efforts):.2f} → {max(all_efforts):.2f}) across D ladder"
@@ -464,40 +505,134 @@ def audit_type_report(
         else:
             soft_warnings.append(msg)
 
-    if hard_issues:
-        status_line = "Structural check: **FAIL** — " + "; ".join(hard_issues)
-        if soft_warnings:
-            status_line += " *(Warnings: " + "; ".join(soft_warnings) + ")*"
-    elif soft_warnings:
-        status_line = "Structural check: **WARN** — " + "; ".join(soft_warnings)
-    else:
-        status_line = "Structural check: **PASS** (all prompts/answers valid, deterministic, and varied)."
+    return {
+        "unknown": False,
+        "type_id": type_id,
+        "rows": rows,
+        "hard_issues": hard_issues,
+        "soft_warnings": soft_warnings,
+        "latex_snippets": [s for s in unique_snippets if s not in seen_py_err],
+        "latex_owners": latex_owners,
+        "seed_salt": seed_salt,
+        "num_seeds": num_seeds,
+    }
 
-    salt_note = (
-        f"_Audit seed salt: `{seed_salt}` ({num_seeds} rotating seeds/D; KaTeX={'yes' if katex_checked else 'python-fallback'})_\n\n"
-        if seed_salt
-        else ""
-    )
-    table = "\n".join(
-        [
-            f"#### `{type_id}`",
-            "",
-            salt_note + status_line,
-            "",
-            "| D | Seed | Prompt (LaTeX/text) | Answer | Effort |",
-            "|---:|---:|---|---|---:|",
-            *rows,
-            "",
-        ]
+
+def _finalize_core(core: dict[str, Any], katex_errs: dict[str, str], katex_checked: bool) -> TypeAuditResult:
+    if core.get("unknown"):
+        return core["result"]
+    type_id = core["type_id"]
+    hard_issues = list(core["hard_issues"])
+    soft_warnings = list(core["soft_warnings"])
+    latex_owners = core["latex_owners"]
+    for snip in core["latex_snippets"]:
+        k_err = katex_errs.get(snip)
+        if k_err:
+            hard_issues.append(
+                f"`{type_id}` KaTeX parse error at {latex_owners.get(snip, '?')}: {k_err}"
+            )
+    md = _render_type_markdown(
+        type_id,
+        core["rows"],
+        hard_issues,
+        soft_warnings,
+        seed_salt=core["seed_salt"],
+        num_seeds=core["num_seeds"],
+        katex_checked=katex_checked,
     )
     return TypeAuditResult(
         type_id=type_id,
-        markdown=table,
+        markdown=md,
         hard_issues=hard_issues,
         soft_warnings=soft_warnings,
-        seed_salt=seed_salt,
+        seed_salt=core["seed_salt"],
         katex_checked=katex_checked,
     )
+
+
+def audit_types_batch(
+    type_ids: list[str],
+    *,
+    difficulties: tuple[int, ...] = DEFAULT_DIFFICULTIES,
+    seeds: tuple[int, ...] | None = None,
+    seed_salt: str = "",
+    num_seeds: int = STRICT_NUM_SEEDS,
+    display_seeds: int = STRICT_DISPLAY_SEEDS,
+    fail_on_flat_effort: bool = False,
+    repo_root: Path | None = None,
+    generate_fn: Any | None = None,
+    registered_types: Any | None = None,
+    effort_fn: Any | None = None,
+    katex_batch_fn: Any | None = None,
+) -> list[TypeAuditResult]:
+    """Audit multiple types using ONE shared Node/KaTeX validation subprocess."""
+    if generate_fn is None or registered_types is None or effort_fn is None:
+        import question_engine.types  # noqa: F401
+        from question_engine.api.handler import _generate_for_type
+        from question_engine.core.base import QUESTION_TYPES
+        from question_engine.ml.effort import score_effort
+
+        generate_fn = _generate_for_type if generate_fn is None else generate_fn
+        registered_types = QUESTION_TYPES if registered_types is None else registered_types
+        effort_fn = score_effort if effort_fn is None else effort_fn
+
+    cores = [
+        _audit_type_core(
+            tid,
+            difficulties=difficulties,
+            seeds=seeds,
+            seed_salt=seed_salt,
+            num_seeds=num_seeds,
+            display_seeds=display_seeds,
+            fail_on_flat_effort=fail_on_flat_effort,
+            generate_fn=generate_fn,
+            registered_types=registered_types,
+            effort_fn=effort_fn,
+        )
+        for tid in type_ids
+    ]
+
+    all_snippets: list[str] = []
+    for c in cores:
+        if not c.get("unknown"):
+            all_snippets.extend(c["latex_snippets"])
+
+    if katex_batch_fn is not None:
+        katex_errs, katex_checked = katex_batch_fn(all_snippets, repo_root=repo_root)
+    else:
+        katex_errs, katex_checked = validate_latex_katex_batch(all_snippets, repo_root=repo_root)
+
+    return [_finalize_core(c, katex_errs, katex_checked) for c in cores]
+
+
+def audit_type_report(
+    type_id: str,
+    difficulties: tuple[int, ...] = DEFAULT_DIFFICULTIES,
+    seeds: tuple[int, ...] | None = None,
+    *,
+    seed_salt: str = "",
+    num_seeds: int = STRICT_NUM_SEEDS,
+    display_seeds: int = STRICT_DISPLAY_SEEDS,
+    fail_on_flat_effort: bool = False,
+    repo_root: Path | None = None,
+    generate_fn: Any | None = None,
+    registered_types: Any | None = None,
+    effort_fn: Any | None = None,
+) -> TypeAuditResult:
+    """Audit one ``type_id`` across difficulties and fixed or rotating seeds."""
+    return audit_types_batch(
+        [type_id],
+        difficulties=difficulties,
+        seeds=seeds,
+        seed_salt=seed_salt,
+        num_seeds=num_seeds,
+        display_seeds=display_seeds,
+        fail_on_flat_effort=fail_on_flat_effort,
+        repo_root=repo_root,
+        generate_fn=generate_fn,
+        registered_types=registered_types,
+        effort_fn=effort_fn,
+    )[0]
 
 
 def render_type_report(
@@ -580,21 +715,20 @@ def main(argv: list[str] | None = None) -> int:
         if not salt and args.num_seeds > 0:
             salt = "custom-count"
 
-        sections: list[str] = []
         truncated_note = ""
         if len(deduped) > MAX_TYPES:
             truncated_note = f"\n_Showing first {MAX_TYPES} of {len(deduped)} requested types._\n"
             deduped = deduped[:MAX_TYPES]
-        for tid in deduped:
-            res = audit_type_report(
-                tid,
-                seeds=explicit_seeds,
-                seed_salt=salt,
-                num_seeds=n_seeds,
-                fail_on_flat_effort=args.fail_on_flat_effort,
-            )
-            sections.append(res.markdown)
-            all_hard_issues.extend(res.hard_issues)
+        results = audit_types_batch(
+            deduped,
+            seeds=explicit_seeds,
+            seed_salt=salt,
+            num_seeds=n_seeds,
+            fail_on_flat_effort=args.fail_on_flat_effort,
+        )
+        sections = [r.markdown for r in results]
+        for r in results:
+            all_hard_issues.extend(r.hard_issues)
         md = "\n".join(sections) + truncated_note
 
     if args.out:

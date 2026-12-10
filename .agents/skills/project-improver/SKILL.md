@@ -90,6 +90,31 @@ When the user overrides a quality verdict on a generated question (e.g. *"Disagr
 
 ---
 
+## Mode 4: Auto-select highest-leverage generation target
+
+When the user asks to automatically pick and fix the highest-leverage generation defect (e.g. *"Run auto-improver"*, *"Auto-improve the highest-leverage calc generator"*):
+
+1. Invoke `run_workflow` with:
+   - `ScriptPath`: `<workspace_root>/.agents/skills/project-improver/scripts/run_auto_improver.py`
+   - `Description`: `"Auto-Improver: select highest-leverage generator, fix, verify defect delta, and open draft PR"`
+   - `Args` (all optional):
+     - `dry_run` (`bool`, default `false`): run locally without pushing or opening a draft PR.
+     - `refresh_queue` (`bool`, default `true`): re-run `scripts/quality_queue.py` before selecting.
+     - `course` (`str`, default `""`): optional course filter (`g6`, `pa`, `a1`, `a2`, `geo`, `pc`, `calc`).
+     - `defect` (`str`, default `""`): optional defect filter (`stuck_pool`, `chapter_collision`, `low_variety`, `flat_effort`, `topic_fit_fail`, `nondeterministic_seed`).
+     - `max_effort_tier` (`float`, default `2.0`): skip `4.0` missing-diagram / new-core items automatically.
+     - `rank_index` (`int`, default `0`): 0-based index among eligible ranked generators.
+     - `skip_generators` (`list[str]`, default `[]`): explicit generator keys to skip.
+     - `retry_failed` (`bool`, default `false`): allow retrying generators whose most recent run failed `max_rounds` or needed a wholesale rewrite.
+     - `max_rounds` (`int`, default `3`), `allow_when_pr_open` (`bool`, default `false`), `coder_model` / `reviewer_model` (`"inherit"` | `"flash"` | `"pro"`).
+2. `run_auto_improver.py` automatically skips generators above `max_effort_tier`, open `agent/auto-*` PRs, and recently failed/rewrite generators, runs `pytest` + `ci_pr_samples.py --strict` + a before-vs-after `quality_queue.py` defect-score check in parallel, runs the Independent Reviewer against `QUALITY_RUBRIC.md`, streams live telemetry to `scripts/output/improver_state.json` (visible in `scripts/improver_dashboard.py`), and opens a **Draft PR** on `agent/auto-<slug>`.
+3. Preview the next target without running agents via:
+   ```bash
+   PYTHONPATH=. python .agents/skills/project-improver/scripts/select_next_target.py
+   ```
+
+---
+
 ## Project Objective & Boundaries
 
 - **Objective:** Generate practice questions that are challenging and interesting — appropriately difficult for their stated `D` value (`0–25`), familiar in textbook form, and free of untaught prerequisites.

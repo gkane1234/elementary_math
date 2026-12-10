@@ -1,4 +1,4 @@
-"""Unit tests for Windows binary discovery, strict sample wiring, and telemetry in run_improver.py."""
+"""Unit tests for Windows binary discovery, strict sample wiring, and telemetry in run_implementer.py."""
 
 from __future__ import annotations
 
@@ -11,31 +11,31 @@ import tempfile
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-RUN_IMPROVER_PATH = REPO_ROOT / ".agents" / "skills" / "project-improver" / "scripts" / "run_improver.py"
+RUN_IMPLEMENTER_PATH = REPO_ROOT / ".agents" / "skills" / "project-improver" / "scripts" / "run_implementer.py"
 
 
-def _load_run_improver_helpers():
-    """Compile run_improver.py stripping only the trailing top-level workflow await guard."""
-    source = RUN_IMPROVER_PATH.read_text(encoding="utf-8")
+def _load_run_implementer_helpers():
+    """Compile run_implementer.py stripping only the trailing top-level workflow await guard."""
+    source = RUN_IMPLEMENTER_PATH.read_text(encoding="utf-8")
     # Ensure top-level await is syntactically valid in run_workflow (PyCF_ALLOW_TOP_LEVEL_AWAIT).
-    compile(source, str(RUN_IMPROVER_PATH), "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+    compile(source, str(RUN_IMPLEMENTER_PATH), "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
 
     marker = '\nif "WORKSPACES" in globals() and "agent" in globals():'
     idx = source.rfind(marker)
-    assert idx != -1, "Expected workflow runtime guard at bottom of run_improver.py"
+    assert idx != -1, "Expected workflow runtime guard at bottom of run_implementer.py"
     importable_src = source[:idx] + "\n"
 
-    spec = importlib.util.spec_from_loader("run_improver_helpers", loader=None)
+    spec = importlib.util.spec_from_loader("run_implementer_helpers", loader=None)
     assert spec is not None
     module = importlib.util.module_from_spec(spec)
-    exec(compile(importable_src, str(RUN_IMPROVER_PATH), "exec"), module.__dict__)
+    exec(compile(importable_src, str(RUN_IMPLEMENTER_PATH), "exec"), module.__dict__)
     return module
 
 
 class TestImproverWindowsAndTelemetry(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.mod = _load_run_improver_helpers()
+        cls.mod = _load_run_implementer_helpers()
 
     def test_windows_store_stub_is_rejected(self) -> None:
         self.assertTrue(

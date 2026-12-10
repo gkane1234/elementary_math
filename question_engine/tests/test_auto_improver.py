@@ -1,4 +1,4 @@
-"""Unit tests for auto-leverage target selection and run_auto_improver.py."""
+"""Unit tests for Track 2: Topic Quality Improver (select_next_target.py & run_improver.py)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / ".agents" / "skills" / "project-improver" / "scripts"
 SELECT_PATH = SCRIPTS_DIR / "select_next_target.py"
-AUTO_WF_PATH = SCRIPTS_DIR / "run_auto_improver.py"
+IMPROVER_WF_PATH = SCRIPTS_DIR / "run_improver.py"
 
 
 def _load_select_mod():
@@ -123,9 +123,10 @@ class TestAutoImprover(unittest.TestCase):
         delta_same = self.sel.compute_leverage_delta(before, after_same)
         self.assertFalse(delta_same["improved"])
 
-    def test_run_auto_improver_compiles_with_top_level_await(self) -> None:
-        src = AUTO_WF_PATH.read_text(encoding="utf-8")
-        compile(src, str(AUTO_WF_PATH), "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+    def test_run_improver_compiles_with_top_level_await(self) -> None:
+        src = IMPROVER_WF_PATH.read_text(encoding="utf-8")
+        compile(src, str(IMPROVER_WF_PATH), "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+        self.assertIn('"run_implementer.py"', src)
 
 
 if __name__ == "__main__":

@@ -19,13 +19,13 @@ Autonomous, human-gated iterative improver for `gkane1234/elementary_math` using
 
 ---
 
-## Mode 1: Run a backlog iteration (default)
+## Mode 1 — Track 1: Feature and Bug Backlog Implementer (`run_implementer.py`)
 
-When the user asks to run Project Improver (e.g. *"Run project-improver"*, *"Work the next backlog item"*):
+When the user asks to work a `BACKLOG.md` feature or known bug fix (e.g. *"Run implementer"*, *"Work the next backlog item"*):
 
 1. Invoke `run_workflow` with:
-   - `ScriptPath`: `<workspace_root>/.agents/skills/project-improver/scripts/run_improver.py`
-   - `Description`: `"Project Improver: implement, verify, and review top BACKLOG.md item"`
+   - `ScriptPath`: `<workspace_root>/.agents/skills/project-improver/scripts/run_implementer.py`
+   - `Description`: `"Feature and Bug Backlog Implementer: implement, verify, and review top BACKLOG.md item"`
    - `Args` (all optional):
      - `dry_run` (`bool`, default `false`): if `true`, runs the full Coder → Verify → Independent Reviewer loop locally without pushing or opening a draft PR.
      - `max_rounds` (`int`, default `3`): maximum self-review/fix rounds.
@@ -44,7 +44,7 @@ When the user asks to run Project Improver (e.g. *"Run project-improver"*, *"Wor
 
 ## Backlog item markers (`kind` and `human-led`)
 
-`run_improver.py` reads optional HTML comments inside each `BACKLOG.md` item:
+`run_implementer.py` reads optional HTML comments inside each `BACKLOG.md` item:
 - `<!-- kind: generation | web | docs -->` (if omitted, inferred as `generation` when `<!-- sample-types: ... -->` is present, or `web` when `.ts`/`.tsx`/`app/`/`components/`/`lib/` paths appear).
   - `generation`: Coder writes `question_engine/tests/` tests; verified with `pytest`, `ci_pr_samples.py`, and `QUALITY_RUBRIC.md`.
   - `web`: Coder writes `lib/*.test.ts` or `app/**/*.test.ts` tests; verified with `npx tsc --noEmit`, `node scripts/run-web-tests.mjs`, `npm run build`, and `UX_RUBRIC.md`.
@@ -90,13 +90,13 @@ When the user overrides a quality verdict on a generated question (e.g. *"Disagr
 
 ---
 
-## Mode 4: Auto-select highest-leverage generation target
+## Mode 4 — Track 2: Topic Quality Improver (`run_improver.py`)
 
-When the user asks to automatically pick and fix the highest-leverage generation defect (e.g. *"Run auto-improver"*, *"Auto-improve the highest-leverage calc generator"*):
+When the user asks to automatically find and fix the highest-leverage topic generation defect cold (e.g. *"Run topic quality improver"*, *"Run improver"*, *"Improve the highest-leverage calc generator"*):
 
 1. Invoke `run_workflow` with:
-   - `ScriptPath`: `<workspace_root>/.agents/skills/project-improver/scripts/run_auto_improver.py`
-   - `Description`: `"Auto-Improver: select highest-leverage generator, fix, verify defect delta, and open draft PR"`
+   - `ScriptPath`: `<workspace_root>/.agents/skills/project-improver/scripts/run_improver.py`
+   - `Description`: `"Topic Quality Improver: select highest-leverage generator, fix, verify defect delta, and open draft PR"`
    - `Args` (all optional):
      - `dry_run` (`bool`, default `false`): run locally without pushing or opening a draft PR.
      - `refresh_queue` (`bool`, default `true`): re-run `scripts/quality_queue.py` before selecting.
@@ -107,7 +107,7 @@ When the user asks to automatically pick and fix the highest-leverage generation
      - `skip_generators` (`list[str]`, default `[]`): explicit generator keys to skip.
      - `retry_failed` (`bool`, default `false`): allow retrying generators whose most recent run failed `max_rounds` or needed a wholesale rewrite.
      - `max_rounds` (`int`, default `3`), `allow_when_pr_open` (`bool`, default `false`), `coder_model` / `reviewer_model` (`"inherit"` | `"flash"` | `"pro"`).
-2. `run_auto_improver.py` automatically skips generators above `max_effort_tier`, open `agent/auto-*` PRs, and recently failed/rewrite generators, runs `pytest` + `ci_pr_samples.py --strict` + a before-vs-after `quality_queue.py` defect-score check in parallel, runs the Independent Reviewer against `QUALITY_RUBRIC.md`, streams live telemetry to `scripts/output/improver_state.json` (visible in `scripts/improver_dashboard.py`), and opens a **Draft PR** on `agent/auto-<slug>`.
+2. `run_improver.py` automatically skips generators above `max_effort_tier`, open `agent/auto-*` PRs, and recently failed/rewrite generators, runs `pytest` + `ci_pr_samples.py --strict` + a before-vs-after `quality_queue.py` defect-score check in parallel, runs the Independent Reviewer against `QUALITY_RUBRIC.md`, streams live telemetry to `scripts/output/improver_state.json` (visible in `scripts/improver_dashboard.py`), and opens a **Draft PR** on `agent/auto-<slug>`.
 3. Preview the next target without running agents via:
    ```bash
    PYTHONPATH=. python .agents/skills/project-improver/scripts/select_next_target.py

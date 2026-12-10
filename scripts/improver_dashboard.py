@@ -736,7 +736,7 @@ DASHBOARD_HTML = r"""<!doctype html>
       const ls = d.live_state;
       const box = document.getElementById("liveRunBox");
       if (!ls) {
-        box.innerHTML = `<div class="sub">No live state recorded yet (<code>scripts/output/improver_state.json</code> will populate on the next <code>run_improver.py</code> run).</div>`;
+        box.innerHTML = `<div class="sub">No live state recorded yet (<code>scripts/output/improver_state.json</code> will populate on the next <code>run_implementer.py</code> or <code>run_improver.py</code> run).</div>`;
       } else {
         const rounds = (ls.rounds || []).map(r =>
           `<div class="list-item"><strong>Round ${esc(r.round)}</strong> (${esc((r.commit_sha || "").slice(0, 8))}) — ${statusBadge(r.verdict)}

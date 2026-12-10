@@ -9,8 +9,8 @@ Reads (or refreshes) ``scripts/output/quality_queue.json``, filters out:
     (unless ``retry_failed=True``)
   - optional ``course``, ``defect``, or explicit ``skip_generators`` filters
 
-Returns a structured target payload ready for ``run_auto_improver.py`` (or CLI
-inspection via ``--dry-select``).
+Returns a structured target payload ready for ``run_improver.py`` (Track 2:
+Topic Quality Improver) or CLI inspection.
 """
 
 from __future__ import annotations

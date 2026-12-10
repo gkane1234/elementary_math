@@ -107,7 +107,7 @@ When the user asks to automatically find and fix the highest-leverage topic gene
      - `skip_generators` (`list[str]`, default `[]`): explicit generator keys to skip.
      - `retry_failed` (`bool`, default `false`): allow retrying generators whose most recent run failed `max_rounds` or needed a wholesale rewrite.
      - `max_rounds` (`int`, default `3`), `allow_when_pr_open` (`bool`, default `false`), `coder_model` / `reviewer_model` (`"inherit"` | `"flash"` | `"pro"`).
-2. `run_improver.py` automatically skips generators above `max_effort_tier`, open `agent/auto-*` PRs, and recently failed/rewrite generators, runs `pytest` + `ci_pr_samples.py --strict` + a before-vs-after `quality_queue.py` defect-score check in parallel, runs the Independent Reviewer against `QUALITY_RUBRIC.md`, streams live telemetry to `scripts/output/improver_state.json` (visible in `scripts/improver_dashboard.py`), and opens a **Draft PR** on `agent/auto-<slug>`.
+2. `run_improver.py` automatically skips generators above `max_effort_tier`, open `agent/improve-*` PRs, and recently failed/rewrite generators, runs `pytest` + `ci_pr_samples.py --strict` + a before-vs-after `quality_queue.py` defect-score check in parallel, runs the Independent Reviewer against `QUALITY_RUBRIC.md`, streams live telemetry to `scripts/output/improver_state.json` (visible in `scripts/improver_dashboard.py`), and opens a **Draft PR** on `agent/improve-<slug>`.
 3. Preview the next target without running agents via:
    ```bash
    PYTHONPATH=. python .agents/skills/project-improver/scripts/select_next_target.py

@@ -23,7 +23,7 @@ def _load_select_mod():
     return mod
 
 
-class TestAutoImprover(unittest.TestCase):
+class TestTopicQualityImprover(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.sel = _load_select_mod()
@@ -72,7 +72,7 @@ class TestAutoImprover(unittest.TestCase):
         pick1 = self.sel.select_highest_leverage_target(q)
         self.assertIsNotNone(pick1["selected"])
         self.assertEqual(pick1["selected"]["generator"], "gen_top_prob")
-        self.assertEqual(pick1["selected"]["branch"], "agent/auto-gen-top-prob")
+        self.assertEqual(pick1["selected"]["branch"], "agent/improve-gen-top-prob")
         self.assertEqual(len(pick1["selected"]["sample_types"]), 5)
         self.assertEqual(len(pick1["selected"]["all_affected_types"]), 6)
 
@@ -99,7 +99,7 @@ class TestAutoImprover(unittest.TestCase):
     def test_skips_open_agent_pr_branch(self) -> None:
         q = self._sample_queue()
         pick = self.sel.select_highest_leverage_target(
-            q, open_pr_branches=["agent/auto-gen-top-prob"]
+            q, open_pr_branches=["agent/improve-gen-top-prob"]
         )
         self.assertEqual(pick["selected"]["generator"], "gen_calc_low")
 

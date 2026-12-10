@@ -56,10 +56,12 @@ def _load_recent_blocked_generators(runs_path: Path) -> set[str]:
                 continue
             gen = str(row.get("generator") or "").strip()
             if not gen:
-                # Also infer from branch name agent/auto-<slug> if present
+                # Infer from branch name agent/improve-<slug> (or legacy agent/auto-<slug>)
                 branch = str(row.get("branch") or "")
-                if branch.startswith("agent/auto-"):
-                    gen = branch[len("agent/auto-"):]
+                for prefix in ("agent/improve-", "agent/auto-"):
+                    if branch.startswith(prefix):
+                        gen = branch[len(prefix):]
+                        break
             status = str(row.get("status") or "")
             if gen and status:
                 latest_status[gen] = status
@@ -102,7 +104,7 @@ def select_highest_leverage_target(
         if not gen_key:
             continue
         slug = slugify_generator(gen_key)
-        branch = f"agent/auto-{slug}"
+        branch = f"agent/improve-{slug}"
 
         if gen_key in explicit_skips or slug in explicit_skips:
             skipped_reasons.append({"generator": gen_key, "reason": "explicit_skip"})
@@ -141,7 +143,7 @@ def select_highest_leverage_target(
     affected_topics = chosen.get("affected_topics") or []
     all_affected_ids = [str(t["type_id"]) for t in affected_topics if t.get("type_id")]
     sample_types = all_affected_ids[:5]
-    branch = f"agent/auto-{slugify_generator(gen_key)}"
+    branch = f"agent/improve-{slugify_generator(gen_key)}"
 
     defect_summary = ", ".join(
         f"{k} ({v})" for k, v in (chosen.get("defect_counts") or {}).items()

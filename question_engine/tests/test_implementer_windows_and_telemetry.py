@@ -32,7 +32,7 @@ def _load_run_implementer_helpers():
     return module
 
 
-class TestImproverWindowsAndTelemetry(unittest.TestCase):
+class TestImplementerWindowsAndTelemetry(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.mod = _load_run_implementer_helpers()

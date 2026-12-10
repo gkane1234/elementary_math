@@ -6,7 +6,7 @@ Automatically decides which shared generator to improve next by scanning
   2. Runs (or reads) scripts/quality_queue.py and picks the highest-leverage
      eligible shared generator via select_next_target.py (skipping effort_tier > 2.0
      and recently failed/rewrite generators)
-  3. Spawns an isolated Coder agent (workspace="share") on branch agent/auto-<slug>
+  3. Spawns an isolated Coder agent (workspace="share") on branch agent/improve-<slug>
   4. Runs deterministic verification in parallel:
        - targeted pytest / unittest
        - scripts/ci_pr_samples.py --strict --seed-salt <commit_sha>
@@ -56,7 +56,7 @@ def _load_sibling_module(scripts_dir, filename, mod_name):
     return mod
 
 
-async def _run_auto_improver_workflow():
+async def _run_topic_quality_improver_workflow():
     repo_root = Path(WORKSPACES[0]).resolve() if WORKSPACES else Path.cwd().resolve()
     scripts_dir = repo_root / ".agents" / "skills" / "project-improver" / "scripts"
     if str(repo_root) not in sys.path:
@@ -221,7 +221,8 @@ Steps:
 
     final_result = {
         "status": "failed",
-        "mode": "auto_leverage",
+        "track": "Track 2: Topic Quality Improver",
+        "mode": "topic_quality_improver",
         "generator": gen_key,
         "item_title": target["title"],
         "kind": "generation",
@@ -320,7 +321,7 @@ Re-run your tests and strict sample checks, commit cleanly on `{branch_name}` (d
                 python_bin, ws_dir, merged_sample_types, commit_sha=coder_out.get("commit_sha", "")
             )
 
-            tmp_after = Path(tempfile.gettempdir()) / f"auto_improver_after_{os.getpid()}_{round_num}.json"
+            tmp_after = Path(tempfile.gettempdir()) / f"topic_quality_improver_after_{os.getpid()}_{round_num}.json"
             delta_cmd = [
                 python_bin,
                 "scripts/quality_queue.py",
@@ -588,4 +589,4 @@ Return structured verdict JSON via `finish`."""
 
 
 if "WORKSPACES" in globals() and "agent" in globals():
-    await _run_auto_improver_workflow()
+    await _run_topic_quality_improver_workflow()

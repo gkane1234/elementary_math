@@ -379,6 +379,57 @@ def _prepare_resume_branch(repo_root, branch_name, generator=None, base_ref="ori
     }
 
 
+def _build_fix_playbook_index(repo_root, defect_keys=None):
+    """Build a compact 1-line-per-pattern index from FIX_PLAYBOOK.md for prompt injection.
+
+    Only injects the brief `**Short:**` summary for each pattern (prioritizing any keys
+    matching `defect_keys`) so the Coder can spot overlap cheaply and read the full
+    explanation in `.agents/skills/project-improver/FIX_PLAYBOOK.md` only when relevant.
+    """
+    playbook_path = Path(repo_root) / ".agents" / "skills" / "project-improver" / "FIX_PLAYBOOK.md"
+    if not playbook_path.is_file():
+        return ""
+    try:
+        text = playbook_path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+    entries = []
+    cur_id = None
+    cur_title = ""
+    for line in text.splitlines():
+        hm = re.match(r"^##\s+`?([a-z0-9_/-]+)`?\s*(?:—|--|-)\s*(.+)$", line.strip(), re.I)
+        if hm:
+            cur_id = hm.group(1).strip()
+            cur_title = hm.group(2).strip()
+            continue
+        if cur_id and line.strip().startswith("**Short:**"):
+            short = line.strip()[len("**Short:**"):].strip()
+            entries.append((cur_id, short or cur_title))
+            cur_id = None
+
+    if not entries:
+        return ""
+
+    wanted = {str(k).strip().lower() for k in (defect_keys or []) if str(k).strip()}
+    matched = []
+    others = []
+    for eid, short in entries:
+        eid_l = eid.lower()
+        is_match = any(w == eid_l or w in eid_l or eid_l in w for w in wanted)
+        if is_match:
+            matched.append(f"- `{eid}` [match]: {short}")
+        else:
+            others.append(f"- `{eid}`: {short}")
+
+    lines = [
+        "Known fix patterns (if any overlaps, read the full section in `.agents/skills/project-improver/FIX_PLAYBOOK.md`):",
+        *matched,
+        *others,
+    ]
+    return "\n".join(lines)
+
+
 def _slugify(text, max_len=40):
     s = re.sub(r"`([^`]*)`", r"\1", text).lower()
     s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
@@ -692,9 +743,12 @@ When finished with a round, commit all your changes cleanly on `{branch_name}` (
         prior_crit_block = ""
         step_1_git = f"1. Run `git fetch origin main` and create/reset branch `{branch_name}` from `origin/main` (`git checkout -B {branch_name} origin/main`)."
 
+    playbook_index = _build_fix_playbook_index(repo_root) if item_kind == "generation" else ""
+    playbook_block = f"\n\n{playbook_index}" if playbook_index else ""
+
     initial_coder_prompt = f"""Implement the following single backlog item cleanly on branch `{branch_name}`:
 
-{item['body']}{prior_crit_block}
+{item['body']}{prior_crit_block}{playbook_block}
 
 Steps:
 {step_1_git}
@@ -702,7 +756,7 @@ Steps:
 {coder_step_3}
 {coder_step_4}
 {coder_step_5}
-6. Commit your changes cleanly on `{branch_name}` (`git status` must be clean). Do NOT push or open a PR.
+6. If you solve a genuinely new reusable defect pattern not in `.agents/skills/project-improver/FIX_PLAYBOOK.md`, optionally append a concise entry there. Commit your changes cleanly on `{branch_name}` (`git status` must be clean). Do NOT push or open a PR.
 7. Return `workspace_dir` (exact output of `pwd`), `branch`, `commit_sha` (`git rev-parse HEAD`), `changed_files`, `targeted_test_paths`, `sample_types` (list of affected type_ids), and `requires_wholesale_rewrite`."""
 
     final_result = {

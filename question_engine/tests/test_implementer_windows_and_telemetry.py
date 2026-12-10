@@ -260,6 +260,23 @@ class TestImplementerWindowsAndTelemetry(unittest.TestCase):
             self.assertEqual(info["commits_ahead"], 1)
             self.assertEqual(info["prior_criticisms"], ["Fix D=25 tier"])
 
+    def test_build_fix_playbook_index_is_compact_and_prioritizes_matches(self) -> None:
+        index_text = self.mod._build_fix_playbook_index(
+            REPO_ROOT, defect_keys=["nondeterministic_seed", "chapter_collision"]
+        )
+        lines = index_text.splitlines()
+        self.assertGreaterEqual(len(lines), 4)
+        self.assertIn("FIX_PLAYBOOK.md", lines[0])
+        # Matching defects appear immediately after header with [match] tag
+        self.assertIn("[match]", lines[1])
+        self.assertIn("[match]", lines[2])
+        # Prompt injection stays compact (only 1-line summaries, never full **Root cause:** body)
+        self.assertNotIn("**Root cause:**", index_text)
+        self.assertLess(len(index_text), 2000)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.mod._build_fix_playbook_index(Path(tmp)), "")
+
 
 if __name__ == "__main__":
     unittest.main()

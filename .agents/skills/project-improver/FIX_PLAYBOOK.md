@@ -1,0 +1,93 @@
+# Project Improver — Fix Playbook
+
+Reusable, proven fix patterns for recurring generator and verification defects in `elementary_math`.
+
+> **How this file is used:** Only the 1-line `**Short:**` summary of each section is injected into the Coder prompt. When an entry overlaps with your target defect, read that section here before coding so you reuse the proven fix instead of rediscovering it.
+>
+> **Maintenance rule:** When you solve a genuinely reusable defect pattern not covered below, append a concise section following the exact `## <defect_id> — <Title>` + `**Short:** ...` format. Keep entries grounded in real repo code and avoid duplicating existing sections.
+
+---
+
+## `chapter_collision` — Same-chapter topics emit overlapping prompts
+**Short:** Two topics in the same chapter share a generator with overlapping modes -> partition by explicit `mode` / disjoint OpenStax form catalog subsets.
+
+**Root cause:** Multiple `type_id`s in the same course/chapter wire to the same shared generator without disjoint `mode` or form-list filters, so `quality_queue.py` and `ci_pr_samples.py --strict` see identical prompt templates across sibling topics.
+
+**Proven fix:**
+1. Inspect the preset/catalog wiring for all affected `type_id`s on the shared generator (`question_engine/catalogs/*.py`, `question_engine/frameworks/primitives/openstax_form_catalogs/*.json`, and `question_engine/types/<course>/`).
+2. Partition the sibling topics cleanly using explicit `mode` / `allowed_forms` / catalog subsets so each topic owns distinct OpenStax exercise families (e.g., `properties_of_logarithms` vs `writing_logs_in_terms_of_others`, or `independent` vs `dependent` probability).
+3. Add a regression test verifying that sampled prompts across the sibling `type_id`s at D=0, 10, 20 are disjoint.
+
+---
+
+## `nondeterministic_seed` — Same `(type_id, D, seed)` returns different output
+**Short:** Generator calls global `random.*` (or iterates an unsorted `set`) instead of the passed `rng` -> thread `rng` through every helper and sort sets before sampling.
+
+**Root cause:** A helper or sub-branch calls module-level `random.randint`/`random.choice`, uses `hash()`/`set` iteration order, or mutates shared module-level lists/dicts across calls.
+
+**Proven fix:**
+1. Audit the generator and all helpers it calls for `import random` / `random.` usage and replace with the passed `rng` (`random.Random` instance).
+2. Convert any `set` to `sorted(...)` before `rng.choice`/`rng.sample`.
+3. Never mutate module-level constant lists/dicts in place (`list(BASE)` or copy before shuffling).
+4. Add a regression test asserting `gen(d, rng=Random(seed)) == gen(d, rng=Random(seed))` across multiple D values and seeds.
+
+---
+
+## `stuck_pool` — Generator repeats the same few prompts at a given D
+**Short:** Narrow parameter domain or overly tight rejection filter collapses variety -> widen coprime/valid parameter space and add distinct structural forms.
+
+**Root cause:** Parameter bounds are tiny (e.g., 2–3 choices) or a rejection loop discards most draws and falls back to a hardcoded default.
+
+**Proven fix:**
+1. Widen the valid parameter space directly (generate valid coprime/factorable tuples constructively instead of brute-force rejection with a single fallback).
+2. Add structurally distinct textbook forms appropriate for that D band rather than only tweaking coefficients.
+3. Verify with `scripts/ci_pr_samples.py --types <type_ids> --strict` that variety passes across rotating seeds.
+
+---
+
+## `flat_difficulty_scaling` — High D (15–25) still emits trivial 1-step D=0 prompts
+**Short:** Single-rule 1-step branches lack `d_max` gating so D=15–25 feels like D=0 -> gate 1-step forms to low D and add genuine multi-step combinations at mid/high D (never `cost_pad`).
+
+**Root cause:** Easy single-rule branches remain eligible at all D values, or high-D branches only inflate numbers (`log_2(4)` -> `log_28(784)`) without adding cognitive steps.
+
+**Proven fix:**
+1. Gate single-rule 1-step forms to low D (e.g., `d_max` around 6–10).
+2. For mid D (10–16), require a genuine second property/transformation step (e.g., reciprocal, root/fractional exponent, distribution + combine).
+3. For high D (18–25), combine multiple rules cleanly (e.g., product + quotient + power/radical) matching OpenStax upper-tier exercises.
+4. **Never** use `cost_pad` or fake effort metadata — `ci_pr_samples.py --strict` rejects it.
+
+---
+
+## `trivial_or_ambiguous_forms` — Degenerate numbers, unreduced fractions, or ambiguous factorizations
+**Short:** Prompts simplify trivially (`log_9(27)`, `log_b(b^k)`), contain unreduced fractions (`48/8`), or have ambiguous factorizations (`Expand: log_14(28)`) -> add coprime / non-common-root guards or use symbolic variables.
+
+**Root cause:** Numeric arguments are sampled independently without checking common integer roots, divisibility, or unique factorization.
+
+**Proven fix:**
+1. For change-of-base / log evaluation, exclude pairs where `base` and `argument` share a common integer root `g >= 2` (so `log_9(27)` or `log_2(4)` cannot sneak in), and exclude `new_base == argument`.
+2. For expand/condense prompts, prefer symbolic variables (`\log_b(x^2 y / z)`) or distinct-prime/coprime arguments so the expanded form is unique and textbook-standard.
+3. Always reduce numeric fractions with `math.gcd` (or `sympy.Rational`) before rendering unless the topic specifically tests simplifying fractions.
+
+---
+
+## `katex_or_latex_syntax` — Broken LaTeX or KaTeX render failure
+**Short:** Unbalanced braces, raw unicode math symbols, or unescaped `%`/`$` fails KaTeX -> use valid LaTeX commands and verify with `ci_pr_samples.py --strict`.
+
+**Root cause:** String interpolation drops braces (`\frac12` with multi-digit args, unclosed `\left(`), emits unsupported macros, or mixes raw `$` delimiters inside math mode.
+
+**Proven fix:**
+1. Always brace multi-character superscripts/subscripts/fractions (`\frac{a}{b}`, `x^{2n}`, `\log_{10}`).
+2. Pair every `\left` with `\right`.
+3. Run `scripts/ci_pr_samples.py --types <type_ids> --strict` locally to confirm zero KaTeX warnings/errors.
+
+---
+
+## `scorer_crash` — `effort_fn` or `topic_fit_fn` raises an exception on generated output
+**Short:** Effort or topic-fit scorer crashes on an unexpected metadata/AST shape -> fix the mismatched return shape or guard edge cases and test the scorer directly.
+
+**Root cause:** Generator returns a tuple/string/None where `question_engine/ml/effort.py` expects an int/dict (e.g., `TypeError: unsupported operand type(s) for -: 'tuple' and 'int'`).
+
+**Proven fix:**
+1. Reproduce by calling `quality_queue.py --types <type_id>` directly to see the exact traceback.
+2. Fix the schema mismatch in the generator or `effort.py` (never silence real math bugs).
+3. Add a regression test invoking the scorer across D=0, 10, 20, 25.

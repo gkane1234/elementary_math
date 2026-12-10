@@ -157,7 +157,7 @@ def _recompute_symbolic_answer(prompt: str) -> tuple[str, sp.Rational, sp.Expr]:
         assert len(fracs) == 2, prompt
         return "dep_complement_conditional", 1 - fracs[1] / fracs[0], 1 - pb / pa
 
-    # Band 4: 3-event forward at-least-one, independent reverse union, 3-event reverse product
+    # Band 4: 3-event forward at-least-one, independent reverse union, 3-event reverse with complement
     if r"\text{, find the probability that at least one of }" in prompt:
         assert len(fracs) == 3, prompt
         return (
@@ -168,9 +168,12 @@ def _recompute_symbolic_answer(prompt: str) -> tuple[str, sp.Rational, sp.Expr]:
     if r"P(A \text{ or } B) = " in prompt and r"\text{, find } P(B)." in prompt:
         assert len(fracs) == 2, prompt
         return "indep_reverse_union", (fracs[1] - fracs[0]) / (1 - fracs[0]), (pb - pa) / (1 - pa)
-    if r"P(A \text{ and } B \text{ and } C) = " in prompt and r"\text{, find } P(C)." in prompt:
+    if r"P(A \text{ and } B \text{ and not } C) = " in prompt and r"\text{, find } P(C)." in prompt:
         assert len(fracs) == 3, prompt
-        return "three_indep_reverse", fracs[2] / (fracs[0] * fracs[1]), pc / (pa * pb)
+        return "three_indep_reverse", 1 - fracs[2] / (fracs[0] * fracs[1]), 1 - pc / (pa * pb)
+    if r"P(A \text{ and not } B \text{ and } C) = " in prompt and r"\text{, find } P(B)." in prompt:
+        assert len(fracs) == 3, prompt
+        return "three_indep_reverse", 1 - fracs[2] / (fracs[0] * fracs[1]), 1 - pc / (pa * pb)
 
     # Band 5: reverse 3-event at-least-one, total probability (fwd/rev), reverse exactly-one, 3-stage reverse complement
     if "at least one of" in prompt and r"\text{, find } P(C)." in prompt:
@@ -202,12 +205,16 @@ def _recompute_symbolic_answer(prompt: str) -> tuple[str, sp.Rational, sp.Expr]:
             (fracs[1] - fracs[0]) / (1 - 2 * fracs[0]),
             (pb - pa) / (1 - 2 * pa),
         )
-    if r"P(A \text{ and } B \text{ and not } C) = " in prompt and r"\text{, find } P(C \mid A \text{ and } B)." in prompt:
+    if (
+        r"P(\text{not } B \mid A) = " in prompt
+        and r"P(A \text{ and } B \text{ and not } C) = " in prompt
+        and r"\text{, find } P(C \mid A \text{ and } B)." in prompt
+    ):
         assert len(fracs) == 3, prompt
         return (
             "dep_chain_three_reverse_complement",
-            1 - fracs[2] / (fracs[0] * fracs[1]),
-            1 - pc / (pa * pb),
+            1 - fracs[2] / (fracs[0] * (1 - fracs[1])),
+            1 - pc / (pa * (1 - pb)),
         )
 
     raise AssertionError(f"Unrecognized symbolic prompt form: {prompt}")
@@ -260,21 +267,23 @@ def _recompute_word_problem_answer(prompt: str) -> tuple[str, sp.Rational]:
     if m:
         return "two_dice", _DIE_EVENT_PROBS[m.group(1)] * _DIE_EVENT_PROBS[m.group(2)]
 
-    # Band 1 & Band 3: free throws (2 shots or 3 shots mixed)
+    # Band 1 & Band 3: free throws (2 shots or 3 shots mixed, explicit attempt count)
     if "basketball player makes each free throw independently with probability" in prompt and "at least one" not in prompt:
         fracs = _extract_prompt_rationals(prompt)
         assert len(fracs) == 1, prompt
         p = fracs[0]
-        if "makes both shots" in prompt:
-            return "free_throws_two", p * p
-        if "misses both shots" in prompt:
-            return "free_throws_two", (1 - p) * (1 - p)
-        if "makes the first shot and misses the second" in prompt or "misses the first shot and makes the second" in prompt:
-            return "free_throws_two", p * (1 - p)
-        if "makes the first two shots and misses the third" in prompt or "misses the first shot and makes the next two" in prompt:
-            return "free_throws_three_mixed", p * p * (1 - p)
-        if "makes the first shot and misses the next two" in prompt:
-            return "free_throws_three_mixed", p * (1 - p) * (1 - p)
+        if "If the player takes 2 free throws," in prompt:
+            if "makes both shots" in prompt:
+                return "free_throws_two", p * p
+            if "misses both shots" in prompt:
+                return "free_throws_two", (1 - p) * (1 - p)
+            if "makes the first shot and misses the second" in prompt or "misses the first shot and makes the second" in prompt:
+                return "free_throws_two", p * (1 - p)
+        if "If the player takes 3 free throws," in prompt:
+            if "makes the first two shots and misses the third" in prompt or "misses the first shot and makes the next two" in prompt:
+                return "free_throws_three_mixed", p * p * (1 - p)
+            if "makes the first shot and misses the next two" in prompt:
+                return "free_throws_three_mixed", p * (1 - p) * (1 - p)
         raise AssertionError(f"Unrecognized free-throw prompt: {prompt}")
 
     # Band 2: 2 marbles without replacement
@@ -358,15 +367,27 @@ def _recompute_word_problem_answer(prompt: str) -> tuple[str, sp.Rational]:
             return "three_no_replace", sp.Rational(counts[c1], total) * sp.Rational(counts[c2], total - 1) * sp.Rational(counts[c2] - 1, total - 2)
         raise AssertionError(f"Unrecognized 3-marble case: {tail}")
 
-    # Band 3: 3-stage independent (coin + six-sided die + spinner)
+    # Band 3: hybrid independent + 2-draw dependent without replacement (die + 2 marbles OR spinner + 2 cards)
     m = re.search(
-        r"A fair coin is flipped, a fair six-sided die is rolled, and an? (\d+)-section spinner \(numbered 1 to \d+\) is spun\. What is the probability of getting (?:heads|tails), rolling (.+?), and spinning (.+?)\?",
+        r"A fair six-sided die is rolled, and two marbles are drawn one at a time without replacement from a bag containing (\d+) red, (\d+) blue, and (\d+) green marbles\. What is the probability of rolling (.+?) and drawing (red|blue|green) (both times|first and (red|blue|green) second)\?",
+        prompt,
+    )
+    if m:
+        counts = {"red": int(m.group(1)), "blue": int(m.group(2)), "green": int(m.group(3))}
+        total = sum(counts.values())
+        die_p = _DIE_EVENT_PROBS[m.group(4)]
+        c1 = m.group(5)
+        c2 = c1 if m.group(6) == "both times" else m.group(7)
+        n1 = counts[c1]
+        n2 = counts[c2] - (1 if c1 == c2 else 0)
+        return "indep_plus_two_dep", die_p * sp.Rational(n1, total) * sp.Rational(n2, total - 1)
+    m = re.search(
+        r"A spinner with (\d+) equal sections \(numbered 1 to \d+\) is spun, and two cards are drawn one at a time without replacement from a standard 52-card deck\. What is the probability of spinning (.+?) and drawing (.+?)\?",
         prompt,
     )
     if m:
         sections = int(m.group(1))
-        die_p = _DIE_EVENT_PROBS[m.group(2)]
-        spin_desc = m.group(3)
+        spin_desc = m.group(2)
         if spin_desc == "a 1":
             spin_p = sp.Rational(1, sections)
         elif spin_desc == "an odd number":
@@ -377,7 +398,20 @@ def _recompute_word_problem_answer(prompt: str) -> tuple[str, sp.Rational]:
             spin_p = sp.Rational(2, sections)
         else:
             raise AssertionError(f"Unrecognized spinner event: {spin_desc}")
-        return "three_stage_indep", sp.Rational(1, 2) * die_p * spin_p
+        desc = m.group(3)
+        if desc in ("two aces", "two kings", "two queens", "two jacks"):
+            card_p = sp.Rational(4, 52) * sp.Rational(3, 51)
+        elif desc in ("two hearts", "two diamonds", "two clubs", "two spades"):
+            card_p = sp.Rational(13, 52) * sp.Rational(12, 51)
+        elif desc == "two face cards":
+            card_p = sp.Rational(12, 52) * sp.Rational(11, 51)
+        elif desc == "a face card first and an ace second":
+            card_p = sp.Rational(12, 52) * sp.Rational(4, 51)
+        elif re.fullmatch(r"(?:an ace|a king|a queen|a jack) first and (?:an ace|a king|a queen|a jack) second", desc):
+            card_p = sp.Rational(4, 52) * sp.Rational(4, 51)
+        else:
+            raise AssertionError(f"Unrecognized hybrid 2-card case: {desc}")
+        return "indep_plus_two_dep", spin_p * card_p
 
     # Band 2 / Band 3 / Band 4: at least one (2, 3, or 4 trials)
     m = re.search(r"A fair six-sided die is rolled (\d+) times\. What is the probability of rolling at least one \d+\?", prompt)
@@ -439,7 +473,7 @@ def _recompute_word_problem_answer(prompt: str) -> tuple[str, sp.Rational]:
         total = w + d_cnt
         return "at_least_one_no_replace", 1 - sp.Rational(w, total) * sp.Rational(w - 1, total - 1) * sp.Rational(w - 2, total - 2)
 
-    # Band 5: same color multi-branch without replacement (2 or 3 draws)
+    # Band 4 (2 draws) & Band 5 (3 draws): same color multi-branch without replacement
     m = re.search(
         r"A bag has (\d+) red, (\d+) blue, and (\d+) green marbles\. Two marbles are drawn without replacement\. What is the probability that both marbles are the same color\?",
         prompt,
@@ -447,7 +481,7 @@ def _recompute_word_problem_answer(prompt: str) -> tuple[str, sp.Rational]:
     if m:
         r, b, g = int(m.group(1)), int(m.group(2)), int(m.group(3))
         total = r + b + g
-        return "same_color_multi_branch", sp.Rational(r * (r - 1) + b * (b - 1) + g * (g - 1), total * (total - 1))
+        return "same_color_two_no_replace", sp.Rational(r * (r - 1) + b * (b - 1) + g * (g - 1), total * (total - 1))
     m = re.search(
         r"A bag has (\d+) red, (\d+) blue, and (\d+) green marbles\. Three marbles are drawn without replacement\. What is the probability that all three marbles are the same color\?",
         prompt,
@@ -456,7 +490,7 @@ def _recompute_word_problem_answer(prompt: str) -> tuple[str, sp.Rational]:
         r, b, g = int(m.group(1)), int(m.group(2)), int(m.group(3))
         total = r + b + g
         num = r * (r - 1) * (r - 2) + b * (b - 1) * (b - 2) + g * (g - 1) * (g - 2)
-        return "same_color_multi_branch", sp.Rational(num, total * (total - 1) * (total - 2))
+        return "same_color_three_no_replace", sp.Rational(num, total * (total - 1) * (total - 2))
 
     # Band 5: exactly one <color> in 3 draws without replacement
     m = re.search(
@@ -494,10 +528,14 @@ def _recompute_word_problem_answer(prompt: str) -> tuple[str, sp.Rational]:
     if "A factory uses two machines." in prompt:
         fracs = _extract_prompt_rationals(prompt)
         assert len(fracs) == 3, prompt
+        assert fracs[1] <= sp.Rational(1, 4) and fracs[2] <= sp.Rational(1, 4), f"Unrealistic defective rate: {prompt}"
+        assert fracs[1] != fracs[2], f"Identical machine defective rates: {prompt}"
         return "total_prob_word_problem", fracs[0] * fracs[1] + (1 - fracs[0]) * fracs[2]
     if "The probability that it rains today is" in prompt:
         fracs = _extract_prompt_rationals(prompt)
         assert len(fracs) == 3, prompt
+        assert fracs[2] <= sp.Rational(1, 3), f"Unrealistic dry-day lateness rate: {prompt}"
+        assert sp.Rational(1, 2) <= fracs[1] <= sp.Rational(5, 6), f"Unexpected rainy-day lateness rate: {prompt}"
         assert fracs[1] > fracs[2], f"Expected P(late|rain) > P(late|dry): {prompt}"
         return "total_prob_word_problem", fracs[0] * fracs[1] + (1 - fracs[0]) * fracs[2]
     m = re.search(
@@ -506,6 +544,7 @@ def _recompute_word_problem_answer(prompt: str) -> tuple[str, sp.Rational]:
     )
     if m:
         r1, b1, r2, b2 = (int(g) for g in m.groups())
+        assert r1 != b1 and r2 != b2, f"Symmetric bag collapse in marble transfer: {prompt}"
         t1, t2 = r1 + b1, r2 + b2
         return (
             "total_prob_word_problem",
@@ -574,8 +613,9 @@ class TestStatsProbabilityCompoundIndependent(unittest.TestCase):
         self.assertEqual(report["defect_counts"], {})
 
     def test_symbolic_topics_cas_mathematical_correctness_and_band_progression(self) -> None:
-        """Every symbolic prompt across D=0..25 matches exact SymPy recomputation and escalates by band."""
+        """Every symbolic prompt across D=0..25 matches exact SymPy recomputation and escalates per branch."""
         ops_by_d: dict[int, list[int]] = {d: [] for d in DIFFICULTY_LADDER}
+        branch_complexity: dict[tuple[int, str], tuple[int, int]] = {}
         branches_by_d: dict[int, set[str]] = {d: set() for d in DIFFICULTY_LADDER}
         for tid in SYMBOLIC_TYPES:
             for d in DIFFICULTY_LADDER:
@@ -597,7 +637,13 @@ class TestStatsProbabilityCompoundIndependent(unittest.TestCase):
                     )
                     self.assertGreater(got_val, 0)
                     self.assertLess(got_val, 1)
-                    ops_by_d[d].append(expr_complexity(formula_expr)["ops"])
+                    comp = expr_complexity(formula_expr)
+                    ops_by_d[d].append(comp["ops"])
+                    prev = branch_complexity.get((d, branch))
+                    if prev is None:
+                        branch_complexity[(d, branch)] = (comp["ops"], comp["depth"])
+                    else:
+                        branch_complexity[(d, branch)] = (min(prev[0], comp["ops"]), min(prev[1], comp["depth"]))
 
         # Each band owns disjoint symbolic forms with no cross-band leaks
         self.assertEqual(branches_by_d[0], {"indep_product"})
@@ -627,6 +673,19 @@ class TestStatsProbabilityCompoundIndependent(unittest.TestCase):
                 "dep_chain_three_reverse_complement",
             },
         )
+
+        # Per-branch complexity floors prevent a light branch from hiding behind a heavy sibling
+        for (d, branch), (min_ops, min_depth) in branch_complexity.items():
+            if d == 0:
+                self.assertEqual(min_ops, 1, (d, branch))
+            elif d == 15:
+                self.assertGreaterEqual(min_ops, 2, (d, branch))
+            elif d == 20:
+                self.assertGreaterEqual(min_ops, 3, (d, branch))
+                self.assertGreaterEqual(min_depth, 3, (d, branch))
+            elif d == 25:
+                self.assertGreaterEqual(min_ops, 4, (d, branch))
+                self.assertGreaterEqual(min_depth, 4, (d, branch))
 
         # Average AST op count strictly increases across all 6 bands
         avgs = [sum(ops_by_d[d]) / len(ops_by_d[d]) for d in DIFFICULTY_LADDER]
@@ -674,16 +733,16 @@ class TestStatsProbabilityCompoundIndependent(unittest.TestCase):
         )
         self.assertEqual(
             branches_by_d[15],
-            {"three_no_replace", "three_stage_indep", "free_throws_three_mixed", "at_least_one_3"},
+            {"three_no_replace", "indep_plus_two_dep", "free_throws_three_mixed", "at_least_one_3"},
         )
         self.assertEqual(
             branches_by_d[20],
-            {"three_cards_no_replace", "at_least_one_4", "at_least_one_no_replace"},
+            {"three_cards_no_replace", "at_least_one_4", "at_least_one_no_replace", "same_color_two_no_replace"},
         )
         self.assertEqual(
             branches_by_d[25],
             {
-                "same_color_multi_branch",
+                "same_color_three_no_replace",
                 "exactly_one_three_draws_no_replace",
                 "four_no_replace",
                 "total_prob_word_problem",

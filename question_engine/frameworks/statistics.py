@@ -921,6 +921,21 @@ _CARD_SUITS: tuple[tuple[str, str], ...] = (
     ("a spade", "spades"),
 )
 
+_DEFECTIVE_RATE_POOL: tuple[Fraction, ...] = (
+    Fraction(1, 25),
+    Fraction(1, 20),
+    Fraction(1, 15),
+    Fraction(1, 12),
+    Fraction(1, 10),
+    Fraction(1, 8),
+    Fraction(1, 6),
+    Fraction(1, 5),
+    Fraction(2, 25),
+    Fraction(2, 15),
+    Fraction(3, 20),
+    Fraction(1, 4),
+)
+
 
 def _compound_probability_mode(settings: dict) -> str:
     """Partition sibling topics: symbolic probability notation vs narrative word problems."""
@@ -1160,18 +1175,29 @@ class CompoundIndependentProbabilityFramework(StatisticsFramework):
                 probability = p_b
                 text = f"Find P(B) from independent union; P(A)={p_a}, P(A or B)={p_union}"
             else:
-                p_a = _sample_proper_fraction(3, 7)
-                p_b = _sample_proper_fraction(3, 7)
-                p_c = _sample_proper_fraction(3, 7)
-                p_abc = p_a * p_b * p_c
-                prompt = (
-                    f"\\text{{Events }} A\\text{{, }} B\\text{{, and }} C \\text{{ are independent. If }} "
-                    f"P(A) = {frac_latex(p_a)}\\text{{, }} P(B) = {frac_latex(p_b)}\\text{{, and }} "
-                    f"P(A \\text{{ and }} B \\text{{ and }} C) = {frac_latex(p_abc)}"
-                    f"\\text{{, find }} P(C)."
-                )
-                probability = p_c
-                text = f"Find P(C) from P(A and B and C); P(A)={p_a}, P(B)={p_b}, P(A and B and C)={p_abc}"
+                p_a = _sample_proper_fraction(3, 9)
+                p_b = _sample_proper_fraction(3, 9)
+                p_c = _sample_proper_fraction(3, 9)
+                if random.choice([True, False]):
+                    p_ab_nc = p_a * p_b * (Fraction(1, 1) - p_c)
+                    prompt = (
+                        f"\\text{{Events }} A\\text{{, }} B\\text{{, and }} C \\text{{ are independent. If }} "
+                        f"P(A) = {frac_latex(p_a)}\\text{{, }} P(B) = {frac_latex(p_b)}\\text{{, and }} "
+                        f"P(A \\text{{ and }} B \\text{{ and not }} C) = {frac_latex(p_ab_nc)}"
+                        f"\\text{{, find }} P(C)."
+                    )
+                    probability = p_c
+                    text = f"Find P(C) from P(A and B and not C); P(A)={p_a}, P(B)={p_b}, P(A and B and not C)={p_ab_nc}"
+                else:
+                    p_a_nb_c = p_a * (Fraction(1, 1) - p_b) * p_c
+                    prompt = (
+                        f"\\text{{Events }} A\\text{{, }} B\\text{{, and }} C \\text{{ are independent. If }} "
+                        f"P(A) = {frac_latex(p_a)}\\text{{, }} P(C) = {frac_latex(p_c)}\\text{{, and }} "
+                        f"P(A \\text{{ and not }} B \\text{{ and }} C) = {frac_latex(p_a_nb_c)}"
+                        f"\\text{{, find }} P(B)."
+                    )
+                    probability = p_b
+                    text = f"Find P(B) from P(A and not B and C); P(A)={p_a}, P(C)={p_c}, P(A and not B and C)={p_a_nb_c}"
         else:
             # Band 5 (D=25): multi-step symbolic synthesis
             scenario = random.choice([
@@ -1230,17 +1256,18 @@ class CompoundIndependentProbabilityFramework(StatisticsFramework):
                 text = f"Find P(B) from P(exactly one of A or B)={p_exact1}; P(A)={p_a}"
             else:
                 p_a = _sample_proper_fraction(2, 7)
-                p_ba = _sample_proper_fraction(2, 7)
+                p_nba = _sample_proper_fraction(2, 7)
+                p_ba = Fraction(1, 1) - p_nba
                 p_cab = _sample_proper_fraction(2, 7)
                 p_ab_nc = p_a * p_ba * (Fraction(1, 1) - p_cab)
                 prompt = (
                     f"\\text{{Given }} P(A) = {frac_latex(p_a)}\\text{{, }} "
-                    f"P(B \\mid A) = {frac_latex(p_ba)}\\text{{, and }} "
+                    f"P(\\text{{not }} B \\mid A) = {frac_latex(p_nba)}\\text{{, and }} "
                     f"P(A \\text{{ and }} B \\text{{ and not }} C) = {frac_latex(p_ab_nc)}"
                     f"\\text{{, find }} P(C \\mid A \\text{{ and }} B)."
                 )
                 probability = p_cab
-                text = f"Find P(C|A and B) from P(A and B and not C)={p_ab_nc}; P(A)={p_a}, P(B|A)={p_ba}"
+                text = f"Find P(C|A and B) from P(not B|A) and P(A and B and not C)={p_ab_nc}; P(A)={p_a}, P(not B|A)={p_nba}"
         return prompt, text, probability
 
     def _build_word_problem(self, d: float) -> tuple[str, str, Fraction]:
@@ -1330,9 +1357,10 @@ class CompoundIndependentProbabilityFramework(StatisticsFramework):
                 ])
                 prompt = (
                     f"\\text{{A basketball player makes each free throw independently with probability }} "
-                    f"{frac_latex(p_hit)}\\text{{. What is the probability that the player {ask_text}?}}"
+                    f"{frac_latex(p_hit)}\\text{{. If the player takes 2 free throws, "
+                    f"what is the probability that the player {ask_text}?}}"
                 )
-                text = f"P(free throws: {ask_text}, p={p_hit})"
+                text = f"P(2 free throws: {ask_text}, p={p_hit})"
             else:
                 red = random.randint(2, 5)
                 blue = random.randint(2, 5)
@@ -1479,10 +1507,10 @@ class CompoundIndependentProbabilityFramework(StatisticsFramework):
                         text = f"P(at least one free throw in 2 attempts, p={p_hit})"
                     probability = Fraction(1, 1) - (Fraction(1, 1) - p_hit) ** 2
         elif d < 18.0:
-            # Band 3 (D=15): 3-stage ordered without replacement, 3-stage independent, 3-shot mixed, 3-trial at-least-one
+            # Band 3 (D=15): 3-stage ordered without replacement, independent + 2-draw dependent hybrid, 3-shot mixed, 3-trial at-least-one
             scenario = random.choice([
                 "three_no_replace",
-                "three_stage_indep",
+                "indep_plus_two_dep",
                 "free_throws_three_mixed",
                 "at_least_one_three",
             ])
@@ -1548,29 +1576,70 @@ class CompoundIndependentProbabilityFramework(StatisticsFramework):
                         * Fraction(n2 - 1, total - 2)
                     )
                     text = f"P({c1}, {c2}, {c2} without replacement)"
-            elif scenario == "three_stage_indep":
-                sections = random.choice([5, 6, 8, 10])
-                side = random.choice(["heads", "tails"])
-                die_ev, die_p = random.choice([
-                    ("a number greater than 4", Fraction(2, 6)),
-                    ("an even number", Fraction(3, 6)),
-                    ("a multiple of 3", Fraction(2, 6)),
-                    ("a number less than 3", Fraction(2, 6)),
-                ])
-                spin_ev, spin_p = random.choice([
-                    ("a 1", Fraction(1, sections)),
-                    ("an odd number", Fraction((sections + 1) // 2, sections)),
-                    ("a number at most 2", Fraction(2, sections)),
-                    ("an even number", Fraction(sections // 2, sections)),
-                ])
-                sec_art = _indef_article_num(sections)
-                prompt = (
-                    f"\\text{{A fair coin is flipped, a fair six-sided die is rolled, and {sec_art} {sections}-section spinner "
-                    f"(numbered 1 to {sections}) is spun. "
-                    f"What is the probability of getting {side}, rolling {die_ev}, and spinning {spin_ev}?}}"
-                )
-                probability = Fraction(1, 2) * die_p * spin_p
-                text = f"P({side}, {die_ev}, {spin_ev})"
+            elif scenario == "indep_plus_two_dep":
+                if random.choice([True, False]):
+                    die_ev, die_p = random.choice([
+                        ("a number greater than 4", Fraction(2, 6)),
+                        ("an even number", Fraction(3, 6)),
+                        ("an odd number", Fraction(3, 6)),
+                        ("a multiple of 3", Fraction(2, 6)),
+                        ("a number less than 3", Fraction(2, 6)),
+                        ("a number greater than 2", Fraction(4, 6)),
+                    ])
+                    red = random.randint(3, 7)
+                    blue = random.randint(3, 7)
+                    green = random.randint(2, 6)
+                    total = red + blue + green
+                    counts = {"red": red, "blue": blue, "green": green}
+                    c1 = random.choice(["red", "blue", "green"])
+                    c2 = random.choice(["red", "blue", "green"])
+                    n1 = counts[c1]
+                    n2 = counts[c2] - (1 if c1 == c2 else 0)
+                    marble_ask = (
+                        f"{c1} both times"
+                        if c1 == c2
+                        else f"{c1} first and {c2} second"
+                    )
+                    prompt = (
+                        f"\\text{{A fair six-sided die is rolled, and two marbles are drawn one at a time without replacement "
+                        f"from a bag containing {red} red, {blue} blue, and {green} green marbles. "
+                        f"What is the probability of rolling {die_ev} and drawing {marble_ask}?}}"
+                    )
+                    probability = die_p * Fraction(n1, total) * Fraction(n2, total - 1)
+                    text = f"P(die {die_ev} and marbles {c1}, {c2} without replacement)"
+                else:
+                    sections = random.choice([5, 6, 8, 10])
+                    spin_ev, spin_p = random.choice([
+                        ("a 1", Fraction(1, sections)),
+                        ("an odd number", Fraction((sections + 1) // 2, sections)),
+                        ("a number at most 2", Fraction(2, sections)),
+                        ("an even number", Fraction(sections // 2, sections)),
+                    ])
+                    card_sub = random.choice(["same_rank", "same_suit", "diff_rank", "special"])
+                    if card_sub == "same_rank":
+                        _, plural = random.choice(_CARD_RANKS)
+                        card_desc = f"two {plural}"
+                        card_prob = Fraction(4, 52) * Fraction(3, 51)
+                    elif card_sub == "same_suit":
+                        _, plural = random.choice(_CARD_SUITS)
+                        card_desc = f"two {plural}"
+                        card_prob = Fraction(13, 52) * Fraction(12, 51)
+                    elif card_sub == "diff_rank":
+                        (r1_sing, _), (r2_sing, _) = random.sample(_CARD_RANKS, 2)
+                        card_desc = f"{r1_sing} first and {r2_sing} second"
+                        card_prob = Fraction(4, 52) * Fraction(4, 51)
+                    else:
+                        card_desc, card_prob = random.choice([
+                            ("two face cards", Fraction(12, 52) * Fraction(11, 51)),
+                            ("a face card first and an ace second", Fraction(12, 52) * Fraction(4, 51)),
+                        ])
+                    prompt = (
+                        f"\\text{{A spinner with {sections} equal sections (numbered 1 to {sections}) is spun, "
+                        f"and two cards are drawn one at a time without replacement from a standard 52-card deck. "
+                        f"What is the probability of spinning {spin_ev} and drawing {card_desc}?}}"
+                    )
+                    probability = spin_p * card_prob
+                    text = f"P(spin {spin_ev} and cards {card_desc} without replacement)"
             elif scenario == "free_throws_three_mixed":
                 p_hit = _sample_proper_fraction(3, 7)
                 q_miss = Fraction(1, 1) - p_hit
@@ -1581,7 +1650,8 @@ class CompoundIndependentProbabilityFramework(StatisticsFramework):
                 ])
                 prompt = (
                     f"\\text{{A basketball player makes each free throw independently with probability }} "
-                    f"{frac_latex(p_hit)}\\text{{. What is the probability that the player {ask_text}?}}"
+                    f"{frac_latex(p_hit)}\\text{{. If the player takes 3 free throws, "
+                    f"what is the probability that the player {ask_text}?}}"
                 )
                 text = f"P(3 free throws: {ask_text}, p={p_hit})"
             else:
@@ -1621,11 +1691,12 @@ class CompoundIndependentProbabilityFramework(StatisticsFramework):
                         text = f"P(at least one free throw in 3 attempts, p={p_hit})"
                     probability = Fraction(1, 1) - (Fraction(1, 1) - p_hit) ** 3
         elif d < 23.0:
-            # Band 4 (D=20): hard 3-card without replacement, 4-trial at-least-one, at-least-one WITHOUT replacement
+            # Band 4 (D=20): hard 3-card without replacement, 4-trial at-least-one, at-least-one without replacement, 2-draw same color
             scenario = random.choice([
                 "three_cards_no_replace",
                 "at_least_one_four",
                 "at_least_one_no_replace",
+                "same_color_two_no_replace",
             ])
             if scenario == "three_cards_no_replace":
                 card_sub = random.choice([
@@ -1699,7 +1770,7 @@ class CompoundIndependentProbabilityFramework(StatisticsFramework):
                         )
                         text = f"P(at least one free throw in 4 attempts, p={p_hit})"
                     probability = Fraction(1, 1) - (Fraction(1, 1) - p_hit) ** 4
-            else:
+            elif scenario == "at_least_one_no_replace":
                 if random.choice([True, False]):
                     red = random.randint(3, 6)
                     blue = random.randint(3, 6)
@@ -1734,42 +1805,46 @@ class CompoundIndependentProbabilityFramework(StatisticsFramework):
                         * Fraction(working - 2, total - 2)
                     )
                     text = f"P(at least one dead battery in 3 draws, {working} working, {dead} dead)"
-        else:
-            # Band 5 (D=25): unordered multi-branch without replacement, 4 draws without replacement, total-probability narratives
-            scenario = random.choice([
-                "same_color_multi_branch",
-                "exactly_one_three_draws_no_replace",
-                "four_no_replace",
-                "total_prob_word_problem",
-            ])
-            if scenario == "same_color_multi_branch":
+            else:
                 red = random.randint(3, 7)
                 blue = random.randint(3, 7)
                 green = random.randint(3, 6)
                 total = red + blue + green
-                if random.choice([True, False]):
-                    prompt = (
-                        f"\\text{{A bag has {red} red, {blue} blue, and {green} green marbles. "
-                        f"Two marbles are drawn without replacement. "
-                        f"What is the probability that both marbles are the same color?}}"
-                    )
-                    probability = (
-                        Fraction(red * (red - 1) + blue * (blue - 1) + green * (green - 1), total * (total - 1))
-                    )
-                    text = "P(both same color without replacement)"
-                else:
-                    prompt = (
-                        f"\\text{{A bag has {red} red, {blue} blue, and {green} green marbles. "
-                        f"Three marbles are drawn without replacement. "
-                        f"What is the probability that all three marbles are the same color?}}"
-                    )
-                    num = (
-                        red * (red - 1) * (red - 2)
-                        + blue * (blue - 1) * (blue - 2)
-                        + green * (green - 1) * (green - 2)
-                    )
-                    probability = Fraction(num, total * (total - 1) * (total - 2))
-                    text = "P(all three same color without replacement)"
+                prompt = (
+                    f"\\text{{A bag has {red} red, {blue} blue, and {green} green marbles. "
+                    f"Two marbles are drawn without replacement. "
+                    f"What is the probability that both marbles are the same color?}}"
+                )
+                probability = Fraction(
+                    red * (red - 1) + blue * (blue - 1) + green * (green - 1),
+                    total * (total - 1),
+                )
+                text = "P(both same color without replacement)"
+        else:
+            # Band 5 (D=25): 3-marble multi-branch without replacement, 4 draws without replacement, total-probability narratives
+            scenario = random.choice([
+                "same_color_three_no_replace",
+                "exactly_one_three_draws_no_replace",
+                "four_no_replace",
+                "total_prob_word_problem",
+            ])
+            if scenario == "same_color_three_no_replace":
+                red = random.randint(3, 7)
+                blue = random.randint(3, 7)
+                green = random.randint(3, 6)
+                total = red + blue + green
+                prompt = (
+                    f"\\text{{A bag has {red} red, {blue} blue, and {green} green marbles. "
+                    f"Three marbles are drawn without replacement. "
+                    f"What is the probability that all three marbles are the same color?}}"
+                )
+                num = (
+                    red * (red - 1) * (red - 2)
+                    + blue * (blue - 1) * (blue - 2)
+                    + green * (green - 1) * (green - 2)
+                )
+                probability = Fraction(num, total * (total - 1) * (total - 2))
+                text = "P(all three same color without replacement)"
             elif scenario == "exactly_one_three_draws_no_replace":
                 red = random.randint(3, 6)
                 blue = random.randint(3, 6)
@@ -1831,7 +1906,7 @@ class CompoundIndependentProbabilityFramework(StatisticsFramework):
                 sub = random.choice(["machines", "weather", "transfer"])
                 if sub == "machines":
                     p_a = _sample_proper_fraction(3, 7)
-                    d_a, d_b = random.sample(_proper_fraction_pool(4, 10), 2)
+                    d_a, d_b = random.sample(_DEFECTIVE_RATE_POOL, 2)
                     prompt = (
                         f"\\text{{A factory uses two machines. Machine A produces }} {frac_latex(p_a)} "
                         f"\\text{{ of all items and Machine B produces the rest. Machine A has a defective rate of }} "
@@ -1842,7 +1917,13 @@ class CompoundIndependentProbabilityFramework(StatisticsFramework):
                     text = f"Total probability defective item; P(A)={p_a}, dA={d_a}, dB={d_b}"
                 elif sub == "weather":
                     p_rain = _sample_proper_fraction(3, 7)
-                    r_lo, r_hi = sorted(random.sample(_proper_fraction_pool(3, 8), 2))
+                    low_pool = [f for f in _proper_fraction_pool(3, 10) if f <= Fraction(1, 3)]
+                    high_pool = [
+                        f for f in _proper_fraction_pool(2, 8)
+                        if Fraction(1, 2) <= f <= Fraction(5, 6)
+                    ]
+                    r_lo = random.choice(low_pool)
+                    r_hi = random.choice(high_pool)
                     prompt = (
                         f"\\text{{The probability that it rains today is }} {frac_latex(p_rain)}"
                         f"\\text{{. If it rains, a commuter is late with probability }} {frac_latex(r_hi)}"
@@ -1852,10 +1933,9 @@ class CompoundIndependentProbabilityFramework(StatisticsFramework):
                     probability = p_rain * r_hi + (Fraction(1, 1) - p_rain) * r_lo
                     text = f"Total probability commuter late; P(rain)={p_rain}, P(late|rain)={r_hi}, P(late|dry)={r_lo}"
                 else:
-                    r1 = random.randint(2, 6)
-                    b1 = random.randint(2, 6)
-                    r2 = random.randint(2, 6)
-                    b2 = random.randint(2, 6)
+                    asym_bags = [(r, b) for r in range(2, 7) for b in range(2, 7) if r != b]
+                    r1, b1 = random.choice(asym_bags)
+                    r2, b2 = random.choice(asym_bags)
                     prompt = (
                         f"\\text{{Bag 1 has {r1} red and {b1} blue marbles, and Bag 2 has {r2} red and {b2} blue marbles. "
                         f"One marble is drawn at random from Bag 1 and placed into Bag 2, and then one marble is drawn "

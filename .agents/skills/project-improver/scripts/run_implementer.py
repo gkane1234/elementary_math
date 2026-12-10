@@ -735,8 +735,9 @@ When finished with a round, commit all your changes cleanly on `{branch_name}` (
                 + "\n".join(f"- {c}" for c in resume_info["prior_criticisms"])
             )
         step_1_git = (
-            f"1. Run `git fetch origin main` and continue from the existing branch commit "
-            f"(`git checkout -B {branch_name} {resume_info['commit_sha']}`). "
+            f"1. Run `git fetch origin main`, continue from the existing branch commit "
+            f"(`git checkout -B {branch_name} {resume_info['commit_sha']}`), and merge `origin/main` "
+            f"(`git merge --no-edit origin/main`) so you have the latest shared helpers without losing prior commits. "
             f"Do NOT reset to `origin/main` — inspect `git log --oneline origin/main..HEAD` and build on top of the existing progress."
         )
     else:

@@ -219,8 +219,9 @@ When finished with a round, commit all your changes cleanly on `{branch_name}` (
                 + "\n".join(f"- {c}" for c in resume_info["prior_criticisms"])
             )
         step_1_git = (
-            f"1. Run `git fetch origin main` and continue from the existing branch commit "
-            f"(`git checkout -B {branch_name} {resume_info['commit_sha']}`). "
+            f"1. Run `git fetch origin main`, continue from the existing branch commit "
+            f"(`git checkout -B {branch_name} {resume_info['commit_sha']}`), and merge `origin/main` "
+            f"(`git merge --no-edit origin/main`) so you have the latest shared helpers (`question_engine/verification/cas.py`, `sympy_ledger.json`, `FIX_PLAYBOOK.md`) without losing prior commits. "
             f"Do NOT reset to `origin/main` — inspect `git log --oneline origin/main..HEAD` and build on top of the existing progress."
         )
     else:
@@ -242,9 +243,9 @@ Before defect counts: {json.dumps(target['before_defect_counts'])}
 Steps:
 {step_1_git}
 2. Inspect generator `{gen_key}` and its catalog/preset wiring for the affected `type_id`s.
-3. Make the smallest clean structural fix that reduces or eliminates the flagged defects while preserving textbook familiarity and prerequisite boundaries.
-4. Add a targeted regression test under `question_engine/tests/` and run it with `PYTHONPATH=. "{python_bin}" -m pytest <test_file> -q --tb=short`.
-5. Sanity-check live output with `PYTHONPATH=. "{python_bin}" scripts/ci_pr_samples.py --types {','.join(sample_types)} --strict`.
+3. Make the smallest clean structural fix that reduces or eliminates the flagged defects while preserving textbook familiarity and prerequisite boundaries. For symbolic/algebraic/trig/precalc/calc math, construct and verify answers with SymPy (`question_engine/verification/cas.py`: `to_latex`, `assert_equivalent`, `assert_equation_solutions`, `assert_no_common_integer_root`, `expr_complexity`, etc.). For pure exact integer/`Fraction` math, keep exact Python arithmetic and verify mathematically in the regression test.
+4. Add a targeted regression test under `question_engine/tests/` using `question_engine.verification.cas` assertions (mathematical correctness + complexity/difficulty scaling) and run it with `PYTHONPATH=. "{python_bin}" -m pytest <test_file> -q --tb=short` (or `-m unittest`).
+5. Sanity-check live output with `PYTHONPATH=. "{python_bin}" scripts/ci_pr_samples.py --types {','.join(sample_types)} --strict`. If all topics for `{gen_key}` are SymPy-verified, update `{gen_key}` to `"status": "cas_verified"` (and `uses_sympy_in_source` / `notes`) in `question_engine/verification/sympy_ledger.json`.
 6. If you solve a genuinely new reusable defect pattern not in `.agents/skills/project-improver/FIX_PLAYBOOK.md`, optionally append a concise entry there. Commit cleanly on `{branch_name}` (`git status` must be clean). Do NOT push or open a PR.
 7. Return `workspace_dir`, `branch`, `commit_sha`, `changed_files`, `targeted_test_paths`, `sample_types`, and `requires_wholesale_rewrite`."""
 

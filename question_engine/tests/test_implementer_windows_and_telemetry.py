@@ -192,6 +192,74 @@ class TestImplementerWindowsAndTelemetry(unittest.TestCase):
             self.assertEqual(lines[1]["item_title"], "Second item")
             self.assertIn("finished_at", lines[0])
 
+    def test_find_prior_failed_run_resumes_criticisms_until_pr_opened(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            self.mod._append_improver_run(
+                repo,
+                {
+                    "status": "failed_max_rounds",
+                    "branch": "agent/improve-foo",
+                    "generator": "foo_gen",
+                    "final_criticisms": ["Fix high-D scaling", "Avoid trivial powers"],
+                    "rounds": [{"round": 3, "commit_sha": "abc1234567890"}],
+                },
+            )
+            prior = self.mod._find_prior_failed_run(repo, "agent/improve-foo", generator="foo_gen")
+            self.assertIsNotNone(prior)
+            self.assertEqual(prior["status"], "failed_max_rounds")
+            self.assertEqual(prior["criticisms"], ["Fix high-D scaling", "Avoid trivial powers"])
+            self.assertEqual(prior["last_commit"], "abc1234567890")
+
+            # Once a later run opens a PR, prior failed run is no longer returned
+            self.mod._append_improver_run(
+                repo,
+                {
+                    "status": "draft_pr_opened",
+                    "branch": "agent/improve-foo",
+                    "generator": "foo_gen",
+                },
+            )
+            self.assertIsNone(self.mod._find_prior_failed_run(repo, "agent/improve-foo", generator="foo_gen"))
+
+    def test_detect_and_prepare_resume_branch_in_temp_git_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            self.mod._run(["git", "init", "-b", "main"], repo)
+            self.mod._run(["git", "config", "user.email", "test@example.com"], repo)
+            self.mod._run(["git", "config", "user.name", "Test User"], repo)
+            (repo / "a.txt").write_text("base\n", encoding="utf-8")
+            self.mod._run(["git", "add", "a.txt"], repo)
+            self.mod._run(["git", "commit", "-m", "base"], repo)
+
+            # No feature branch yet
+            sha0, ahead0 = self.mod._detect_resume_branch(repo, "agent/improve-foo", base_ref="main")
+            self.assertIsNone(sha0)
+            self.assertEqual(ahead0, 0)
+
+            # Create branch with 1 commit ahead of main
+            self.mod._run(["git", "checkout", "-b", "agent/improve-foo"], repo)
+            (repo / "a.txt").write_text("round 1\n", encoding="utf-8")
+            self.mod._run(["git", "add", "a.txt"], repo)
+            self.mod._run(["git", "commit", "-m", "round 1"], repo)
+            _, tip, _ = self.mod._run(["git", "rev-parse", "HEAD"], repo)
+            self.mod._run(["git", "checkout", "main"], repo)
+
+            self.mod._append_improver_run(
+                repo,
+                {
+                    "status": "failed_max_rounds",
+                    "branch": "agent/improve-foo",
+                    "generator": "foo_gen",
+                    "final_criticisms": ["Fix D=25 tier"],
+                },
+            )
+            info = self.mod._prepare_resume_branch(repo, "agent/improve-foo", generator="foo_gen", base_ref="main")
+            self.assertTrue(info["resumed"])
+            self.assertEqual(info["commit_sha"], tip.strip())
+            self.assertEqual(info["commits_ahead"], 1)
+            self.assertEqual(info["prior_criticisms"], ["Fix D=25 tier"])
+
 
 if __name__ == "__main__":
     unittest.main()

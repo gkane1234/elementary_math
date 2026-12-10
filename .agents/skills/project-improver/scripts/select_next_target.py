@@ -30,7 +30,7 @@ if str(REPO_ROOT) not in sys.path:
 DEFAULT_QUEUE_PATH = REPO_ROOT / "scripts" / "output" / "quality_queue.json"
 DEFAULT_RUNS_PATH = REPO_ROOT / "scripts" / "output" / "improver_runs.jsonl"
 
-_BLOCKED_RUN_STATUSES = frozenset({"failed_max_rounds", "needs_wholesale_rewrite"})
+_BLOCKED_RUN_STATUSES = frozenset({"failed_max_rounds", "failed_deterministic", "needs_wholesale_rewrite"})
 
 
 def slugify_generator(gen_key: str, max_len: int = 36) -> str:

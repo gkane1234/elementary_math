@@ -128,6 +128,19 @@ class TestTopicQualityImprover(unittest.TestCase):
         compile(src, str(IMPROVER_WF_PATH), "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
         self.assertIn('"run_implementer.py"', src)
 
+    def test_load_sibling_module_sets_dunder_file(self) -> None:
+        src = IMPROVER_WF_PATH.read_text(encoding="utf-8")
+        marker = "\nasync def _run_topic_quality_improver_workflow"
+        helper_src = src[: src.index(marker)]
+        ns: dict = {}
+        exec(compile(helper_src, str(IMPROVER_WF_PATH), "exec"), ns)
+        scripts_dir = IMPROVER_WF_PATH.parent
+        ri = ns["_load_sibling_module"](scripts_dir, "run_implementer.py", "_test_ri")
+        sel = ns["_load_sibling_module"](scripts_dir, "select_next_target.py", "_test_sel")
+        self.assertTrue(hasattr(ri, "_prepare_resume_branch"))
+        self.assertTrue(hasattr(sel, "select_highest_leverage_target"))
+        self.assertEqual(Path(sel.__file__).name, "select_next_target.py")
+
 
 if __name__ == "__main__":
     unittest.main()

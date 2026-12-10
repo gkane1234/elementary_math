@@ -76,6 +76,7 @@ async def _run_topic_quality_improver_workflow():
     skip_generators = list(wf_args.get("skip_generators") or [])
     retry_failed = bool(wf_args.get("retry_failed", False))
     max_rounds = max(1, min(5, int(wf_args.get("max_rounds", 3))))
+    max_det_retries = max(1, min(10, int(wf_args.get("max_det_retries", 3))))
     allow_when_pr_open = bool(wf_args.get("allow_when_pr_open", False))
     coder_model = str(wf_args.get("coder_model", "inherit"))
     reviewer_model = str(wf_args.get("reviewer_model", "inherit"))
@@ -204,15 +205,37 @@ When finished with a round, commit all your changes cleanly on `{branch_name}` (
         model=coder_model,
     )
 
+    resume_info = ri._prepare_resume_branch(repo_root, branch_name, generator=gen_key)
+    if resume_info["resumed"]:
+        log(
+            f"Resuming existing branch `{branch_name}` at {resume_info['commit_sha'][:10]} "
+            f"({resume_info['commits_ahead']} commit(s) ahead of origin/main, "
+            f"{len(resume_info['prior_criticisms'])} prior criticism(s))"
+        )
+        prior_crit_block = ""
+        if resume_info["prior_criticisms"]:
+            prior_crit_block = (
+                "\n\nPrior Independent Reviewer criticisms to address on top of existing commits:\n"
+                + "\n".join(f"- {c}" for c in resume_info["prior_criticisms"])
+            )
+        step_1_git = (
+            f"1. Run `git fetch origin main` and continue from the existing branch commit "
+            f"(`git checkout -B {branch_name} {resume_info['commit_sha']}`). "
+            f"Do NOT reset to `origin/main` — inspect `git log --oneline origin/main..HEAD` and build on top of the existing progress."
+        )
+    else:
+        prior_crit_block = ""
+        step_1_git = f"1. Run `git fetch origin main` and create/reset branch `{branch_name}` from `origin/main` (`git checkout -B {branch_name} origin/main`)."
+
     initial_coder_prompt = f"""Fix the following highest-leverage generation defect automatically selected from `scripts/quality_queue.py`:
 
-{target['body']}
+{target['body']}{prior_crit_block}
 
 All affected `type_id`s on generator `{gen_key}`: {', '.join(all_affected_types)}
 Before defect counts: {json.dumps(target['before_defect_counts'])}
 
 Steps:
-1. Run `git fetch origin main` and create/reset branch `{branch_name}` from `origin/main` (`git checkout -B {branch_name} origin/main`).
+{step_1_git}
 2. Inspect generator `{gen_key}` and its catalog/preset wiring for the affected `type_id`s.
 3. Make the smallest clean structural fix that reduces or eliminates the flagged defects while preserving textbook familiarity and prerequisite boundaries.
 4. Add a targeted regression test under `question_engine/tests/` and run it with `PYTHONPATH=. "{python_bin}" -m pytest <test_file> -q --tb=short`.
@@ -229,6 +252,7 @@ Steps:
         "kind": "generation",
         "human_led": False,
         "branch": branch_name,
+        "resumed_from_commit": resume_info["commit_sha"],
         "started_at": started_at,
         "before_leverage": target["before_leverage"],
         "before_defect_score": target["before_defect_score"],
@@ -245,13 +269,23 @@ Steps:
     has_pytest_cache = None
 
     try:
-        for round_num in range(1, max_rounds + 1):
-            impl_phase = f"Round {round_num}/{max_rounds} — Implement ({gen_key})"
+        round_num = 1
+        det_retries = 0
+        while round_num <= max_rounds:
+            retry_suffix = f" (det retry {det_retries}/{max_det_retries})" if det_retries > 0 else ""
+            impl_phase = f"Round {round_num}/{max_rounds} — Implement ({gen_key}){retry_suffix}"
             phase(impl_phase)
-            _update_state(current_round=round_num, phase=impl_phase)
+            _update_state(current_round=round_num, det_retry=det_retries, phase=impl_phase)
 
-            if round_num == 1:
+            if round_num == 1 and det_retries == 0:
                 turn_prompt = initial_coder_prompt
+            elif det_retries > 0:
+                turn_prompt = f"""Deterministic verification FAILED on `{branch_name}` (retry {det_retries}/{max_det_retries}; this does NOT count against your {max_rounds} Independent Review rounds).
+
+Fix ONLY these deterministic failures:
+{last_verify_summary}
+
+Re-run your tests and strict sample checks, commit cleanly on `{branch_name}` (do NOT push), and return the updated JSON."""
             else:
                 crit_bullets = "\n".join(f"- {c}" for c in ((last_review or {}).get("criticisms") or []))
                 turn_prompt = f"""Review Round {round_num - 1} FAILED on `{branch_name}`. Fix ONLY these specific issues:
@@ -390,10 +424,12 @@ Re-run your tests and strict sample checks, commit cleanly on `{branch_name}` (d
                 det_crit = [
                     "Deterministic verification or defect-score reduction check failed; see verification notes."
                 ]
-                last_review = {"verdict": "FAIL", "criticisms": det_crit}
+                det_retries += 1
                 final_result["rounds"].append(
                     {
                         "round": round_num,
+                        "det_retry": det_retries,
+                        "counted_as_review_round": False,
                         "commit_sha": coder_out["commit_sha"],
                         "deterministic_ok": False,
                         "samples_ok": samples_ok,
@@ -403,7 +439,14 @@ Re-run your tests and strict sample checks, commit cleanly on `{branch_name}` (d
                     }
                 )
                 _update_state(rounds=final_result["rounds"], last_verify_summary=last_verify_summary[-2000:])
+                if det_retries > max_det_retries:
+                    log(f"Exceeded max deterministic retries ({max_det_retries}) in Round {round_num}; stopping.")
+                    final_result["status"] = "failed_deterministic"
+                    final_result["final_criticisms"] = det_crit
+                    break
                 continue
+
+            det_retries = 0
 
             # Independent Reviewer
             rev_phase = f"Round {round_num}/{max_rounds} — Independent Review"
@@ -472,6 +515,7 @@ Return structured verdict JSON via `finish`."""
             if review["verdict"] == "PASS":
                 passed = True
                 break
+            round_num += 1
 
         # Phase 3: Push & open Draft PR
         if passed and last_coder_out and last_review:
@@ -565,7 +609,7 @@ Return structured verdict JSON via `finish`."""
                 else:
                     final_result["status"] = "branch_pushed_no_gh"
                     final_result["compare_url"] = f"https://github.com/gkane1234/elementary_math/compare/main...{branch_name}?expand=1"
-        elif final_result["status"] != "needs_wholesale_rewrite":
+        elif final_result["status"] not in ("needs_wholesale_rewrite", "failed_deterministic"):
             phase("Failed after max rounds")
             final_result["status"] = "failed_max_rounds"
             final_result["final_criticisms"] = (last_review or {}).get("criticisms", [])

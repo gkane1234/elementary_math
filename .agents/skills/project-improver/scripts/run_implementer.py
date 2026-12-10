@@ -265,6 +265,120 @@ def _run(cmd, cwd, timeout=300, extra_env=None):
     return proc.returncode, proc.stdout, proc.stderr
 
 
+def _find_prior_failed_run(repo_root, branch_name, generator=None):
+    """Return prior failed run metadata (criticisms, last commit) if the latest run for this branch/generator failed."""
+    runs_path = Path(repo_root) / "scripts" / "output" / "improver_runs.jsonl"
+    if not runs_path.is_file():
+        return None
+    latest = None
+    try:
+        for raw in runs_path.read_text(encoding="utf-8").splitlines():
+            s = raw.strip()
+            if not s:
+                continue
+            try:
+                row = json.loads(s)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(row, dict):
+                continue
+            row_branch = str(row.get("branch") or "").strip()
+            row_gen = str(row.get("generator") or "").strip()
+            if (branch_name and row_branch == branch_name) or (generator and row_gen == generator):
+                latest = row
+    except OSError:
+        return None
+
+    if not latest:
+        return None
+    status = str(latest.get("status") or "")
+    if status not in ("failed_max_rounds", "failed_deterministic", "failed"):
+        return None
+
+    criticisms = list(latest.get("final_criticisms") or [])
+    last_commit = None
+    rounds = latest.get("rounds") or []
+    if rounds and isinstance(rounds, list):
+        last_r = rounds[-1]
+        if isinstance(last_r, dict):
+            last_commit = last_r.get("commit_sha")
+            if not criticisms:
+                criticisms = list(last_r.get("criticisms") or [])
+    return {
+        "status": status,
+        "criticisms": criticisms,
+        "last_commit": last_commit,
+        "finished_at": latest.get("finished_at"),
+    }
+
+
+def _detect_resume_branch(repo_root, branch_name, base_ref="origin/main"):
+    """Return (commit_sha, commits_ahead) if local branch_name exists with commits ahead of base_ref, else (None, 0)."""
+    rc, out, _ = _run(["git", "rev-parse", "--verify", f"refs/heads/{branch_name}"], repo_root, timeout=15)
+    if rc != 0 or not out.strip():
+        return None, 0
+    commit_sha = out.strip()
+    base_rc, _, _ = _run(["git", "rev-parse", "--verify", base_ref], repo_root, timeout=15)
+    effective_base = base_ref if base_rc == 0 else "HEAD"
+    cnt_rc, cnt_out, _ = _run(["git", "rev-list", "--count", f"{effective_base}..refs/heads/{branch_name}"], repo_root, timeout=15)
+    if cnt_rc != 0:
+        return None, 0
+    try:
+        ahead = int(cnt_out.strip())
+    except ValueError:
+        ahead = 0
+    if ahead <= 0:
+        return None, 0
+    return commit_sha, ahead
+
+
+def _detach_stale_worktree_for_branch(repo_root, branch_name):
+    """Detach any leftover Antigravity subagent worktree holding branch_name so a new Coder can check it out."""
+    wt_rc, wt_out, _ = _run(["git", "worktree", "list", "--porcelain"], repo_root, timeout=30)
+    if wt_rc != 0:
+        return False
+    repo_resolved = Path(repo_root).resolve()
+    detached = False
+    cur_wt = None
+    for line in wt_out.splitlines():
+        if line.startswith("worktree "):
+            cur_wt = line.split(" ", 1)[1].strip()
+        elif line.strip() == f"branch refs/heads/{branch_name}" and cur_wt:
+            wt_path = Path(cur_wt)
+            try:
+                if wt_path.resolve() == repo_resolved:
+                    continue
+            except OSError:
+                pass
+            # Only detach Antigravity-managed subagent worktrees (never user-owned worktrees)
+            norm = str(wt_path).replace("\\", "/").lower()
+            if "/.gemini/antigravity/worktrees/" not in norm and "/worktrees/" not in norm:
+                continue
+            if not wt_path.exists():
+                _run(["git", "worktree", "prune"], repo_root, timeout=30)
+                detached = True
+            else:
+                d_rc, _, _ = _run(["git", "checkout", "--detach", "HEAD"], wt_path, timeout=30)
+                if d_rc == 0:
+                    detached = True
+    return detached
+
+
+def _prepare_resume_branch(repo_root, branch_name, generator=None, base_ref="origin/main"):
+    """Detect whether branch_name has prior unmerged progress to resume from, and unlock stale worktrees."""
+    commit_sha, ahead = _detect_resume_branch(repo_root, branch_name, base_ref=base_ref)
+    if not commit_sha:
+        return {"resumed": False, "commit_sha": None, "commits_ahead": 0, "prior_criticisms": []}
+    _detach_stale_worktree_for_branch(repo_root, branch_name)
+    prior = _find_prior_failed_run(repo_root, branch_name, generator=generator)
+    return {
+        "resumed": True,
+        "commit_sha": commit_sha,
+        "commits_ahead": ahead,
+        "prior_criticisms": (prior or {}).get("criticisms") or [],
+    }
+
+
 def _slugify(text, max_len=40):
     s = re.sub(r"`([^`]*)`", r"\1", text).lower()
     s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
@@ -389,6 +503,7 @@ async def _run_workflow_main():
 
     dry_run = bool(wf_args.get("dry_run", False))
     max_rounds = max(1, min(5, int(wf_args.get("max_rounds", 3))))
+    max_det_retries = max(1, min(10, int(wf_args.get("max_det_retries", 3))))
     item_index = max(0, int(wf_args.get("item_index", 0)))
     allow_when_pr_open = bool(wf_args.get("allow_when_pr_open", False))
     coder_model = str(wf_args.get("coder_model", "inherit"))
@@ -555,12 +670,34 @@ When finished with a round, commit all your changes cleanly on `{branch_name}` (
         model=coder_model,
     )
 
+    resume_info = _prepare_resume_branch(repo_root, branch_name)
+    if resume_info["resumed"]:
+        log(
+            f"Resuming existing branch `{branch_name}` at {resume_info['commit_sha'][:10]} "
+            f"({resume_info['commits_ahead']} commit(s) ahead of origin/main, "
+            f"{len(resume_info['prior_criticisms'])} prior criticism(s))"
+        )
+        prior_crit_block = ""
+        if resume_info["prior_criticisms"]:
+            prior_crit_block = (
+                "\n\nPrior Independent Reviewer criticisms to address on top of existing commits:\n"
+                + "\n".join(f"- {c}" for c in resume_info["prior_criticisms"])
+            )
+        step_1_git = (
+            f"1. Run `git fetch origin main` and continue from the existing branch commit "
+            f"(`git checkout -B {branch_name} {resume_info['commit_sha']}`). "
+            f"Do NOT reset to `origin/main` — inspect `git log --oneline origin/main..HEAD` and build on top of the existing progress."
+        )
+    else:
+        prior_crit_block = ""
+        step_1_git = f"1. Run `git fetch origin main` and create/reset branch `{branch_name}` from `origin/main` (`git checkout -B {branch_name} origin/main`)."
+
     initial_coder_prompt = f"""Implement the following single backlog item cleanly on branch `{branch_name}`:
 
-{item['body']}
+{item['body']}{prior_crit_block}
 
 Steps:
-1. Run `git fetch origin main` and create/reset branch `{branch_name}` from `origin/main` (`git checkout -B {branch_name} origin/main`).
+{step_1_git}
 2. Explore ONLY the code relevant to this item and respect its declared scope.
 {coder_step_3}
 {coder_step_4}
@@ -574,6 +711,7 @@ Steps:
         "kind": item_kind,
         "human_led": item_human_led,
         "branch": branch_name,
+        "resumed_from_commit": resume_info["commit_sha"],
         "started_at": started_at,
         "rounds": [],
     }
@@ -587,13 +725,23 @@ Steps:
     has_pytest_cache = None  # Cache pytest availability across rounds to avoid dead subprocess spawns
 
     try:
-        for round_num in range(1, max_rounds + 1):
-            phase_label = f"Round {round_num}/{max_rounds} — Implement"
+        round_num = 1
+        det_retries = 0
+        while round_num <= max_rounds:
+            retry_suffix = f" (det retry {det_retries}/{max_det_retries})" if det_retries > 0 else ""
+            phase_label = f"Round {round_num}/{max_rounds} — Implement{retry_suffix}"
             phase(phase_label)
-            _update_state(current_round=round_num, phase=phase_label)
+            _update_state(current_round=round_num, det_retry=det_retries, phase=phase_label)
 
-            if round_num == 1:
+            if round_num == 1 and det_retries == 0:
                 turn_prompt = initial_coder_prompt
+            elif det_retries > 0:
+                turn_prompt = f"""Deterministic verification FAILED on `{branch_name}` (retry {det_retries}/{max_det_retries}; this does NOT count against your {max_rounds} Independent Review rounds).
+
+Fix ONLY these deterministic failures:
+{last_verify_summary}
+
+Re-run the required deterministic checks for `{item_kind}`, commit your fixes on `{branch_name}` (working tree clean, do NOT push), and return the updated JSON."""
             else:
                 crit_bullets = "\n".join(f"- {c}" for c in ((last_review or {}).get("criticisms") or []))
                 turn_prompt = f"""Independent review Round {round_num - 1} FAILED. Fix ONLY these specific issues on branch `{branch_name}`:
@@ -807,13 +955,16 @@ Re-run the required deterministic checks for `{item_kind}`, commit your fixes on
             log(f"Deterministic verification ({item_kind}): {'PASS' if det_ok else 'FAIL'}")
 
             # Fast-fail before reading full git diff or spawning Independent Reviewer
+            # Deterministic failures do NOT count as a review round (up to max_det_retries per round).
             if not det_ok or not samples_ok:
                 det_crit = [
                     "Deterministic verification failed; fix all failing tests, builds, or strict sample checks before Independent Review."
                 ]
-                last_review = {"verdict": "FAIL", "criticisms": det_crit}
+                det_retries += 1
                 round_record = {
                     "round": round_num,
+                    "det_retry": det_retries,
+                    "counted_as_review_round": False,
                     "commit_sha": coder_out["commit_sha"],
                     "deterministic_ok": det_ok,
                     "samples_ok": samples_ok,
@@ -822,7 +973,14 @@ Re-run the required deterministic checks for `{item_kind}`, commit your fixes on
                 }
                 final_result["rounds"].append(round_record)
                 _update_state(rounds=final_result["rounds"], last_verify_summary=last_verify_summary[-2000:])
+                if det_retries > max_det_retries:
+                    log(f"Exceeded max deterministic retries ({max_det_retries}) in Round {round_num}; stopping.")
+                    final_result["status"] = "failed_deterministic"
+                    final_result["final_criticisms"] = det_crit
+                    break
                 continue
+
+            det_retries = 0
 
             # Compute git diff only once deterministic checks are green
             _, diff_stat, _ = _run(["git", "diff", "--stat", "origin/main...HEAD"], ws_dir)
@@ -948,6 +1106,7 @@ Return your structured verdict JSON via `finish`. Be strict and specific: if any
             if review["verdict"] == "PASS" and det_ok and samples_ok:
                 passed = True
                 break
+            round_num += 1
 
         # Phase 3: Open Draft PR (or finish dry run / failed run)
         if passed and last_coder_out and last_review:
@@ -1074,7 +1233,7 @@ Return your structured verdict JSON via `finish`. Be strict and specific: if any
                     final_result["compare_url"] = f"https://github.com/gkane1234/elementary_math/compare/main...{branch_name}?expand=1"
                     final_result["pr_body_preview"] = pr_body[:4000]
                     log(f"Pushed {branch_name}; open draft PR at {final_result['compare_url']}")
-        elif final_result["status"] != "needs_wholesale_rewrite":
+        elif final_result["status"] not in ("needs_wholesale_rewrite", "failed_deterministic"):
             phase("Failed after max rounds")
             log(f"Did NOT open a PR after {max_rounds} rounds.")
             final_result["status"] = "failed_max_rounds"

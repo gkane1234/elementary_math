@@ -1,0 +1,6270 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-10T18:51:01Z",
+  "total_generators": 395,
+  "total_topics": 603,
+  "generators": [
+    {
+      "generator": "conic_sections",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 14,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_conic_sections_circles_graphing_and_properties",
+        "a2_conic_sections_circles_writing_equations",
+        "a2_conic_sections_classifying",
+        "a2_conic_sections_ellipses_graphing_and_properties",
+        "a2_conic_sections_ellipses_writing_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "log_evaluate",
+      "generator_module": "question_engine/generators/primitive_a2.py",
+      "topic_count": 6,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_exponential_and_logarithmic_expressions_evaluating_logarithms",
+        "a2_exponential_and_logarithmic_expressions_exponents_and_logarithms",
+        "a2_exponential_and_logarithmic_expressions_logarithms_and_exponents_as_inverses",
+        "pc_evaluating_logarithms",
+        "pc_exponents_and_logarithms"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "stats_probability_compound_independent",
+      "generator_module": "question_engine/generators/statistics.py",
+      "topic_count": 6,
+      "courses": [
+        "Algebra 2",
+        "Geometry",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_probability_and_statistics_probability_of_independent_and_dependent_events",
+        "a2_probability_and_statistics_probability_of_independent_and_dependent_events_word_problems",
+        "geo_probability_independent_and_dependent_events",
+        "geo_probability_independent_and_dependent_events_word_problems",
+        "pc_probability_independent_dependent_events"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "stats_probability_mutually_exclusive",
+      "generator_module": "question_engine/generators/statistics.py",
+      "topic_count": 6,
+      "courses": [
+        "Algebra 2",
+        "Geometry",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_probability_and_statistics_probability_of_mutually_exclusive_events",
+        "a2_probability_and_statistics_probability_of_mutually_exclusive_events_word_problems",
+        "geo_probability_mutually_exclusive_events",
+        "geo_probability_mutually_exclusive_events_word_problems",
+        "pc_probability_mutually_exclusive"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "stats_permutations_vs_combinations",
+      "generator_module": "question_engine/generators/statistics.py",
+      "topic_count": 5,
+      "courses": [
+        "Algebra 2",
+        "Geometry",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_probability_and_statistics_permutations_vs_combinations",
+        "a2_probability_and_statistics_probability_with_permutations_and_combinations",
+        "geo_probability_permutations_vs_combinations",
+        "geo_probability_with_permutations_and_combinations",
+        "pc_permutations_vs_combinations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_right_triangle_trig_ratio",
+      "generator_module": "question_engine/generators/primitive_a2.py",
+      "topic_count": 4,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Geometry",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_trigonometry_right_triangle_trig_finding_ratios",
+        "finding_sine_cosine_tangent",
+        "geo_trig_finding_trig_ratios",
+        "pc_right_triangle_trig_finding_ratios"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "law_of_sines",
+      "generator_module": "question_engine/generators/primitive_a2.py",
+      "topic_count": 4,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_trigonometry_area_and_laws_of_sines_and_cosines",
+        "a2_trigonometry_the_law_of_sines",
+        "pc_area_and_laws_of_sines_and_cosines",
+        "pc_law_of_sines"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "log_change_of_base",
+      "generator_module": "question_engine/generators/precalc.py",
+      "topic_count": 4,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_exponential_and_logarithmic_expressions_properties_of_logarithms",
+        "a2_exponential_and_logarithmic_expressions_writing_logs_in_terms_of_others",
+        "pc_properties_of_logarithms",
+        "pc_writing_logs_in_terms_of_others"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "log_equation_simple",
+      "generator_module": "question_engine/generators/precalc.py",
+      "topic_count": 4,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_exponential_and_logarithmic_expressions_logarithmic_equations_hard",
+        "a2_exponential_and_logarithmic_expressions_logarithmic_equations_simple",
+        "pc_logarithmic_equations_hard",
+        "pc_logarithmic_equations_simple"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "multi_step_equations",
+      "generator_module": "question_engine/generators/primitive_g6.py",
+      "topic_count": 4,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Geometry",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "a2_equations_and_inequalities_multi_step_equations",
+        "geo_review_multi_step_equations",
+        "multi_step_equations",
+        "pa_equations_multi_step_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "properties_of_exponents",
+      "generator_module": "question_engine/generators/misc.py",
+      "topic_count": 4,
+      "courses": [
+        "Algebra 2",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "a2_radical_functions_and_rational_exponents_connecting_radical_expressions_and_rational_exponents",
+        "a2_radical_functions_and_rational_exponents_evaluating_rational_exponent_expressions",
+        "a2_radical_functions_and_rational_exponents_the_properties_of_exponents",
+        "properties_of_exponents"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "stats_counting_principle",
+      "generator_module": "question_engine/generators/statistics.py",
+      "topic_count": 4,
+      "courses": [
+        "Algebra 2",
+        "Geometry",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_probability_and_statistics_sample_spaces_and_the_fundamental_counting_principle",
+        "geo_probability_sample_spaces_and_fundamental_counting_principle",
+        "pc_probability_with_permutations_and_combinations",
+        "pc_sample_spaces_and_fundamental_counting_principle"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "writing_linear_equations",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 4,
+      "courses": [
+        "Algebra 2",
+        "Geometry",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "a2_linear_relations_and_functions_writing_linear_equations",
+        "geo_parallel_writing_linear_equations",
+        "pa_writing_linear_equations",
+        "writing_linear_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "area_under_curve",
+      "generator_module": "question_engine/generators/calculus.py",
+      "topic_count": 3,
+      "courses": [
+        "Calculus",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "calc_app_int_area_under_a_curve",
+        "calc_def_int_area_under_a_curve_by_limit_of_sums",
+        "pc_area_under_a_curve_by_limit_of_sums"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "definition_of_derivative",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 3,
+      "courses": [
+        "Calculus",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "calc_app_diff_limits_in_form_of_definition_of_derivative",
+        "calc_diff_definition_of_the_derivative",
+        "pc_definition_of_the_derivative"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "exponential_growth_decay",
+      "generator_module": "question_engine/generators/basic.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_exponential_and_logarithmic_expressions_continuous_exponential_growth_and_decay_word_problems",
+        "a2_exponential_and_logarithmic_expressions_discrete_exponential_growth_and_decay_word_problems",
+        "exponential_growth_decay"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_decimal_multiplication",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 3,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_decimal_multiplication",
+        "g6_decimal_multiplication_with_area_diagrams",
+        "g6_decimal_multiplication_with_equivalent_fractions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_parallelogram_area",
+      "generator_module": "question_engine/generators/primitive_geometry.py",
+      "topic_count": 3,
+      "courses": [
+        "Geometry",
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_parallelograms",
+        "g6_parallelograms_understanding_area_formula",
+        "geo_quadrilaterals_parallelograms"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_right_triangle_trig",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 2",
+        "Geometry",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_trigonometry_right_triangle_trig_angles_and_sides",
+        "geo_trig_multi_step_trig_problems",
+        "pc_right_triangle_trig_finding_angles_and_sides"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_solid_volume_surface",
+      "generator_module": "question_engine/generators/primitive_geometry.py",
+      "topic_count": 3,
+      "courses": [
+        "Geometry",
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_formulas_for_volume_and_surface_area_of_a_cube",
+        "geo_similar_solids",
+        "geo_solid_figures_identifying_volume_and_area"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "graph_exponential",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_exponential_and_logarithmic_expressions_graphing_exponential_functions",
+        "graphing_exponential_functions",
+        "pc_graphing_exponential_functions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "graph_linear_equation",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 2",
+        "Geometry",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "a2_linear_relations_and_functions_graphing_linear_equations",
+        "geo_parallel_graphing_linear_equations",
+        "graphing_linear_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "graph_quadratic",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_graphing",
+        "graphing_quadratic_functions",
+        "pc_parabolas_graphing_and_properties"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "graph_single_variable_inequality",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 3,
+      "courses": [
+        "Grade 6",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "g6_solutions_to_inequalities",
+        "g6_writing_and_graphing_inequalities",
+        "graphing_single_variable_inequalities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "graph_system",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "a2_systems_of_equations_and_inequalities_solving_systems_by_graphing_2_variables",
+        "pa_graphing_systems_of_equations",
+        "systems_graphing"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "matrix_operations",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_matrices_determinants",
+        "a2_matrices_equations",
+        "a2_matrices_operations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "multi_step_inequalities",
+      "generator_module": "question_engine/generators/primitive_g6.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "a2_equations_and_inequalities_multi_step_inequalities",
+        "multi_step_inequalities",
+        "pa_multi_step_inequalities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "order_of_operations",
+      "generator_module": "question_engine/generators/primitive_g6.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 2",
+        "Grade 6",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "a2_beginning_algebra_order_of_operations",
+        "g6_numeric_expressions_and_order_of_operations",
+        "order_of_operations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "percents",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 3,
+      "courses": [
+        "Grade 6",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "g6_solving_percent_problems_with_diagrams",
+        "g6_solving_percent_problems_with_formulas",
+        "percents"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polynomial_add_subtract",
+      "generator_module": "question_engine/generators/primitive_polynomial.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_adding_and_subtracting",
+        "pa_polynomials_adding_and_subtracting",
+        "polynomial_add_subtract"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polynomial_factoring_special_cases",
+      "generator_module": "question_engine/generators/primitive_polynomial.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_conjugate_roots_and_factoring",
+        "a2_quadratic_functions_and_inequalities_factoring_special_case_quadratic_expressions",
+        "polynomial_factoring_special_cases"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polynomial_long_division",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_dividing",
+        "pc_dividing_polynomial_functions",
+        "polynomial_long_division"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polynomial_multiply",
+      "generator_module": "question_engine/generators/primitive_polynomial.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_multiplying",
+        "pa_polynomials_multiplying",
+        "polynomial_multiply"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "quadratic_factoring_equations",
+      "generator_module": "question_engine/generators/primitive_polynomial.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_solving_polynomial_equations",
+        "a2_quadratic_functions_and_inequalities_solving_equations_by_factoring",
+        "quadratic_factoring_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "radical_add_subtract",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Geometry"
+      ],
+      "sample_types": [
+        "a2_radical_functions_and_rational_exponents_adding_and_subtracting_radical_expressions",
+        "geo_review_adding_and_subtracting_square_roots",
+        "radical_add_subtract"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "radical_divide",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Geometry"
+      ],
+      "sample_types": [
+        "a2_radical_functions_and_rational_exponents_dividing_radical_expressions",
+        "geo_review_dividing_square_roots",
+        "radical_divide"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "radical_equations",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_radical_functions_and_rational_exponents_radical_equations",
+        "a2_radical_functions_and_rational_exponents_rational_exponent_equations",
+        "radical_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "radical_multiply",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Geometry"
+      ],
+      "sample_types": [
+        "a2_radical_functions_and_rational_exponents_multiplying_radical_expressions",
+        "geo_review_multiplying_square_roots",
+        "radical_multiply"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "radical_simplification",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Geometry"
+      ],
+      "sample_types": [
+        "a2_radical_functions_and_rational_exponents_simplifying_radicals",
+        "geo_review_simplifying_square_roots",
+        "radical_simplification"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "rational_equations",
+      "generator_module": "question_engine/generators/primitive_rational.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_rational_expressions_equations",
+        "pc_rational_equations",
+        "rational_expressions_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "simplify_polynomials",
+      "generator_module": "question_engine/generators/primitive_polynomial.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_simplifying",
+        "pa_polynomials_simplifying",
+        "simplify_polynomials"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "solving_proportions",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 3,
+      "courses": [
+        "Grade 6",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "g6_equivalent_ratio_equations",
+        "pa_checking_for_a_proportion",
+        "solving_proportions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "systems_substitution",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "a2_systems_of_equations_and_inequalities_solving_systems_by_substitution_2_variables",
+        "pa_systems_substitution",
+        "systems_substitution"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "trig_unit_circle",
+      "generator_module": "question_engine/generators/precalc.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_trigonometry_coterminal_angles",
+        "a2_trigonometry_radians_and_degrees",
+        "pc_radians_and_degrees"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_systems",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 3,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "a2_systems_of_equations_and_inequalities_systems_of_equations_word_problems_2_variables",
+        "pa_systems_word_problems",
+        "systems_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "absolute_value_equations",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_equations_and_inequalities_absolute_value_equations",
+        "absolute_value_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "absolute_value_inequalities",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_equations_and_inequalities_absolute_value_inequalities",
+        "absolute_value_inequalities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "average_rate_of_change",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 2,
+      "courses": [
+        "Calculus",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "calc_diff_average_rates_of_change",
+        "pc_average_rates_of_change"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "binomial_theorem",
+      "generator_module": "question_engine/generators/primitive_a2.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_the_binomial_theorem",
+        "pc_binomial_theorem"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "compound_inequalities",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_equations_and_inequalities_compound_inequalities",
+        "compound_inequalities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "continuous_relations",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_relations_and_introduction_to_functions_continuous_relations",
+        "continuous_relations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "derivative_power_rule",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 2,
+      "courses": [
+        "Calculus",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "calc_diff_power_rule",
+        "pc_power_rule_for_differentiation"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "direct_inverse_variation",
+      "generator_module": "question_engine/generators/primitive_a2.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_direct_and_inverse_variation_direct_and_inverse_variation",
+        "direct_inverse_variation"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "discrete_relations",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_relations_and_introduction_to_functions_discrete_relations",
+        "discrete_relations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "distributive_property",
+      "generator_module": "question_engine/generators/primitive_g6.py",
+      "topic_count": 2,
+      "courses": [
+        "Grade 6",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "distributive_property",
+        "g6_distributive_property_numeric"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "evaluating_graphing_functions",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_relations_and_introduction_to_functions_evaluating_and_graphing_functions",
+        "evaluating_graphing_functions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "exponential_equation_simple",
+      "generator_module": "question_engine/generators/precalc.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_exponential_and_logarithmic_expressions_exponential_equations_not_requiring_logarithms",
+        "pc_exponential_equations_not_requiring_logarithms"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "exponential_equation_with_log",
+      "generator_module": "question_engine/generators/precalc.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_exponential_and_logarithmic_expressions_exponential_equations_requiring_logarithms",
+        "pc_exponential_equations_requiring_logarithms"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "function_operations",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_general_functions_operations",
+        "pc_functions_operations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_decimal_addition",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 2,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_decimal_addition",
+        "g6_decimal_addition_with_diagrams"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_decimal_subtraction",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 2,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_decimal_subtraction",
+        "g6_decimal_subtraction_with_diagrams"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_arc_sector",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Geometry"
+      ],
+      "sample_types": [
+        "a2_trigonometry_arc_length_and_sector_area",
+        "geo_circles_arc_length_and_sector_area"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_central_arc",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_circles_measures_of_arcs_and_central_angles",
+        "geo_circles_naming_arcs_and_central_angles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_classifying_angles",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_basics_basic_angle_terminology",
+        "geo_basics_classifying_angles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_coordinate_distance",
+      "generator_module": "question_engine/generators/primitive_geometry.py",
+      "topic_count": 2,
+      "courses": [
+        "Geometry",
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_distances_on_the_coordinate_plane",
+        "geo_parallel_distance_formula"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_kite_area",
+      "generator_module": "question_engine/generators/primitive_geometry.py",
+      "topic_count": 2,
+      "courses": [
+        "Geometry",
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_kites",
+        "geo_quadrilaterals_kites"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_polygon_interior",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_quadrilaterals_angles",
+        "geo_quadrilaterals_polygon_basics"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_pythagorean_theorem",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_right_multi_step_pythagorean_theorem_problems",
+        "geo_right_pythagorean_theorem"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_right_triangle_trig_angle",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Geometry"
+      ],
+      "sample_types": [
+        "a2_trigonometry_right_triangle_trig_finding_angle_measures",
+        "geo_trig_finding_angle_measures"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_right_triangle_trig_side",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Geometry"
+      ],
+      "sample_types": [
+        "find_missing_sides_of_triangles",
+        "geo_trig_solving_right_triangles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_similar_triangles",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_similarity_similar_right_triangles",
+        "geo_similarity_similar_triangles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_special_right_triangle",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_right_multi_step_special_right_triangle_problems",
+        "geo_right_special_right_triangles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_trapezoid_area",
+      "generator_module": "question_engine/generators/primitive_geometry.py",
+      "topic_count": 2,
+      "courses": [
+        "Geometry",
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_trapezoids",
+        "geo_quadrilaterals_trapezoids"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_triangle_area",
+      "generator_module": "question_engine/generators/primitive_geometry.py",
+      "topic_count": 2,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_triangles",
+        "g6_triangles_understanding_area_formula"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_triangle_inequality",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_properties_inequalities_in_one_triangle",
+        "geo_properties_triangle_inequality_theorem"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "graph_absolute_value",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_linear_relations_and_functions_graphing_absolute_value_equations",
+        "graphing_absolute_value_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "graph_linear_inequality",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "a2_linear_relations_and_functions_graphing_linear_inequalities",
+        "graphing_linear_inequalities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "graph_logarithmic",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_exponential_and_logarithmic_expressions_graphing_logarithmic_functions",
+        "pc_graphing_logarithmic_functions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "graph_rational",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_rational_expressions_graphing",
+        "pc_graphs_of_rational_functions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "graph_system_inequalities",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_systems_of_equations_and_inequalities_graphing_systems_of_linear_inequalities",
+        "graphing_systems_of_inequalities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "graphing_trig_functions",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_trigonometry_graphing_trig_functions",
+        "pc_graphing_trig_functions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "instantaneous_rate_of_change",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 2,
+      "courses": [
+        "Calculus",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "calc_diff_instantaneous_rates_of_change",
+        "pc_instantaneous_rates_of_change"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "integral_power_rule",
+      "generator_module": "question_engine/generators/calculus_integrals.py",
+      "topic_count": 2,
+      "courses": [
+        "Calculus",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "calc_indef_int_power_rule",
+        "pc_indefinite_integrals"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "inverse_function_basic",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_general_functions_inverses",
+        "pc_inverses"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "law_of_cosines",
+      "generator_module": "question_engine/generators/advanced.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_trigonometry_the_law_of_cosines",
+        "pc_law_of_cosines"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "limit_at_infinity",
+      "generator_module": "question_engine/generators/calculus_limits.py",
+      "topic_count": 2,
+      "courses": [
+        "Calculus",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "calc_limits_at_infinity",
+        "pc_limits_at_infinity"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "limit_direct_evaluation",
+      "generator_module": "question_engine/generators/calculus_limits.py",
+      "topic_count": 2,
+      "courses": [
+        "Calculus",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "calc_limits_by_direct_evaluation",
+        "pc_limits_by_direct_evaluation"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "limit_essential",
+      "generator_module": "question_engine/generators/calculus_limits.py",
+      "topic_count": 2,
+      "courses": [
+        "Calculus",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "calc_limits_at_essential_discontinuities",
+        "pc_limits_at_essential_discontinuities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "limit_jump",
+      "generator_module": "question_engine/generators/calculus_limits.py",
+      "topic_count": 2,
+      "courses": [
+        "Calculus",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "calc_limits_at_jump_discontinuities_and_kinks",
+        "pc_limits_at_kinks_and_jumps"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "limit_removable",
+      "generator_module": "question_engine/generators/calculus_limits.py",
+      "topic_count": 2,
+      "courses": [
+        "Calculus",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "calc_limits_at_removable_discontinuities",
+        "pc_limits_at_removable_discontinuities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "literal_equations",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_equations_and_inequalities_literal_equations",
+        "literal_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "motion_along_a_line",
+      "generator_module": "question_engine/generators/calculus_app_diff.py",
+      "topic_count": 2,
+      "courses": [
+        "Calculus",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "calc_app_diff_motion_along_a_line",
+        "pc_motion_along_a_line"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "one_step_inequalities",
+      "generator_module": "question_engine/generators/primitive_g6.py",
+      "topic_count": 2,
+      "courses": [
+        "Grade 6",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "g6_solving_and_graphing_one_step_inequalities",
+        "one_step_inequalities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "plotting_points",
+      "generator_module": "question_engine/generators/primitive_geometry.py",
+      "topic_count": 2,
+      "courses": [
+        "Geometry",
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_points_on_the_coordinate_plane",
+        "geo_parallel_points_of_the_coordinate_plane"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polynomial_conjugate_writing",
+      "generator_module": "question_engine/generators/primitive_a2.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_conjugate_roots_and_writing_functions",
+        "pc_writing_polynomial_functions_and_conjugate_roots"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polynomial_end_behavior",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_end_behavior_and_general_graph_shape",
+        "pc_polynomial_graphs_real_zeros_and_end_behavior"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polynomial_factoring_grouping",
+      "generator_module": "question_engine/generators/primitive_polynomial.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_factoring_by_grouping",
+        "polynomial_factoring_grouping"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polynomial_multiply_special",
+      "generator_module": "question_engine/generators/primitive_polynomial.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_multiplying_special_cases",
+        "polynomial_multiply_special"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polynomial_naming",
+      "generator_module": "question_engine/generators/primitive_polynomial.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_naming",
+        "polynomial_naming"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "quadratic_completing_square_constant",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_quadratic_functions_and_inequalities_completing_the_square",
+        "quadratic_completing_square_constant"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "quadratic_completing_square_solve",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_quadratic_functions_and_inequalities_solving_equations_by_completing_the_square",
+        "quadratic_completing_square_solve"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "quadratic_discriminant",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_quadratic_functions_and_inequalities_the_discriminant",
+        "quadratic_discriminant"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "quadratic_factoring",
+      "generator_module": "question_engine/generators/primitive_polynomial.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_quadratic_functions_and_inequalities_factoring_quadratic_expressions",
+        "quadratic_factoring"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "quadratic_formula",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_quadratic_functions_and_inequalities_solving_equations_with_the_quadratic_formula",
+        "quadratic_formula"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "quadratic_graph_vertex",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_conic_sections_parabolas_graphing_and_properties",
+        "a2_quadratic_functions_and_inequalities_graphing_quadratic_functions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "quadratic_square_roots",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_quadratic_functions_and_inequalities_solving_equations_by_taking_square_roots",
+        "quadratic_square_roots"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "rational_expression_multiply_divide",
+      "generator_module": "question_engine/generators/basic.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_rational_expressions_multiplying_and_dividing",
+        "rational_expression_multiply_divide"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "rational_expression_simplification",
+      "generator_module": "question_engine/generators/primitive_rational.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_rational_expressions_adding_and_subtracting",
+        "rational_expression_simplification"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "rational_simplification",
+      "generator_module": "question_engine/generators/primitive_rational.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_rational_expressions_simplifying",
+        "rational_simplification"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "remainder_theorem",
+      "generator_module": "question_engine/generators/primitive_a2.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_the_remainder_theorem",
+        "pc_remainder_theorem_and_bounds_of_real_zeros"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "riemann_approximate_area",
+      "generator_module": "question_engine/generators/calculus.py",
+      "topic_count": 2,
+      "courses": [
+        "Calculus",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "calc_def_int_approximating_area_under_a_curve",
+        "pc_approximating_area_under_a_curve"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "sequence_arithmetic_nth_term",
+      "generator_module": "question_engine/generators/primitive_a2.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_sequences_and_series_arithmetic_sequences",
+        "a2_sequences_and_series_general_sequences"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "sequence_arithmetic_series",
+      "generator_module": "question_engine/generators/precalc.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_sequences_and_series_arithmetic_series",
+        "a2_sequences_and_series_general_series"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "simple_trig_equations",
+      "generator_module": "question_engine/generators/precalc.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_trigonometry_equations",
+        "pc_simple_trig_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "slope",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 2,
+      "courses": [
+        "Geometry",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "geo_parallel_slope_and_lines",
+        "slope"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "solve_polynomial_by_graphing",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_quadratic_functions_and_inequalities_solving_equations_by_graphing",
+        "quadratic_solve_by_graphing"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "stats_center_spread",
+      "generator_module": "question_engine/generators/statistics.py",
+      "topic_count": 2,
+      "courses": [
+        "Grade 6",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "center_and_spread",
+        "g6_data_center_and_spread"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "stats_combinations",
+      "generator_module": "question_engine/generators/statistics.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Geometry"
+      ],
+      "sample_types": [
+        "a2_probability_and_statistics_combinations",
+        "geo_probability_combinations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "stats_dot_plot_read",
+      "generator_module": "question_engine/generators/statistics.py",
+      "topic_count": 2,
+      "courses": [
+        "Grade 6",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "g6_interpreting_dot_plots",
+        "visualizing_data"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "stats_permutations",
+      "generator_module": "question_engine/generators/statistics.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Geometry"
+      ],
+      "sample_types": [
+        "a2_probability_and_statistics_permutations",
+        "geo_probability_permutations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "systems_elimination",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_systems_of_equations_and_inequalities_solving_systems_by_elimination_2_variables",
+        "systems_elimination"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "trig_evaluate",
+      "generator_module": "question_engine/generators/primitive_a2.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_trigonometry_trig_functions_of_any_angle",
+        "pc_trig_functions_of_any_angle"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "trig_factoring_equations",
+      "generator_module": "question_engine/generators/primitive_precalc.py",
+      "topic_count": 2,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_equations_and_multiple_angle_identities",
+        "pc_equations_with_factoring_and_fundamental_identities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "trig_multiple_angle",
+      "generator_module": "question_engine/generators/primitive_precalc.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_trigonometry_double_angle_half_angle_identities",
+        "pc_multiple_angle_identities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "trig_sum_difference",
+      "generator_module": "question_engine/generators/primitive_precalc.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 2",
+        "Precalculus"
+      ],
+      "sample_types": [
+        "a2_trigonometry_angle_sum_difference_identities",
+        "pc_sum_and_difference_identities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "vector_basics",
+      "generator_module": "question_engine/generators/advanced.py",
+      "topic_count": 2,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_vectors_basics",
+        "pc_vectors_operations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_distance_rate_time",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_equations_and_inequalities_distance_rate_time_word_problems",
+        "distance_rate_time_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_mixture",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_equations_and_inequalities_mixture_word_problems",
+        "mixture_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_one_step_equation",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 2,
+      "courses": [
+        "Grade 6",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "g6_equations_word_problems",
+        "pa_equations_one_step_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_percent",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_markup_discount_and_tax",
+        "percent_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_similar_figures",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 2,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_similar_figures",
+        "pa_similar_figures_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_work",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 2,
+      "courses": [
+        "Algebra 1",
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_equations_and_inequalities_work_word_problems",
+        "work_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "write_one_step_equation",
+      "generator_module": "question_engine/generators/primitive_g6.py",
+      "topic_count": 2,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_constant_rate_equations",
+        "g6_equations_for_other_relationships"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "a2_polynomial_functions_factoring_all_techniques",
+      "generator_module": "question_engine/generators/primitive_polynomial.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_factoring_all_techniques"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "a2_polynomial_functions_factoring_quadratic_form",
+      "generator_module": "question_engine/generators/primitive_polynomial.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_factoring_quadratic_form"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "a2_polynomial_functions_factoring_sum_difference_of_cubes",
+      "generator_module": "question_engine/generators/primitive_polynomial.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_factoring_sum_difference_of_cubes"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "absolute_extrema",
+      "generator_module": "question_engine/generators/calculus_app_diff.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_diff_absolute_extrema"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "angle_measure",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_trigonometry_angles_and_angle_measure"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "area_between_curves",
+      "generator_module": "question_engine/generators/advanced.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_int_area_between_curves"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "calc_continuous_growth_decay",
+      "generator_module": "question_engine/generators/calculus.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_eq_exponential_growth_and_decay"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "check_equation_solution",
+      "generator_module": "question_engine/generators/primitive_g6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_solutions_to_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "complex_absolute_value",
+      "generator_module": "question_engine/generators/primitive_a2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_complex_numbers_absolute_value"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "complex_fractions",
+      "generator_module": "question_engine/generators/basic.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_rational_expressions_complex_fractions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "complex_graph",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_complex_numbers_graphing"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "complex_operations",
+      "generator_module": "question_engine/generators/primitive_a2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_complex_numbers_operations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "complex_polar_form",
+      "generator_module": "question_engine/generators/precalc.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_complex_numbers_in_polar_form"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "complex_rationalize_denominator",
+      "generator_module": "question_engine/generators/primitive_a2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_complex_numbers_rationalizing_denominators"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "compound_interest",
+      "generator_module": "question_engine/generators/advanced.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_compound_interest"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "conic_rotation_identify",
+      "generator_module": "question_engine/generators/precalc.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_rotations_of_conic_sections"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "cross_products",
+      "generator_module": "question_engine/generators/pc_deferred.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_cross_products"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "de_introduction",
+      "generator_module": "question_engine/generators/calculus_app_diff.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_eq_introduction"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "def_int_mean_value",
+      "generator_module": "question_engine/generators/calculus.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_def_int_mean_value_theorem"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "degrees_minutes_seconds",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_trigonometry_degrees_and_degrees_minutes_seconds"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "derivative_chain_rule",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_chain_rule"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "derivative_from_tables",
+      "generator_module": "question_engine/generators/calculus.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_rules_using_tables"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "derivative_general",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_general"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "derivative_higher_order",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_higher_order_derivatives"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "derivative_implicit",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_implicit"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "derivative_inverse_functions",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_inverse_functions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "derivative_inverse_trig",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_inverse_trigonometric"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "derivative_ln_exp",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_natural_logarithms_and_exponentials"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "derivative_logarithmic",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_logarithmic"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "derivative_other_base",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_other_base_logarithms_and_exponentials"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "derivative_product_rule",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_product_rule"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "derivative_quotient_rule",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_quotient_rule"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "derivative_trigonometric",
+      "generator_module": "question_engine/generators/calculus_derivative_rules.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_trigonometric"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "descartes_rule_of_signs",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_descartes_rule_of_signs"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "differentials",
+      "generator_module": "question_engine/generators/calculus_app_diff.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_diff_differentials"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "distributive_property_algebraic",
+      "generator_module": "question_engine/generators/primitive_g6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_distributive_property_algebraic"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "dot_product",
+      "generator_module": "question_engine/generators/advanced.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_dot_products"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "expand_simplify",
+      "generator_module": "question_engine/generators/primitive_g6.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_beginning_algebra_simplifying_algebraic_expressions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "finding_angles",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 1"
+      ],
+      "sample_types": [
+        "finding_angles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "first_fundamental_theorem",
+      "generator_module": "question_engine/generators/calculus_integrals.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_def_int_first_fundamental_theorem_of_calculus"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "function_evaluate",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_general_functions_evaluating"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "fundamental_theorem_algebra",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_fundamental_theorem_of_algebra"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_absolute_values",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_absolute_values"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_area_model_algebraic",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_distributive_property_area_diagrams_algebraic"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_classify_polyhedron",
+      "generator_module": "question_engine/generators/primitive_geometry.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_classifying_and_naming"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_combining_like_terms",
+      "generator_module": "question_engine/generators/primitive_g6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_combining_like_terms"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_comparing_numbers",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_comparing_numbers"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_comparing_rates",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_comparing_rates"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_comparing_ratios",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_comparing_ratios"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_comparing_with_absolute_values",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_comparing_with_absolute_values"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_converting_units",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_converting_units"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_coordinate_perimeter",
+      "generator_module": "question_engine/generators/primitive_geometry.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_shapes_and_perimeter_on_the_coordinate_plane"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_decimal_divide",
+      "generator_module": "question_engine/generators/advanced.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_dividing_decimals_by_decimals"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_dividing_decimals_by_whole_numbers",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_dividing_decimals_by_whole_numbers"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_dividing_whole_numbers_that_result_in_decimals",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_dividing_whole_numbers_that_result_in_decimals"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_drawing_dot_plot",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_drawing_dot_plots"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_drawing_histogram",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_drawing_histograms"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_equations_hanger_diagrams",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_equations_hanger_diagrams"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_equations_tape_diagrams",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_equations_tape_diagrams"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_equivalent_ratios",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_equivalent_ratios"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_evaluating_algebraic_expressions",
+      "generator_module": "question_engine/generators/primitive_g6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_evaluating_algebraic_expressions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_factoring",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_factoring"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_finding_percents_with_equivalent_fractions",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_finding_percents_with_equivalent_fractions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_fraction_divide",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_dividing_fractions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_fraction_prism_volume",
+      "generator_module": "question_engine/generators/primitive_geometry.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_right_rectangular_prisms_with_fraction_side_lengths"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_fraction_rectangle_area",
+      "generator_module": "question_engine/generators/primitive_geometry.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_rectangles_with_fraction_side_lengths"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_fraction_triangle_area",
+      "generator_module": "question_engine/generators/primitive_geometry.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_triangles_with_fraction_side_lengths"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_gcf_and_lcm_word_problems",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_gcf_and_lcm_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_greatest_common_factor",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_greatest_common_factor"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_inequalities_hanger_diagrams",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_inequalities_hanger_diagrams"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_introduction_to_percents",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_introduction_to_percents"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_introduction_to_ratios",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_introduction_to_ratios"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_isometric_measure",
+      "generator_module": "question_engine/generators/primitive_geometry.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_volume_and_surface_area_using_isometric_drawings"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_least_common_multiple",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_least_common_multiple"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_long_division_with_remainders",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_long_division_with_remainders"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_numeric_expressions_with_exponents",
+      "generator_module": "question_engine/generators/primitive_g6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_numeric_expressions_with_exponents"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_ordering_numbers",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_ordering_numbers"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_ordering_with_absolute_values",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_ordering_with_absolute_values"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_part_part_whole_ratios",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_part_part_whole_ratios"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_polygon_grid_area",
+      "generator_module": "question_engine/generators/primitive_geometry.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_polygons_on_a_grid_or_coordinate_plane"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_properties_of_addition_and_multiplication",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_properties_of_addition_and_multiplication"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_relating_percents_fractions_and_decimals",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_relating_percents_fractions_and_decimals"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_shaded_polygon_area",
+      "generator_module": "question_engine/generators/primitive_geometry.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_polygons_and_shaded_regions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_unit_rates",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_unit_rates_and_equivalent_rates"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_whole_by_decimal_divide",
+      "generator_module": "question_engine/generators/grade6.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_dividing_whole_numbers_by_decimals"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "g6_writing_algebraic_expressions",
+      "generator_module": "question_engine/generators/misc.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_writing_algebraic_expressions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_angle_addition",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_basics_angle_addition_postulate"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_angle_relationships",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_basics_angle_relationships"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_angles",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_basics_angles_and_their_measures"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_circle_chords",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_circles_arcs_and_chords"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_circle_equation_using",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_circles_using_equations_of_circles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_circle_equation_writing",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_circles_writing_equations_of_circles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_circle_measure",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_circles_circumference_and_area"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_circle_segment_measures",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_circles_segment_measures"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_circle_tangents",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_circles_tangents"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_classifying_triangles",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_congruent_classifying_triangles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_construction_altitudes",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_constructions_altitudes_of_a_triangle"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_construction_angles",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_constructions_angles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_construction_bisectors",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_constructions_angle_bisectors"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_construction_circles",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_constructions_circles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_construction_medians",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_constructions_medians_of_a_triangle"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_construction_perpendicular",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_constructions_perpendicular_segments"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_construction_segments",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_constructions_line_segments"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_construction_triangles",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_constructions_triangles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_exterior_angle",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_congruent_exterior_angle_theorem"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_geometric_notation",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_basics_geometric_diagrams_and_notation"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_inscribed_angle",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_circles_inscribed_angles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_isosceles_triangle",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_congruent_isosceles_and_equilateral_triangles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_parallel_transversal",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_parallel_parallel_lines_and_transversals"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_proportional_parts",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_similarity_proportional_parts_in_triangles_and_parallel_lines"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_quadrilateral_classifying",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_quadrilaterals_classifying"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_regular_polygon_area",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_quadrilaterals_area_of_regular_polygons"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_rhombus_area",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_quadrilaterals_rhombuses"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_secant_tangent_segments",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_circles_secant_and_tangent_angles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_segment_addition",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_basics_segment_addition_postulate"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_segment_length",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_basics_line_segments_and_their_measures"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_similar_polygons",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_similarity_similar_polygons"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_transformations",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_transformations_translations_rotations_reflections_and_dilations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_triangle_angle_bisector",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_properties_angle_bisectors"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_triangle_angle_sum",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_congruent_triangle_angle_sum"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_triangle_centroid",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_properties_centroid"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_triangle_congruence",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_congruent_triangles_and_congruence"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_triangle_congruence_proof",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_congruent_proving_triangles_congruent"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_triangle_median",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_properties_medians"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_triangle_midsegment",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_properties_midsegment"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_triangle_perimeter",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_congruent_triangle_perimeter"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "geo_triangles_and_quadrilaterals_area",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_quadrilaterals_area_of_triangles_and_quadrilaterals"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "graph_quadratic_inequality",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 1"
+      ],
+      "sample_types": [
+        "graphing_quadratic_inequalities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "graph_radical",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_radical_functions_and_rational_exponents_graphing_radical_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "graph_transformations",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_transformations_of_graphs"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "integral_definite_substitution",
+      "generator_module": "question_engine/generators/calculus_integrals.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_def_int_substitution_with_change_of_variables"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "integral_general",
+      "generator_module": "question_engine/generators/calculus_integrals.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_indef_int_general"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "integral_inverse_trig",
+      "generator_module": "question_engine/generators/calculus_integrals.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_indef_int_inverse_trigonometric"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "integral_invtrig_substitution",
+      "generator_module": "question_engine/generators/calculus_integrals.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_indef_int_inverse_trigonometric_with_substitution"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "integral_log_exp",
+      "generator_module": "question_engine/generators/calculus_integrals.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_indef_int_logarithmic_rule_and_exponentials"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "integral_log_exp_substitution",
+      "generator_module": "question_engine/generators/calculus_integrals.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_indef_int_logarithmic_rule_and_exponentials_with_substitution"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "integral_multi_trick",
+      "generator_module": "question_engine/generators/calculus_integrals.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_indef_int_multi_trick"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "integral_partial_fractions",
+      "generator_module": "question_engine/generators/calculus_integrals.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_indef_int_partial_fractions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "integral_substitution",
+      "generator_module": "question_engine/generators/calculus_integrals.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_indef_int_power_rule_with_substitution"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "integral_trig_substitution",
+      "generator_module": "question_engine/generators/calculus_integrals.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_indef_int_trigonometric_with_substitution"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "integral_trigonometric",
+      "generator_module": "question_engine/generators/calculus_integrals.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_indef_int_trigonometric"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "integration_by_parts",
+      "generator_module": "question_engine/generators/calculus_integrals.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_indef_int_integration_by_parts"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "intervals_concavity",
+      "generator_module": "question_engine/generators/calculus_app_diff.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_diff_intervals_of_concavity"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "intervals_increase_decrease",
+      "generator_module": "question_engine/generators/calculus_app_diff.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_diff_intervals_of_increase_and_decrease"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "inverse_exponential_logarithmic",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_exponential_and_logarithmic_expressions_inverses_of_exponential_and_logarithmic_functions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "inverse_trig_functions",
+      "generator_module": "question_engine/generators/advanced.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_inverse_trig_functions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "lhopitals_rule",
+      "generator_module": "question_engine/generators/calculus_limits.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_diff_lhopitals_rule"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "limit_continuity",
+      "generator_module": "question_engine/generators/calculus_limits.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_continuity_determining_and_classifying"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "linear_approximation",
+      "generator_module": "question_engine/generators/calculus_app_diff.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_diff_linear_approximations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "matrix_cramers_rule",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_matrices_cramers_rule"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "matrix_inverse",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_matrices_inverses"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "matrix_transformation",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_matrices_geometric_transformations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "mean_value_theorem",
+      "generator_module": "question_engine/generators/calculus_app_diff.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_diff_mean_value_theorem"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "more_on_slope",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 1"
+      ],
+      "sample_types": [
+        "more_on_slope"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "motion_along_a_line_integral",
+      "generator_module": "question_engine/generators/calculus_app_diff.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_int_motion_along_a_line_revisited"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "newtons_method",
+      "generator_module": "question_engine/generators/calculus_app_diff.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_diff_newtons_method"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "number_line_plot",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_numbers_on_a_number_line"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "one_step_equations",
+      "generator_module": "question_engine/generators/primitive_g6.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "one_step_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "optimization_applied",
+      "generator_module": "question_engine/generators/calculus_app_diff.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_diff_optimization"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_angle_relationships",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_angle_relationships"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_area_of_triangles_and_quadrilaterals",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_area_of_triangles_and_quadrilaterals"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_circles",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_circles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_classifying_volume_and_surface_area",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_classifying_volume_and_surface_area"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_converting_fractions_and_decimals",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_converting_fractions_and_decimals"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_divisibility",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_divisibility"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_drawing_and_measuring_angles",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_drawing_and_measuring_angles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_factoring",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_factoring"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_fractions_add_like",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_fractions_add_like"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_fractions_add_unlike",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_fractions_add_unlike"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_fractions_decimals_and_percents",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_fractions_decimals_and_percents"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_fractions_divide",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_fractions_divide"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_fractions_multiply",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_fractions_multiply"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_fractions_subtract_like",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_fractions_subtract_like"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_fractions_subtract_unlike",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_fractions_subtract_unlike"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_greatest_common_factor",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_greatest_common_factor"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_integers_adding_and_subtracting",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_integers_adding_and_subtracting"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_integers_dividing",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_integers_dividing"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_integers_multiplying",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_integers_multiplying"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_least_common_multiple",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_least_common_multiple"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_naming_decimal_places_and_rounding",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_naming_decimal_places_and_rounding"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_plane_figures_triangles",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_plane_figures_triangles"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_plotting_points",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_plotting_points"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_pythagorean_theorem",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pythagorean_theorem"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_quadrilaterals",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_quadrilaterals"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_simplifying_fractions",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_simplifying_fractions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_slope",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_slope"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_squares_and_square_roots",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_squares_and_square_roots"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_transformations",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_transformations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pa_writing_numbers_with_words",
+      "generator_module": "question_engine/generators/primitive_pa.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_writing_numbers_with_words"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "partial_fraction_decomposition",
+      "generator_module": "question_engine/generators/primitive_rational.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_partial_fraction_decomposition"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pc_3d_points",
+      "generator_module": "question_engine/generators/pc_deferred.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_3d_points_in_three_dimensions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pc_angles_and_angle_measure",
+      "generator_module": "question_engine/generators/pc_deferred.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_angles_and_angle_measure"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pc_complex_zeros",
+      "generator_module": "question_engine/generators/pc_deferred.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_complex_zeros_and_fundamental_theorem_of_algebra"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pc_continuity",
+      "generator_module": "question_engine/generators/pc_deferred.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_continuity"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pc_extrema_intervals",
+      "generator_module": "question_engine/generators/pc_deferred.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_extrema_intervals_of_increase_and_decrease"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pc_multivariable_systems",
+      "generator_module": "question_engine/generators/pc_deferred.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_multivariable_linear_systems_and_row_operations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pc_parametric_equations",
+      "generator_module": "question_engine/generators/pc_deferred.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_parametric_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pc_piecewise_functions",
+      "generator_module": "question_engine/generators/pc_deferred.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_piecewise_functions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pc_polynomial_inequalities",
+      "generator_module": "question_engine/generators/pc_deferred.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_polynomial_inequalities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pc_power_functions",
+      "generator_module": "question_engine/generators/pc_deferred.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_power_functions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pc_power_series",
+      "generator_module": "question_engine/generators/pc_deferred.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_power_series"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pc_projectile_motion",
+      "generator_module": "question_engine/generators/pc_deferred.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_projectile_motion"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "pc_rational_inequalities",
+      "generator_module": "question_engine/generators/pc_deferred.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_rational_inequalities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "percent_of_change",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "percent_of_change"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "planes",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_systems_of_equations_and_inequalities_planes"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "points_three_dimensions",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_systems_of_equations_and_inequalities_points_in_three_dimensions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polar_conic_forms",
+      "generator_module": "question_engine/generators/precalc.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_polar_forms_of_conic_sections"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polar_coordinates",
+      "generator_module": "question_engine/generators/advanced.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_polar_coordinates"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polar_graphs",
+      "generator_module": "question_engine/generators/precalc.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_graphs_of_polar_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polar_rectangular_forms",
+      "generator_module": "question_engine/generators/precalc.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_polar_and_rectangular_forms_of_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polynomial_factoring_common_factor",
+      "generator_module": "question_engine/generators/primitive_polynomial.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 1"
+      ],
+      "sample_types": [
+        "polynomial_factoring_common_factor"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polynomial_factoring_general_strategy",
+      "generator_module": "question_engine/generators/primitive_polynomial.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 1"
+      ],
+      "sample_types": [
+        "polynomial_factoring_general_strategy"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "polynomial_writing",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_writing_functions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "quadratic_graph_inequality",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_quadratic_functions_and_inequalities_graphing_quadratic_inequalities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "quadratic_system",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_conic_sections_systems_of_quadratic_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "quadratic_vertex_form_write",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_conic_sections_parabolas_writing_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "radical_distance_formula",
+      "generator_module": "question_engine/generators/basic.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "radical_distance_formula"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "radical_domain_range",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_radical_functions_and_rational_exponents_domain_and_range_of_radical_functions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "radical_midpoint_formula",
+      "generator_module": "question_engine/generators/basic.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "radical_midpoint_formula"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "rational_add_subtract",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 1"
+      ],
+      "sample_types": [
+        "rational_add_subtract"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "rational_divide",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 1"
+      ],
+      "sample_types": [
+        "rational_divide"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "rational_multiply",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 1"
+      ],
+      "sample_types": [
+        "rational_multiply"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "rational_zero_root_theorem",
+      "generator_module": "question_engine/generators/algebra2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_polynomial_functions_rational_zero_root_theorem"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "related_rates_simple",
+      "generator_module": "question_engine/generators/calculus_app_diff.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_diff_related_rates"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "relative_extrema",
+      "generator_module": "question_engine/generators/calculus_app_diff.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_diff_relative_extrema"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "riemann_sum_tables",
+      "generator_module": "question_engine/generators/calculus.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_def_int_riemann_sum_tables"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "rolles_theorem",
+      "generator_module": "question_engine/generators/calculus_app_diff.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_diff_rolles_theorem"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "scientific_notation_add_subtract",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 1"
+      ],
+      "sample_types": [
+        "scientific_notation_add_subtract"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "scientific_notation_operations",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "scientific_notation_operations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "scientific_notation_write",
+      "generator_module": "question_engine/generators/numbers.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "scientific_notation_write"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "second_fundamental_theorem",
+      "generator_module": "question_engine/generators/calculus_integrals.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_def_int_second_fundamental_theorem_of_calculus"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "separable_diff_eq",
+      "generator_module": "question_engine/generators/calculus.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_eq_separable"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "sequence_arithmetic_geometric_mean",
+      "generator_module": "question_engine/generators/precalc.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_sequences_and_series_arithmetic_and_geometric_mean"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "sequence_geometric_nth_term",
+      "generator_module": "question_engine/generators/primitive_a2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_sequences_and_series_geometric_sequences"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "sequence_geometric_series",
+      "generator_module": "question_engine/generators/precalc.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_sequences_and_series_geometric_series"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "sets_of_numbers",
+      "generator_module": "question_engine/generators/primitive_a1.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 1"
+      ],
+      "sample_types": [
+        "sets_of_numbers"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "slope_field_interpret",
+      "generator_module": "question_engine/generators/calculus.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_diff_eq_slope_fields"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "stats_box_plot_basics",
+      "generator_module": "question_engine/generators/statistics.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_interpreting_box_plots"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "stats_histogram_read",
+      "generator_module": "question_engine/generators/statistics.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_interpreting_histograms"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "system_three_variables",
+      "generator_module": "question_engine/generators/primitive_a2.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 2"
+      ],
+      "sample_types": [
+        "a2_systems_of_equations_and_inequalities_solving_systems_with_three_variables"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "tangent_normal_line",
+      "generator_module": "question_engine/generators/calculus_app_diff.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_diff_slope_tangent_and_normal_lines"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "trig_basic_identities",
+      "generator_module": "question_engine/generators/primitive_precalc.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_fundamental_identities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "trig_product_to_sum",
+      "generator_module": "question_engine/generators/primitive_precalc.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_product_to_sum_identities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "trigonometry_and_area",
+      "generator_module": "question_engine/generators/grade_level.py",
+      "topic_count": 1,
+      "courses": [
+        "Geometry"
+      ],
+      "sample_types": [
+        "geo_trig_trigonometry_and_area"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "two_step_equations",
+      "generator_module": "question_engine/generators/primitive_g6.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "two_step_equations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "two_step_inequalities",
+      "generator_module": "question_engine/generators/primitive_g6.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "two_step_inequalities"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "vector_3d_basics",
+      "generator_module": "question_engine/generators/precalc.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_3d_vectors_basics"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "vector_3d_operations",
+      "generator_module": "question_engine/generators/pc_deferred.py",
+      "topic_count": 1,
+      "courses": [
+        "Precalculus"
+      ],
+      "sample_types": [
+        "pc_3d_vectors_operations"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "verbal_expressions",
+      "generator_module": "question_engine/generators/misc.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "verbal_expressions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "volume_cross_sections",
+      "generator_module": "question_engine/generators/calculus.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_int_volume_of_solids_with_known_cross_sections"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "volume_disk_washer",
+      "generator_module": "question_engine/generators/calculus.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_int_volume_by_slicing_disks_and_washers"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "volume_shell",
+      "generator_module": "question_engine/generators/calculus.py",
+      "topic_count": 1,
+      "courses": [
+        "Calculus"
+      ],
+      "sample_types": [
+        "calc_app_int_volume_by_cylinders"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_age",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 1"
+      ],
+      "sample_types": [
+        "age_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_coin",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 1"
+      ],
+      "sample_types": [
+        "coin_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_consecutive_integers",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Algebra 1"
+      ],
+      "sample_types": [
+        "consecutive_integers_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_coordinate_distance",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_coordinate_plane_distances_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_inequality",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_inequalities_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_number_line",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_number_line_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_proportion",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_proportions_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_simple_and_compound_interest",
+      "generator_module": "question_engine/frameworks/adapters.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_simple_and_compound_interest"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "wp_two_step_equation",
+      "generator_module": "question_engine/generators/primitive_linear.py",
+      "topic_count": 1,
+      "courses": [
+        "Pre-Algebra"
+      ],
+      "sample_types": [
+        "pa_equations_two_step_word_problems"
+      ],
+      "verification_mode": "cas_plus_llm",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    },
+    {
+      "generator": "writing_numeric_expressions",
+      "generator_module": "question_engine/generators/advanced.py",
+      "topic_count": 1,
+      "courses": [
+        "Grade 6"
+      ],
+      "sample_types": [
+        "g6_writing_numeric_expressions"
+      ],
+      "verification_mode": "cas_exact",
+      "status": "needs_migration",
+      "uses_sympy_in_source": false,
+      "notes": ""
+    }
+  ]
+}

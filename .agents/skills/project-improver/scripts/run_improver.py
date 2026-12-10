@@ -227,9 +227,14 @@ When finished with a round, commit all your changes cleanly on `{branch_name}` (
         prior_crit_block = ""
         step_1_git = f"1. Run `git fetch origin main` and create/reset branch `{branch_name}` from `origin/main` (`git checkout -B {branch_name} origin/main`)."
 
+    playbook_index = ri._build_fix_playbook_index(
+        repo_root, defect_keys=list((target.get("before_defect_counts") or {}).keys())
+    )
+    playbook_block = f"\n\n{playbook_index}" if playbook_index else ""
+
     initial_coder_prompt = f"""Fix the following highest-leverage generation defect automatically selected from `scripts/quality_queue.py`:
 
-{target['body']}{prior_crit_block}
+{target['body']}{prior_crit_block}{playbook_block}
 
 All affected `type_id`s on generator `{gen_key}`: {', '.join(all_affected_types)}
 Before defect counts: {json.dumps(target['before_defect_counts'])}
@@ -240,7 +245,7 @@ Steps:
 3. Make the smallest clean structural fix that reduces or eliminates the flagged defects while preserving textbook familiarity and prerequisite boundaries.
 4. Add a targeted regression test under `question_engine/tests/` and run it with `PYTHONPATH=. "{python_bin}" -m pytest <test_file> -q --tb=short`.
 5. Sanity-check live output with `PYTHONPATH=. "{python_bin}" scripts/ci_pr_samples.py --types {','.join(sample_types)} --strict`.
-6. Commit cleanly on `{branch_name}` (`git status` must be clean). Do NOT push or open a PR.
+6. If you solve a genuinely new reusable defect pattern not in `.agents/skills/project-improver/FIX_PLAYBOOK.md`, optionally append a concise entry there. Commit cleanly on `{branch_name}` (`git status` must be clean). Do NOT push or open a PR.
 7. Return `workspace_dir`, `branch`, `commit_sha`, `changed_files`, `targeted_test_paths`, `sample_types`, and `requires_wholesale_rewrite`."""
 
     final_result = {

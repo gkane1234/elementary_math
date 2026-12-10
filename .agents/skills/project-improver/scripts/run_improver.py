@@ -52,6 +52,7 @@ def _load_sibling_module(scripts_dir, filename, mod_name):
         src = src[:idx] + "\n"
     spec = importlib.util.spec_from_loader(mod_name, loader=None)
     mod = importlib.util.module_from_spec(spec)
+    mod.__file__ = str(path)
     exec(compile(src, str(path), "exec"), mod.__dict__)
     return mod
 

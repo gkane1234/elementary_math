@@ -3146,15 +3146,14 @@ def effort_stats_probability(prompt: str, answer: str = "") -> tuple[float, dict
 
 
 def effort_stats_perm_comb(prompt: str, answer: str = "") -> tuple[float, dict]:
-    """Permutations / combinations evaluate or word contexts."""
-    _ = answer
+    """Permutations / combinations evaluate, word contexts, or probability ratios."""
     pl = prompt.lower()
     feats: dict[str, Any] = {}
     e = 5.0
-    if "lined up" in pl or "arranged" in pl or "order" in pl:
+    if "lined up" in pl or "arranged" in pl or "order" in pl or "grouped together" in pl or "stay together" in pl:
         feats["mode"] = "perm_word"
         e = 6.5
-    elif "chosen" in pl or "committee" in pl or "select" in pl:
+    elif "chosen" in pl or "committee" in pl or "select" in pl or "formed" in pl or "toppings" in pl:
         feats["mode"] = "comb_word"
         e = 6.0
     elif "P_" in prompt or r"P_{" in prompt or "permutation" in pl:
@@ -3166,17 +3165,40 @@ def effort_stats_perm_comb(prompt: str, answer: str = "") -> tuple[float, dict]:
     else:
         feats["mode"] = "mixed"
         e = 6.0
+    if "probability" in pl or r"\frac" in (answer or ""):
+        feats["probability"] = True
+        e += 1.5
     nums = [int(x) for x in re.findall(r"\d+", prompt)]
     if len(nums) >= 2:
-        n, r = max(nums), min(nums)
-        # Prefer n > r when both look like nPr args.
         candidates = sorted(nums, reverse=True)
-        n, r = candidates[0], candidates[1] if candidates[1] < candidates[0] else (
-            candidates[0],
-            min(candidates[1], 5),
-        )
+        n = candidates[0]
+        r = candidates[1] if candidates[1] < candidates[0] else min(candidates[1], 5)
         feats["n"], feats["r"] = n, r
         e += 0.35 * max(0, n - 6) + 0.5 * max(0, r - 2)
+    if len(nums) >= 4:
+        feats["multi_group"] = True
+        e += 2.0 + (2.0 if len(nums) >= 6 else 0.0)
+    if "at least" in pl and "and at least" in pl:
+        feats["multi_constraint"] = True
+        e += 4.5
+    elif "at least" in pl:
+        feats["at_least"] = True
+        e += 3.0
+    if "stay together" in pl or "grouped together" in pl or "next to each other" in pl:
+        feats["adjacent_block"] = True
+        e += 2.5
+    if (
+        "must be included" in pl
+        or "cannot be selected" in pl
+        or "remaining members" in pl
+        or "then arranged" in pl
+        or "team leader" in pl
+        or "slates of officers" in pl
+        or "among the 3 officers" in pl
+        or "along with" in pl
+    ):
+        feats["two_stage"] = True
+        e += 2.5 if "along with" in pl else 2.0
     return round(min(e, 25.0), 1), feats
 
 
@@ -3682,6 +3704,7 @@ register_effort_scorer(
     effort_poly_end_behavior,
 )
 register_effort_scorer("pc_inverses", effort_inverse_function)
+register_effort_scorer("pc_permutations_vs_combinations", effort_stats_perm_comb)
 register_effort_scorer("graphing_exponential_functions", effort_graph_transform)
 register_effort_scorer("quadratic_solve_by_graphing", effort_solve_by_graphing)
 

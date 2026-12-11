@@ -379,6 +379,42 @@ def _prepare_resume_branch(repo_root, branch_name, generator=None, base_ref="ori
     }
 
 
+def _load_pr_disagreement_feedback(repo_root, pr_number=None, type_ids=None):
+    """Return formatted human FAIL disagreement reasons from calibration.jsonl for a PR or its type_ids."""
+    cal_path = Path(repo_root) / ".agents" / "skills" / "project-improver" / "calibration.jsonl"
+    if not cal_path.is_file():
+        return []
+    wanted_tids = {str(t).strip() for t in (type_ids or []) if str(t).strip()}
+    out = []
+    try:
+        for raw in cal_path.read_text(encoding="utf-8").splitlines():
+            s = raw.strip()
+            if not s:
+                continue
+            try:
+                row = json.loads(s)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(row, dict):
+                continue
+            if str(row.get("human_verdict") or "").upper() != "FAIL":
+                continue
+            row_pr = row.get("pr_number")
+            row_tid = str(row.get("type_id") or "").strip()
+            pr_match = (pr_number is not None and row_pr == int(pr_number))
+            tid_match = bool(wanted_tids and row_tid in wanted_tids)
+            if not (pr_match or tid_match):
+                continue
+            cid = row.get("id") or "cal"
+            d_val = row.get("difficulty")
+            reason = str(row.get("human_reason") or "").strip()
+            if reason:
+                out.append(f"[{cid}, PR #{row_pr}, `{row_tid}` D={d_val}] {reason}")
+    except OSError:
+        return []
+    return out
+
+
 def _build_fix_playbook_index(repo_root, defect_keys=None):
     """Build a compact 1-line-per-pattern index from FIX_PLAYBOOK.md for prompt injection.
 

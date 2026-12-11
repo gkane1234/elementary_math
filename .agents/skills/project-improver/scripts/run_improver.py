@@ -28,6 +28,8 @@ Optional Args (passed via run_workflow Args dict):
   - retry_failed (bool, default False): allow re-trying recently failed generators
   - max_rounds (int, default 3): max Coder -> Verify -> Reviewer rounds
   - allow_when_pr_open (bool, default False): bypass open agent/* PR guard
+  - revise_pr (int, default 0): send back & revise an existing open Draft PR in place (pulls disagreements from calibration.jsonl + PR comments)
+  - human_feedback (str, default ""): extra human disagreement/revision instructions when revise_pr is set
   - coder_model (str, default "inherit")
   - reviewer_model (str, default "inherit")
 """
@@ -37,6 +39,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import time
@@ -78,6 +81,8 @@ async def _run_topic_quality_improver_workflow():
     max_rounds = max(1, min(5, int(wf_args.get("max_rounds", 3))))
     max_det_retries = max(1, min(10, int(wf_args.get("max_det_retries", 3))))
     allow_when_pr_open = bool(wf_args.get("allow_when_pr_open", False))
+    revise_pr = int(wf_args.get("revise_pr") or 0)
+    human_feedback = str(wf_args.get("human_feedback") or "").strip()
     coder_model = str(wf_args.get("coder_model", "inherit"))
     reviewer_model = str(wf_args.get("reviewer_model", "inherit"))
 
@@ -115,12 +120,12 @@ async def _run_topic_quality_improver_workflow():
         except OSError:
             pass
 
-    # Phase 1: Guard check & auto-select highest-leverage generator
-    phase("Preflight & select highest-leverage generator")
-    _update_state(phase="Preflight & select highest-leverage generator")
+    # Phase 1: Guard check & select highest-leverage generator (or load existing PR for send-back revision)
+    phase(f"Preflight & load PR #{revise_pr} for revision" if revise_pr else "Preflight & select highest-leverage generator")
+    _update_state(phase=f"Preflight & load PR #{revise_pr} for revision" if revise_pr else "Preflight & select highest-leverage generator")
 
     open_pr_branches = []
-    if gh_bin:
+    if gh_bin and not revise_pr:
         rc, out, err = ri._run(
             [gh_bin, "pr", "list", "--state", "open", "--json", "number,headRefName,title,url,isDraft"],
             repo_root,
@@ -146,23 +151,109 @@ async def _run_topic_quality_improver_workflow():
     else:
         queue_data = json.loads(queue_path.read_text(encoding="utf-8"))
 
-    pick = sel.select_highest_leverage_target(
-        queue_data,
-        course=course,
-        defect=defect,
-        max_effort_tier=max_effort_tier,
-        rank_index=rank_index,
-        skip_generators=skip_generators,
-        open_pr_branches=open_pr_branches,
-        runs_path=runs_path,
-        retry_failed=retry_failed,
-    )
-    target = pick.get("selected")
-    if target is None:
-        log("No eligible flagged generators matched the auto-selection criteria.")
-        _update_state(active=False, status="queue_empty")
-        print(json.dumps({"status": "queue_empty", "skipped": pick.get("skipped", [])}, indent=2))
-        raise SystemExit(0)
+    revise_pr_url = None
+    human_disagreement_notes = []
+
+    if revise_pr:
+        if not gh_bin:
+            raise RuntimeError("revise_pr requires gh CLI to fetch PR metadata.")
+        v_rc, v_out, v_err = ri._run(
+            [gh_bin, "pr", "view", str(revise_pr), "--json", "number,url,headRefName,title,body,comments,reviews"],
+            repo_root,
+            timeout=30,
+        )
+        if v_rc != 0:
+            raise RuntimeError(f"Failed to inspect PR #{revise_pr}: {v_err.strip() or v_out.strip()}")
+        pr_info = json.loads(v_out or "{}")
+        branch_name = str(pr_info.get("headRefName") or "").strip()
+        revise_pr_url = str(pr_info.get("url") or "").strip()
+        pr_body_text = str(pr_info.get("body") or "")
+        pr_title_text = str(pr_info.get("title") or "")
+
+        # Extract generator key from PR body/title or branch slug match in quality_queue
+        gen_m = re.search(r"\*\*Generator:\*\*\s*`([^`]+)`", pr_body_text) or re.search(
+            r"Improve\s+`([^`]+)`", pr_title_text + "\n" + pr_body_text
+        )
+        gen_key = gen_m.group(1).strip() if gen_m else ""
+
+        # Match against quality_queue.json to preserve before_defect_score / all_affected_types
+        matched_q = None
+        for g in queue_data.get("generators") or []:
+            gk = str(g.get("generator") or "").strip()
+            if (gen_key and gk == gen_key) or (branch_name and f"agent/improve-{sel.slugify_generator(gk)}" == branch_name):
+                matched_q = g
+                gen_key = gk
+                break
+
+        sample_m = re.search(r"<!--\s*sample-types:\s*([^>]+?)\s*-->", pr_body_text, re.I)
+        parsed_samples = [
+            s.strip(" `'\"") for s in (sample_m.group(1).split(",") if sample_m else []) if s.strip(" `'\"")
+        ]
+
+        if matched_q is not None:
+            affected = [t["type_id"] for t in (matched_q.get("affected_topics") or [])]
+            target = {
+                "generator": gen_key,
+                "branch": branch_name,
+                "title": f"Revise PR #{revise_pr}: Improve `{gen_key}` quality",
+                "body": f"Sending back PR #{revise_pr} (`{branch_name}`) to address human quality disagreements while keeping all defects resolved.",
+                "sample_types": parsed_samples or affected[:5],
+                "all_affected_types": list(dict.fromkeys([*affected, *parsed_samples])),
+                "before_leverage": float(matched_q.get("leverage", 0.0)),
+                "before_defect_score": int(matched_q.get("total_defect_score", 0)),
+                "before_effort_tier": float(matched_q.get("effort_tier", 2.0)),
+                "before_defect_counts": dict(matched_q.get("defect_counts") or {}),
+                "seed_salt": queue_data.get("seed_salt") or "",
+            }
+        else:
+            if not gen_key:
+                gen_key = branch_name.removeprefix("agent/improve-").replace("-", "_")
+            target = {
+                "generator": gen_key,
+                "branch": branch_name,
+                "title": f"Revise PR #{revise_pr}: Improve `{gen_key}` quality",
+                "body": f"Sending back PR #{revise_pr} (`{branch_name}`) to address human quality disagreements while keeping all defects resolved.",
+                "sample_types": parsed_samples,
+                "all_affected_types": parsed_samples,
+                "before_leverage": 0.0,
+                "before_defect_score": 0,
+                "before_effort_tier": 2.0,
+                "before_defect_counts": {},
+                "seed_salt": queue_data.get("seed_salt") or "",
+            }
+
+        # Collect human feedback from calibration.jsonl, GitHub PR comments/reviews, and explicit arg
+        human_disagreement_notes.extend(
+            ri._load_pr_disagreement_feedback(repo_root, pr_number=revise_pr, type_ids=target["all_affected_types"])
+        )
+        for rev in pr_info.get("reviews") or []:
+            body = str(rev.get("body") or "").strip()
+            if body:
+                human_disagreement_notes.append(f"[PR #{revise_pr} review] {body}")
+        for cmt in pr_info.get("comments") or []:
+            body = str(cmt.get("body") or "").strip()
+            if body and not body.startswith("<!-- track2-revision -->"):
+                human_disagreement_notes.append(f"[PR #{revise_pr} comment] {body}")
+        if human_feedback:
+            human_disagreement_notes.append(f"[Human feedback] {human_feedback}")
+    else:
+        pick = sel.select_highest_leverage_target(
+            queue_data,
+            course=course,
+            defect=defect,
+            max_effort_tier=max_effort_tier,
+            rank_index=rank_index,
+            skip_generators=skip_generators,
+            open_pr_branches=open_pr_branches,
+            runs_path=runs_path,
+            retry_failed=retry_failed,
+        )
+        target = pick.get("selected")
+        if target is None:
+            log("No eligible flagged generators matched the auto-selection criteria.")
+            _update_state(active=False, status="queue_empty")
+            print(json.dumps({"status": "queue_empty", "skipped": pick.get("skipped", [])}, indent=2))
+            raise SystemExit(0)
 
     gen_key = target["generator"]
     branch_name = target["branch"]
@@ -171,9 +262,9 @@ async def _run_topic_quality_improver_workflow():
     rubric_text = (repo_root / "QUALITY_RUBRIC.md").read_text(encoding="utf-8")
 
     log(
-        f"Auto-selected generator `{gen_key}` (leverage={target['before_leverage']}, "
-        f"score={target['before_defect_score']}, effort={target['before_effort_tier']}, "
-        f"topics={len(all_affected_types)}) -> branch `{branch_name}`"
+        f"{'Revising PR #' + str(revise_pr) + ' for' if revise_pr else 'Auto-selected'} generator `{gen_key}` "
+        f"(leverage={target['before_leverage']}, score={target['before_defect_score']}, "
+        f"effort={target['before_effort_tier']}, topics={len(all_affected_types)}) -> branch `{branch_name}`"
     )
     _update_state(
         item_title=target["title"],
@@ -205,32 +296,48 @@ When finished with a round, commit all your changes cleanly on `{branch_name}` (
         model=coder_model,
     )
 
-    resume_info = ri._prepare_resume_branch(repo_root, branch_name, generator=gen_key)
-    if resume_info["resumed"]:
-        log(
-            f"Resuming existing branch `{branch_name}` at {resume_info['commit_sha'][:10]} "
-            f"({resume_info['commits_ahead']} commit(s) ahead of origin/main, "
-            f"{len(resume_info['prior_criticisms'])} prior criticism(s))"
+    if revise_pr:
+        ri._detach_stale_worktree_for_branch(repo_root, branch_name)
+        resume_info = {"resumed": True, "commit_sha": f"origin/{branch_name}", "commits_ahead": 1, "prior_criticisms": []}
+        log(f"Sending back PR #{revise_pr} on branch `{branch_name}` with {len(human_disagreement_notes)} human disagreement note(s)")
+        prior_crit_block = (
+            "\n\nHUMAN DISAGREEMENT / PR SEND-BACK FEEDBACK (MUST ADDRESS FULLY ON TOP OF EXISTING PR COMMITS):\n"
+            + "\n".join(f"- {n}" for n in (human_disagreement_notes or ["Address all updated QUALITY_RUBRIC.md criteria (including Criterion 4: smooth overlapping D weights, decoupled story contexts, qualitative math jumps across D)."]))
         )
-        prior_crit_block = ""
-        if resume_info["prior_criticisms"]:
-            prior_crit_block = (
-                "\n\nPrior Independent Reviewer criticisms to address on top of existing commits:\n"
-                + "\n".join(f"- {c}" for c in resume_info["prior_criticisms"])
-            )
         step_1_git = (
-            f"1. Run `git fetch origin main`, continue from the existing branch commit "
-            f"(`git checkout -B {branch_name} {resume_info['commit_sha']}`), and merge `origin/main` "
-            f"(`git merge --no-edit origin/main`) so you have the latest shared helpers (`question_engine/verification/cas.py`, `sympy_ledger.json`, `FIX_PLAYBOOK.md`) without losing prior commits. "
-            f"Do NOT reset to `origin/main` — inspect `git log --oneline origin/main..HEAD` and build on top of the existing progress."
+            f"1. Run `git fetch origin main {branch_name}`, check out the existing PR branch "
+            f"(`git checkout -B {branch_name} origin/{branch_name}`), and merge `origin/main` "
+            f"(`git merge --no-edit origin/main`) so you keep all existing PR commits AND get the latest `QUALITY_RUBRIC.md`, `FIX_PLAYBOOK.md`, and `question_engine/verification/`. "
+            f"Do NOT reset to `origin/main` — build directly on top of the existing PR branch."
         )
     else:
-        prior_crit_block = ""
-        step_1_git = f"1. Run `git fetch origin main` and create/reset branch `{branch_name}` from `origin/main` (`git checkout -B {branch_name} origin/main`)."
+        resume_info = ri._prepare_resume_branch(repo_root, branch_name, generator=gen_key)
+        if resume_info["resumed"]:
+            log(
+                f"Resuming existing branch `{branch_name}` at {resume_info['commit_sha'][:10]} "
+                f"({resume_info['commits_ahead']} commit(s) ahead of origin/main, "
+                f"{len(resume_info['prior_criticisms'])} prior criticism(s))"
+            )
+            prior_crit_block = ""
+            if resume_info["prior_criticisms"]:
+                prior_crit_block = (
+                    "\n\nPrior Independent Reviewer criticisms to address on top of existing commits:\n"
+                    + "\n".join(f"- {c}" for c in resume_info["prior_criticisms"])
+                )
+            step_1_git = (
+                f"1. Run `git fetch origin main`, continue from the existing branch commit "
+                f"(`git checkout -B {branch_name} {resume_info['commit_sha']}`), and merge `origin/main` "
+                f"(`git merge --no-edit origin/main`) so you have the latest shared helpers (`question_engine/verification/cas.py`, `sympy_ledger.json`, `FIX_PLAYBOOK.md`) without losing prior commits. "
+                f"Do NOT reset to `origin/main` — inspect `git log --oneline origin/main..HEAD` and build on top of the existing progress."
+            )
+        else:
+            prior_crit_block = ""
+            step_1_git = f"1. Run `git fetch origin main` and create/reset branch `{branch_name}` from `origin/main` (`git checkout -B {branch_name} origin/main`)."
 
-    playbook_index = ri._build_fix_playbook_index(
-        repo_root, defect_keys=list((target.get("before_defect_counts") or {}).keys())
-    )
+    playbook_keys = list((target.get("before_defect_counts") or {}).keys())
+    if revise_pr:
+        playbook_keys.append("rigid_skeletons_and_step_cutoffs")
+    playbook_index = ri._build_fix_playbook_index(repo_root, defect_keys=playbook_keys)
     playbook_block = f"\n\n{playbook_index}" if playbook_index else ""
 
     initial_coder_prompt = f"""Fix the following highest-leverage generation defect automatically selected from `scripts/quality_queue.py`:
@@ -411,7 +518,9 @@ Re-run your tests and strict sample checks, commit cleanly on `{branch_name}` (d
                 except OSError:
                     pass
                 last_delta = sel.compute_leverage_delta(target, after_data)
-                delta_ok = bool(last_delta["improved"])
+                delta_ok = bool(last_delta["improved"]) or (
+                    bool(revise_pr) and int(last_delta.get("after_defect_score", 1)) == 0
+                )
                 verify_sections.append(
                     f"quality_queue defect delta ({gen_key}): {'PASS' if delta_ok else 'FAIL'} "
                     f"(score {last_delta['before_defect_score']} -> {last_delta['after_defect_score']}, "
@@ -464,11 +573,18 @@ Re-run your tests and strict sample checks, commit cleanly on `{branch_name}` (d
             last_diff_stat = diff_stat.strip()
             diff_for_review = full_diff if len(full_diff) <= 24000 else (full_diff[:24000] + "\n\n... [truncated] ...")
 
+            human_review_block = ""
+            if human_disagreement_notes:
+                human_review_block = (
+                    "\n\n== HUMAN DISAGREEMENT / SEND-BACK REQUIREMENTS (ALL MUST BE RESOLVED FOR PASS) ==\n"
+                    + "\n".join(f"- {n}" for n in human_disagreement_notes)
+                )
+
             review_prompt = f"""You are an INDEPENDENT code reviewer and math question Quality Judge for elementary_math.
 You have NEVER seen the Coder's explanation — judge strictly from the target defect, git diff, deterministic verification & defect-score delta, generated samples, and QUALITY_RUBRIC.md.
 
 == AUTO-SELECTED TARGET ==
-{target['body']}
+{target['body']}{human_review_block}
 
 == QUALITY_RUBRIC.md ==
 {rubric_text}
@@ -578,13 +694,31 @@ Return structured verdict JSON via `finish`."""
                 final_result["after_defect_score"] = (last_delta or {}).get("after_defect_score")
                 final_result["pr_body_preview"] = pr_body[:4000]
             else:
-                phase("Push branch & open Draft PR")
-                _update_state(phase="Push branch & open Draft PR")
+                phase(f"Push revision & update PR #{revise_pr}" if revise_pr else "Push branch & open Draft PR")
+                _update_state(phase=f"Push revision & update PR #{revise_pr}" if revise_pr else "Push branch & open Draft PR")
                 push_rc, push_out, push_err = ri._run(["git", "push", "-u", "origin", branch_name], ws_dir, timeout=60)
                 if push_rc != 0:
                     raise RuntimeError(f"git push failed: {push_err}\n{push_out}")
 
-                if gh_bin:
+                if gh_bin and revise_pr:
+                    ed_rc, ed_out, ed_err = ri._run(
+                        [gh_bin, "pr", "edit", str(revise_pr), "--body", pr_body],
+                        ws_dir,
+                        timeout=60,
+                    )
+                    comment_body = (
+                        f"<!-- track2-revision -->\n"
+                        f"### Track 2 Revision Pushed (`{last_coder_out['commit_sha'][:10]}`)\n\n"
+                        f"Addressed human disagreement feedback on top of the existing PR branch and re-passed deterministic verification + Independent Review.\n\n"
+                        f"{last_review['pr_summary']}"
+                    )
+                    ri._run([gh_bin, "pr", "comment", str(revise_pr), "--body", comment_body], ws_dir, timeout=60)
+                    final_result["status"] = "draft_pr_revised" if ed_rc == 0 else "branch_pushed_gh_failed"
+                    final_result["pr_url"] = revise_pr_url or f"https://github.com/gkane1234/elementary_math/pull/{revise_pr}"
+                    final_result["after_defect_score"] = (last_delta or {}).get("after_defect_score")
+                    if ed_rc != 0:
+                        final_result["gh_error"] = (ed_err or ed_out).strip()[-1000:]
+                elif gh_bin:
                     pr_rc, pr_out, pr_err = ri._run(
                         [
                             gh_bin,

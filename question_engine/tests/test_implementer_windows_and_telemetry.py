@@ -277,6 +277,11 @@ class TestImplementerWindowsAndTelemetry(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(self.mod._build_fix_playbook_index(Path(tmp)), "")
 
+    def test_load_pr_disagreement_feedback_matches_pr_number(self) -> None:
+        notes = self.mod._load_pr_disagreement_feedback(REPO_ROOT, pr_number=48)
+        self.assertTrue(any("cal_0004" in n and "PR #48" in n for n in notes))
+        self.assertEqual(self.mod._load_pr_disagreement_feedback(REPO_ROOT, pr_number=999999), [])
+
 
 if __name__ == "__main__":
     unittest.main()

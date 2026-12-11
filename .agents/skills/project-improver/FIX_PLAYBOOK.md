@@ -58,6 +58,18 @@ Reusable, proven fix patterns for recurring generator and verification defects i
 
 ---
 
+## `rigid_skeletons_and_step_cutoffs` — Hard D cutoffs with 1–2 cloned story skeletons per band
+**Short:** Hard `if d < X` cutoffs with 1–2 fixed stories per band (e.g. juniors/seniors at D=10, men/women at D=15) feel like reward hacking -> use overlapping soft D weights, decouple story skins from math structures, and require qualitative math jumps across D.
+
+**Root cause:** Generators partition D with brittle step cutoffs where each band has only 1–2 hardcoded word-problem stories, or adjacent bands reuse the exact same formula with slightly larger integers and swapped nouns (`C(7,3)C(4,2)/C(11,5)` vs `C(7,4)C(7,4)/C(14,8)`).
+
+**Proven fix:**
+1. Replace brittle hard step cutoffs (`if d < 10 / elif d < 15`) with overlapping soft D weights (e.g., triangular/Gaussian weights centered on each structural form's natural difficulty) so difficulty transitions smoothly rather than snapping at sample grid points.
+2. Decouple the underlying mathematical structure from surface story wording — draw scenarios from a shared context pool so generating 3–5 questions at the same D never produces cloned story templates.
+3. Ensure higher D bands introduce genuinely distinct in-topic mathematical reasoning (not merely bigger integers or renamed nouns), without smuggling unrelated out-of-topic skills (cross-topic overlap is handled separately via opt-in `hybrid` mode).
+
+---
+
 ## `trivial_or_ambiguous_forms` — Degenerate numbers, unreduced fractions, or ambiguous factorizations
 **Short:** Prompts simplify trivially (`log_9(27)`, `log_b(b^k)`), contain unreduced fractions (`48/8`), or have ambiguous factorizations (`Expand: log_14(28)`) -> add coprime / non-common-root guards or use symbolic variables.
 

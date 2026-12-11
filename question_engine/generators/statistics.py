@@ -85,7 +85,10 @@ def stats_probability_compound_independent(topic: str, settings: dict) -> list[Q
 
 
 def stats_probability_mutually_exclusive(topic: str, settings: dict) -> list[Question]:
-    return _batch(_PROBABILITY_MUTUALLY_EXCLUSIVE, topic, settings)
+    local = dict(settings)
+    if "mode" not in local:
+        local["mode"] = "word_problems" if topic.endswith("_word_problems") else "symbolic"
+    return _batch(_PROBABILITY_MUTUALLY_EXCLUSIVE, topic, local)
 
 
 def stats_counting_principle(topic: str, settings: dict) -> list[Question]:

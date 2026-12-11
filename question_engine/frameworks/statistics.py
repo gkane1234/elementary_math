@@ -2072,11 +2072,116 @@ class MutuallyExclusiveProbabilityFramework(StatisticsFramework):
 
     def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
         include_answer = bool(settings.get("include_answer_key", False))
+        mode = str(settings.get("mode", "word_problems")).strip().lower()
         d = _stats_continuous_d(settings)
         if d is None:
             tier = str(settings.get("difficulty_tier", "medium")).strip().lower()
             d = {"easy": 2.0, "medium": 10.0, "hard": 20.0}.get(tier, 8.0)
 
+        if mode == "symbolic":
+            prompt, text, probability = self._build_symbolic_prompt(d)
+        else:
+            prompt, text, probability = self._build_word_problem_prompt(d)
+
+        answer = _format_probability(probability, settings) if include_answer else None
+        return prompt, text, answer
+
+    def _build_symbolic_prompt(self, d: float) -> tuple[str, str, Fraction]:
+        if d < 6.0:
+            denom = random.choice([8, 9, 10, 12, 15, 16, 20])
+            a_num = random.randint(1, denom // 2)
+            b_num = random.randint(1, denom - a_num - 1)
+            pa = Fraction(a_num, denom)
+            pb = Fraction(b_num, denom)
+            probability = pa + pb
+            prompt = (
+                f"\\text{{Events }} A \\text{{ and }} B \\text{{ are mutually exclusive, with }} "
+                f"P(A) = {frac_latex(pa)} \\text{{ and }} P(B) = {frac_latex(pb)}. "
+                f"\\text{{ Find }} P(A \\text{{ or }} B)."
+            )
+            return prompt, "P(A or B) mutually exclusive", probability
+        elif d < 14.0:
+            if random.choice([True, False]):
+                denom = random.choice([12, 15, 16, 18, 20, 24])
+                both = random.randint(1, max(2, denom // 6))
+                only_a = random.randint(1, max(2, denom // 3))
+                only_b = random.randint(1, max(2, denom // 3))
+                while only_a + only_b + both >= denom:
+                    only_a = max(1, only_a - 1)
+                    only_b = max(1, only_b - 1)
+                pa = Fraction(only_a + both, denom)
+                pb = Fraction(only_b + both, denom)
+                p_both = Fraction(both, denom)
+                probability = pa + pb - p_both
+                prompt = (
+                    f"\\text{{Given }} P(A) = {frac_latex(pa)}, \\; P(B) = {frac_latex(pb)}, "
+                    f"\\text{{ and }} P(A \\text{{ and }} B) = {frac_latex(p_both)}, "
+                    f"\\text{{ find }} P(A \\text{{ or }} B)."
+                )
+                return prompt, "P(A or B) overlapping", probability
+            else:
+                n_max = random.choice([12, 15, 18, 20])
+                a_div, b_div = random.choice([(2, 3), (2, 5), (3, 4), (3, 5)])
+                favorable = sum(
+                    1 for k in range(1, n_max + 1) if k % a_div == 0 or k % b_div == 0
+                )
+                prompt = (
+                    f"\\text{{An integer is chosen at random from }} 1 \\text{{ to }} {n_max}. "
+                    f"\\text{{ What is the probability that it is divisible by }} {a_div} "
+                    f"\\text{{ or divisible by }} {b_div}?"
+                )
+                return prompt, f"P(div by {a_div} or {b_div})", Fraction(favorable, n_max)
+        else:
+            if random.choice([True, False]):
+                denom = random.choice([20, 24, 30, 36, 40])
+                both = random.randint(2, denom // 5)
+                only_a = random.randint(3, denom // 3)
+                only_b = random.randint(3, denom // 3)
+                while only_a + only_b + both >= denom:
+                    only_a = max(2, only_a - 1)
+                    only_b = max(2, only_b - 1)
+                pa = Fraction(only_a + both, denom)
+                pb = Fraction(only_b + both, denom)
+                p_union = Fraction(only_a + only_b + both, denom)
+                if random.choice([True, False]):
+                    probability = Fraction(both, denom)
+                    prompt = (
+                        f"\\text{{Given }} P(A) = {frac_latex(pa)}, \\; P(B) = {frac_latex(pb)}, "
+                        f"\\text{{ and }} P(A \\text{{ or }} B) = {frac_latex(p_union)}, "
+                        f"\\text{{ find }} P(A \\text{{ and }} B)."
+                    )
+                    return prompt, "P(A and B) from union", probability
+                else:
+                    p_both = Fraction(both, denom)
+                    probability = 1 - p_union
+                    prompt = (
+                        f"\\text{{Given }} P(A) = {frac_latex(pa)}, \\; P(B) = {frac_latex(pb)}, "
+                        f"\\text{{ and }} P(A \\text{{ and }} B) = {frac_latex(p_both)}, "
+                        f"\\text{{ find }} P(\\text{{neither }} A \\text{{ nor }} B)."
+                    )
+                    return prompt, "P(neither A nor B)", probability
+            else:
+                n_max = random.choice([24, 30, 36, 40, 48])
+                a_div, b_div = random.choice([(2, 3), (3, 4), (3, 5), (4, 6)])
+                favorable = sum(
+                    1 for k in range(1, n_max + 1) if k % a_div == 0 or k % b_div == 0
+                )
+                if random.choice([True, False]):
+                    prompt = (
+                        f"\\text{{An integer is chosen at random from }} 1 \\text{{ to }} {n_max}. "
+                        f"\\text{{ What is the probability that it is a multiple of }} {a_div} "
+                        f"\\text{{ or a multiple of }} {b_div}?"
+                    )
+                    return prompt, f"P(mult {a_div} or {b_div})", Fraction(favorable, n_max)
+                else:
+                    prompt = (
+                        f"\\text{{An integer is chosen at random from }} 1 \\text{{ to }} {n_max}. "
+                        f"\\text{{ What is the probability that it is neither a multiple of }} {a_div} "
+                        f"\\text{{ nor a multiple of }} {b_div}?"
+                    )
+                    return prompt, f"P(neither mult {a_div} nor {b_div})", Fraction(n_max - favorable, n_max)
+
+    def _build_word_problem_prompt(self, d: float) -> tuple[str, str, Fraction]:
         if d < 6.0:
             red = random.randint(2, 6)
             blue = random.randint(2, 6)
@@ -2089,82 +2194,43 @@ class MutuallyExclusiveProbabilityFramework(StatisticsFramework):
                 f"\\text{{A bag has {red} red, {blue} blue, and {green} green marbles. "
                 f"What is the probability of drawing a {color_a} or {color_b} marble?}}"
             )
-            probability = Fraction(favorable, total)
-            text = f"P({color_a} or {color_b})"
+            return prompt, f"P({color_a} or {color_b})", Fraction(favorable, total)
         elif d < 14.0:
-            if random.choice([True, False]):
-                suit = random.choice(["heart", "diamond", "club", "spade"])
-                rank_label, rank_total, overlap = random.choice([
-                    ("king", 4, 1),
-                    ("queen", 4, 1),
-                    ("ace", 4, 1),
-                    ("face card", 12, 3),
-                ])
-                prompt = (
-                    f"\\text{{One card is drawn from a standard 52-card deck. "
-                    f"What is the probability of drawing a {suit} or a {rank_label}?}}"
-                )
-                probability = Fraction(13 + rank_total - overlap, 52)
-                text = f"P({suit} or {rank_label})"
-            else:
-                n_max = random.choice([12, 15, 18, 20])
-                a_div, b_div = random.choice([(2, 3), (2, 5), (3, 4), (3, 5)])
-                favorable = sum(
-                    1 for k in range(1, n_max + 1) if k % a_div == 0 or k % b_div == 0
-                )
-                prompt = (
-                    f"\\text{{An integer is chosen at random from 1 to {n_max}. "
-                    f"What is the probability that it is divisible by {a_div} or divisible by {b_div}?}}"
-                )
-                probability = Fraction(favorable, n_max)
-                text = f"P(div by {a_div} or {b_div})"
+            suit = random.choice(["heart", "diamond", "club", "spade"])
+            rank_label, rank_total, overlap = random.choice([
+                ("king", 4, 1),
+                ("queen", 4, 1),
+                ("ace", 4, 1),
+                ("face card", 12, 3),
+            ])
+            article = "an" if rank_label == "ace" else "a"
+            prompt = (
+                f"\\text{{One card is drawn from a standard 52-card deck. "
+                f"What is the probability of drawing a {suit} or {article} {rank_label}?}}"
+            )
+            return prompt, f"P({suit} or {rank_label})", Fraction(13 + rank_total - overlap, 52)
         else:
-            if random.choice([True, False]):
-                total = random.choice([24, 30, 36, 40, 48, 50])
-                both = random.randint(3, total // 4)
-                only_a = random.randint(4, total // 3)
-                only_b = random.randint(4, total // 3)
-                while only_a + only_b + both >= total:
-                    only_a = max(2, only_a - 1)
-                    only_b = max(2, only_b - 1)
-                count_a = only_a + both
-                count_b = only_b + both
-                ask_neither = random.choice([True, False])
-                if ask_neither:
-                    prompt = (
-                        f"\\text{{In a class of {total} students, {count_a} play soccer, "
-                        f"{count_b} play basketball, and {both} play both sports. "
-                        f"If one student is selected at random, what is the probability they play neither sport?}}"
-                    )
-                    probability = Fraction(total - (count_a + count_b - both), total)
-                    text = "P(neither)"
-                else:
-                    prompt = (
-                        f"\\text{{In a class of {total} students, {count_a} play soccer, "
-                        f"{count_b} play basketball, and {both} play both sports. "
-                        f"If one student is selected at random, what is the probability they play soccer or basketball?}}"
-                    )
-                    probability = Fraction(count_a + count_b - both, total)
-                    text = "P(soccer or basketball)"
-            else:
-                n_max = random.choice([24, 30, 36, 40, 48])
-                a_div, b_div = random.choice([(2, 3), (3, 4), (3, 5), (4, 6)])
-                favorable = sum(
-                    1 for k in range(1, n_max + 1) if k % a_div == 0 or k % b_div == 0
+            total = random.choice([24, 30, 36, 40, 48, 50])
+            both = random.randint(3, total // 4)
+            only_a = random.randint(4, total // 3)
+            only_b = random.randint(4, total // 3)
+            while only_a + only_b + both >= total:
+                only_a = max(2, only_a - 1)
+                only_b = max(2, only_b - 1)
+            count_a = only_a + both
+            count_b = only_b + both
+            ask_neither = random.choice([True, False])
+            if ask_neither:
+                prompt = (
+                    f"\\text{{In a class of {total} students, {count_a} play soccer, "
+                    f"{count_b} play basketball, and {both} play both sports. "
+                    f"If one student is selected at random, what is the probability they play neither sport?}}"
                 )
-                if random.choice([True, False]):
-                    prompt = (
-                        f"\\text{{An integer is chosen at random from 1 to {n_max}. "
-                        f"What is the probability that it is a multiple of {a_div} or a multiple of {b_div}?}}"
-                    )
-                    probability = Fraction(favorable, n_max)
-                    text = f"P(mult {a_div} or {b_div})"
-                else:
-                    prompt = (
-                        f"\\text{{An integer is chosen at random from 1 to {n_max}. "
-                        f"What is the probability that it is neither a multiple of {a_div} nor a multiple of {b_div}?}}"
-                    )
-                    probability = Fraction(n_max - favorable, n_max)
-                    text = f"P(neither mult {a_div} nor {b_div})"
-        answer = _format_probability(probability, settings) if include_answer else None
-        return prompt, text, answer
+                return prompt, "P(neither)", Fraction(total - (count_a + count_b - both), total)
+            else:
+                prompt = (
+                    f"\\text{{In a class of {total} students, {count_a} play soccer, "
+                    f"{count_b} play basketball, and {both} play both sports. "
+                    f"If one student is selected at random, what is the probability they play soccer or basketball?}}"
+                )
+                return prompt, "P(soccer or basketball)", Fraction(count_a + count_b - both, total)

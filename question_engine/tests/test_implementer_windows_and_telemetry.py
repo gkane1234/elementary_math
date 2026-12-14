@@ -165,6 +165,18 @@ class TestImplementerWindowsAndTelemetry(unittest.TestCase):
                 ],
             )
 
+            # Blind per-round reviewer salt overrides commit_sha without truncation
+            blind1 = self.mod._make_blind_reviewer_salt(1)
+            blind2 = self.mod._make_blind_reviewer_salt(2)
+            self.assertTrue(blind1.startswith("rev-r1-"))
+            self.assertTrue(blind2.startswith("rev-r2-"))
+            self.assertNotEqual(blind1, blind2)
+            cmd3, uses_strict3 = self.mod._build_ci_samples_cmd(
+                "python", ws, ["g6_ratios"], commit_sha="abcdef1234567890", seed_salt=blind1
+            )
+            self.assertTrue(uses_strict3)
+            self.assertEqual(cmd3[-2:], ["--seed-salt", blind1])
+
     def test_telemetry_state_and_runs_jsonl_roundtrip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)

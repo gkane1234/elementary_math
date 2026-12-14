@@ -50,7 +50,14 @@ class TestQualityQueueScanner(unittest.TestCase):
                 return [_FakeQ(prompt_latex="2x + 1 = 5", answer_latex="x = 2")]
             if tid == "geo_missing_fig":
                 return [_FakeQ(prompt_latex=f"r = {d + seed}", answer_latex=f"{2 * (d + seed)}")]
-            return [_FakeQ(prompt_latex=f"{seed}x + {d} = 10", answer_latex=f"{10 - d}")]
+            # Genuinely varied healthy topic across D bands
+            if d < 5:
+                return [_FakeQ(prompt_latex=f"x + {seed % 9 + 1} = {10 + d}", answer_latex=f"{10 + d - (seed % 9 + 1)}")]
+            if d < 12:
+                return [_FakeQ(prompt_latex=f"{seed % 5 + 2}x - {d} = {seed % 7 + 3}", answer_latex=f"{d}")]
+            if d < 20:
+                return [_FakeQ(prompt_latex=f"{seed % 4 + 2}(x + {d}) = {seed % 9 + 1}", answer_latex=f"{d}")]
+            return [_FakeQ(prompt_latex=rf"\frac{{x + {d}}}{{{seed % 5 + 2}}} = {seed % 7 + 1}", answer_latex=f"{d}")]
 
         def fake_effort(_tid: str, prompt: str, _ans: str) -> tuple[float, dict[str, Any]]:
             return (float(len(prompt)), {})
@@ -86,6 +93,57 @@ class TestQualityQueueScanner(unittest.TestCase):
         self.assertEqual(second["generator"], "fig_gen")
         self.assertEqual(second["effort_tier"], 4.0)
         self.assertGreater(top["leverage"], second["leverage"])
+
+    def test_madlib_collapse_and_cross_d_overlap_flagged_while_visual_topics_exempt(self) -> None:
+        entries = [
+            _Entry("a2_madlib", "Madlib Prob", "madlib_gen", "prob"),
+            _Entry("geo_visual", "Visual Area", "vis_gen", "geo"),
+        ]
+
+        def fake_gen(tid: str, settings: dict[str, Any]) -> list[_FakeQ]:
+            d = int(settings["difficulty"])
+            seed = int(settings["seed"])
+            if tid == "a2_madlib":
+                a = 2 + (seed % 7) + (d // 10)
+                b = 3 + ((seed // 7) % 5)
+                return [
+                    _FakeQ(
+                        prompt_latex=rf"\text{{A bag contains {a} gold coins and {b} silver coins. Find the probability.}}",
+                        answer_latex=rf"\frac{{{a}}}{{{a + b}}}",
+                    )
+                ]
+            return [
+                _FakeQ(
+                    prompt_latex=r"\text{Find the area of the shaded triangle shown in the diagram.}",
+                    answer_latex=f"{(seed % 10) + d}",
+                    metadata={"diagram_svg": f"<svg data-d='{d}' data-s='{seed}'/>"},
+                )
+            ]
+
+        report = quality_queue.run_quality_scan(
+            entries=entries,
+            difficulties=None,
+            jitter_d=True,
+            num_seeds=4,
+            seed_salt="madlib-test-salt",
+            generate_fn=fake_gen,
+            effort_fn=lambda _t, _p, a: (float(len(a)), {}),
+            topic_fit_fn=lambda *_a, **_kw: _FakeTF("PASS"),
+            visual_sig_fn=lambda m: (m or {}).get("diagram_svg", ""),
+        )
+
+        # Stratified jittered D ladder matches STRATIFIED_D_BANDS
+        self.assertEqual(len(report["difficulties"]), len(quality_queue.STRATIFIED_D_BANDS))
+        for val, (lo, hi) in zip(report["difficulties"], quality_queue.STRATIFIED_D_BANDS):
+            self.assertGreaterEqual(val, lo)
+            self.assertLessEqual(val, hi)
+
+        by_tid = {t["type_id"]: t for t in report["topics"]}
+        self.assertIn("madlib_collapse", by_tid["a2_madlib"]["defects"])
+        self.assertIn("cross_d_skeleton_overlap", by_tid["a2_madlib"]["defects"])
+        # Visual diagram topic with varying SVG must NOT be flagged as madlib_collapse
+        self.assertNotIn("madlib_collapse", by_tid["geo_visual"]["defects"])
+        self.assertNotIn("cross_d_skeleton_overlap", by_tid["geo_visual"]["defects"])
 
     def test_crashing_effort_scorer_is_recorded_without_aborting_scan(self) -> None:
         entries = [_Entry("a2_perm", "Permutations", "perm_gen", "prob")]

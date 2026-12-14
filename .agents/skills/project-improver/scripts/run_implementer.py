@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import time
+import uuid
 
 # ---------------------------------------------------------------------------
 # Testable helpers (safe to import outside run_workflow)
@@ -207,7 +208,12 @@ def _link_node_modules(root_nm, target_nm, *, is_windows=None):
         return False
 
 
-def _build_ci_samples_cmd(python_bin, ws_dir, sample_types, commit_sha=""):
+def _make_blind_reviewer_salt(round_num=1):
+    """Generate a fresh per-round Reviewer audit salt unknown to the Coder at coding time."""
+    return f"rev-r{int(round_num)}-{uuid.uuid4().hex[:10]}"
+
+
+def _build_ci_samples_cmd(python_bin, ws_dir, sample_types, commit_sha="", *, seed_salt=""):
     """Build command for scripts/ci_pr_samples.py, auto-enabling --strict & --seed-salt when supported."""
     script_path = Path(ws_dir) / "scripts" / "ci_pr_samples.py"
     cmd = [python_bin, "scripts/ci_pr_samples.py", "--types", ",".join(sample_types)]
@@ -219,8 +225,9 @@ def _build_ci_samples_cmd(python_bin, ws_dir, sample_types, commit_sha=""):
     if "--strict" in src:
         cmd.append("--strict")
         uses_strict = True
-    if commit_sha and "--seed-salt" in src:
-        cmd.extend(["--seed-salt", str(commit_sha)[:12]])
+    resolved_salt = str(seed_salt).strip() if seed_salt else (str(commit_sha)[:12] if commit_sha else "")
+    if resolved_salt and "--seed-salt" in src:
+        cmd.extend(["--seed-salt", resolved_salt])
     return cmd, uses_strict
 
 
@@ -928,12 +935,14 @@ Re-run the required deterministic checks for `{item_kind}`, commit your fixes on
             run_py = (item_kind == "generation" or touches_py) and bool(py_tests)
             samples_cmd = None
             uses_strict = False
+            reviewer_salt = _make_blind_reviewer_salt(round_num)
             if sample_types:
                 samples_cmd, uses_strict = _build_ci_samples_cmd(
                     python_bin,
                     ws_dir,
                     sample_types,
                     commit_sha=coder_out.get("commit_sha", ""),
+                    seed_salt=reviewer_salt,
                 )
 
             py_res = None
@@ -1162,7 +1171,7 @@ You have NEVER seen the Coder's explanation — judge strictly from the backlog 
 {last_verify_summary}
 ```
 
-== DETERMINISTIC GENERATED SAMPLES (STRATIFIED JITTERED D LADDER, 5 DRAWS/D) ==
+== DETERMINISTIC GENERATED SAMPLES (BLIND REVIEWER SALT: {reviewer_salt} | STRATIFIED JITTERED D, 5 DRAWS/D) ==
 {samples_md}
 
 == YOUR VERIFICATION CHECKLIST (all must pass for verdict="PASS") ==
@@ -1188,6 +1197,7 @@ Return your structured verdict JSON via `finish`. Be strict and specific: if any
             round_record = {
                 "round": round_num,
                 "commit_sha": coder_out["commit_sha"],
+                "reviewer_seed_salt": reviewer_salt,
                 "deterministic_ok": det_ok,
                 "samples_ok": samples_ok,
                 "verdict": review["verdict"],

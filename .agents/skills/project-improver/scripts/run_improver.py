@@ -352,7 +352,7 @@ Steps:
 2. Inspect generator `{gen_key}` and its catalog/preset wiring for the affected `type_id`s.
 3. Make a clean structural fix that eliminates the flagged defects while preserving textbook familiarity, prerequisite boundaries, and smooth difficulty progression. Avoid brittle `if d < 5/10/15/20` step cutoffs and cloned madlib templates—use `question_engine.frameworks.form_selector` (`FormSpec`, `ModifierSpec`, `split_difficulty_budget`, `select_form`, `resolve_skill_policy`, `resolve_rng`) for smooth overlapping soft-D selection and `question_engine.word_problems.contexts` (`pick_context`) to decouple word-problem settings from math structures. For symbolic/algebraic/trig/precalc/calc math, construct and verify answers with SymPy (`question_engine/verification/cas.py`: `to_latex`, `assert_equivalent`, `assert_equation_solutions`, `assert_no_common_integer_root`, `expr_complexity`, etc.). For pure exact integer/`Fraction` math, keep exact Python arithmetic and verify mathematically in the regression test.
 4. Add a targeted regression test under `question_engine/tests/` using `question_engine.verification.cas` assertions (mathematical correctness, non-grid D scaling, same-D variety, and overlap gating) and run it with `PYTHONPATH=. "{python_bin}" -m pytest <test_file> -q --tb=short` (or `-m unittest`).
-5. Sanity-check live output with `PYTHONPATH=. "{python_bin}" scripts/ci_pr_samples.py --types {','.join(sample_types)} --strict`. If all topics for `{gen_key}` are SymPy-verified, update `{gen_key}` to `"status": "cas_verified"` (and `uses_sympy_in_source` / `notes`) in `question_engine/verification/sympy_ledger.json`.
+5. Sanity-check live output with `PYTHONPATH=. "{python_bin}" scripts/ci_pr_samples.py --types {','.join(sample_types)} --strict` (note: the Independent Reviewer will grade on a separate blind stratified D ladder and rotating seeds unknown to you, so ensure smooth continuous D behavior across all `0..25`). If all topics for `{gen_key}` are SymPy-verified, update `{gen_key}` to `"status": "cas_verified"` (and `uses_sympy_in_source` / `notes`) in `question_engine/verification/sympy_ledger.json`.
 6. If you solve a genuinely new reusable defect pattern not in `.agents/skills/project-improver/FIX_PLAYBOOK.md`, optionally append a concise entry there. Commit cleanly on `{branch_name}` (`git status` must be clean). Do NOT push or open a PR.
 7. Return `workspace_dir`, `branch`, `commit_sha`, `changed_files`, `targeted_test_paths`, `sample_types`, and `requires_wholesale_rewrite`."""
 
@@ -465,8 +465,13 @@ Re-run your tests and strict sample checks, commit cleanly on `{branch_name}` (d
                 has_pytest_cache = True
                 return rc, out, err
 
+            reviewer_salt = ri._make_blind_reviewer_salt(round_num)
             samples_cmd, _ = ri._build_ci_samples_cmd(
-                python_bin, ws_dir, merged_sample_types, commit_sha=coder_out.get("commit_sha", "")
+                python_bin,
+                ws_dir,
+                merged_sample_types,
+                commit_sha=coder_out.get("commit_sha", ""),
+                seed_salt=reviewer_salt,
             )
 
             tmp_after = Path(tempfile.gettempdir()) / f"topic_quality_improver_after_{os.getpid()}_{round_num}.json"
@@ -602,7 +607,7 @@ You have NEVER seen the Coder's explanation — judge strictly from the target d
 {last_verify_summary}
 ```
 
-== DETERMINISTIC GENERATED SAMPLES (STRATIFIED JITTERED D LADDER, 5 DRAWS/D) ==
+== DETERMINISTIC GENERATED SAMPLES (BLIND REVIEWER SALT: {reviewer_salt} | STRATIFIED JITTERED D, 5 DRAWS/D) ==
 {last_samples_md}
 
 == CHECKLIST (all must pass for verdict="PASS") ==
@@ -627,6 +632,7 @@ Return structured verdict JSON via `finish`."""
                 {
                     "round": round_num,
                     "commit_sha": coder_out["commit_sha"],
+                    "reviewer_seed_salt": reviewer_salt,
                     "deterministic_ok": True,
                     "samples_ok": True,
                     "defect_delta": last_delta,

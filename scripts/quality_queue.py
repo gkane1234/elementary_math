@@ -36,6 +36,12 @@ if str(ROOT) not in sys.path:
 
 DEFAULT_OUT_PATH = ROOT / "scripts" / "output" / "quality_queue.json"
 DEFAULT_DIFFICULTIES: tuple[int, ...] = (0, 6, 15, 25)
+STRATIFIED_D_BANDS: tuple[tuple[int, int], ...] = (
+    (0, 2),
+    (5, 8),
+    (12, 16),
+    (22, 25),
+)
 DEFAULT_NUM_SEEDS = 4
 
 DEFECT_WEIGHTS: dict[str, int] = {
@@ -44,6 +50,8 @@ DEFECT_WEIGHTS: dict[str, int] = {
     "chapter_collision": 5,
     "topic_fit_fail": 5,
     "missing_diagram": 5,
+    "madlib_collapse": 4,
+    "cross_d_skeleton_overlap": 3,
     "low_variety": 3,
     "flat_effort": 3,
     "nondeterministic_seed": 3,
@@ -52,6 +60,7 @@ DEFECT_WEIGHTS: dict[str, int] = {
 _CTRL_CHARS = ("\t", "\x08", "\x0c", "\r")
 _LEFT_RE = re.compile(r"\\left(?![A-Za-z])")
 _RIGHT_RE = re.compile(r"\\right(?![A-Za-z])")
+_WORD_RE = re.compile(r"[A-Za-z]{2,}")
 
 
 def _utc_iso() -> str:
@@ -77,6 +86,31 @@ def resolve_seed_salt(seed_salt: str = "", *, cwd: Path | None = None) -> str:
     except (OSError, subprocess.SubprocessError):
         pass
     return "queue-default"
+
+
+def derive_difficulties(
+    seed_salt: str,
+    bands: tuple[tuple[int, int], ...] = STRATIFIED_D_BANDS,
+) -> tuple[int, ...]:
+    """Derive a deterministic stratified jittered D ladder from ``seed_salt``."""
+    if not seed_salt:
+        return DEFAULT_DIFFICULTIES
+    out: list[int] = []
+    for idx, (lo, hi) in enumerate(bands):
+        span = max(1, hi - lo + 1)
+        digest = hashlib.sha256(f"{seed_salt}:queue_d_band:{idx}".encode("utf-8")).digest()
+        out.append(lo + (int.from_bytes(digest[:4], "big") % span))
+    return tuple(out)
+
+
+def _is_prose_prompt(prompt: str) -> bool:
+    """Return True when a prompt contains narrative/prose wording (not pure symbolic math)."""
+    if r"\text{" in prompt or r"\textrm{" in prompt:
+        # Exclude tiny connectors like \text{ and } or \text{ or } inside symbolic expressions
+        text_blocks = re.findall(r"\\text(?:rm)?\{([^}]*)\}", prompt)
+        words = _WORD_RE.findall(" ".join(text_blocks))
+        return len(words) >= 6
+    return len(_WORD_RE.findall(prompt)) >= 6
 
 
 def derive_seeds(seed_salt: str, type_id: str, difficulty: int, count: int) -> tuple[int, ...]:
@@ -181,7 +215,7 @@ def _format_backlog_snippet(gen_entry: dict[str, Any]) -> str:
             f"  - **Problem:** Live quality scan flagged `{gen_key}` (leverage `{gen_entry['leverage']}`, score `{gen_entry['total_defect_score']}` / effort `{gen_entry['effort_tier']}`): {', '.join(details)}.",
             f"  - **Scope:** Generator `{gen_key}` and its preset/catalog wiring ({', '.join(f'`{t}`' for t in sample_types)}). Keep changes small and localized; do not wholesale-rewrite unrelated generators.",
             "  - **Acceptance criteria:**",
-            f"    - Resolve the flagged defects ({defect_summary}) across `D = 0, 5, 10, 15, 20, 25` across rotating seeds.",
+            f"    - Resolve the flagged defects ({defect_summary}) across arbitrary continuous D (`0..25`) and rotating seeds (avoiding brittle step cutoffs or madlib templates).",
             "    - Add a targeted regression test under `question_engine/tests/`.",
             f"    - Verify cleanly with `scripts/ci_pr_samples.py --types {sample_str} --strict`.",
             f"    - Include `<!-- sample-types: {sample_str} -->` in the draft PR description.",
@@ -210,7 +244,8 @@ def compute_effort_tier(
 def run_quality_scan(
     *,
     entries: list[Any] | None = None,
-    difficulties: tuple[int, ...] = DEFAULT_DIFFICULTIES,
+    difficulties: tuple[int, ...] | None = None,
+    jitter_d: bool = True,
     num_seeds: int = DEFAULT_NUM_SEEDS,
     seed_salt: str = "",
     generate_fn: Any | None = None,
@@ -221,6 +256,8 @@ def run_quality_scan(
     catalog_backed_ids: set[str] | None = None,
 ) -> dict[str, Any]:
     """Scan catalog entries, detect defects, and rank shared generators by leverage."""
+    from scripts.ci_pr_samples import prompt_skeleton
+
     if (
         entries is None
         or generate_fn is None
@@ -261,9 +298,14 @@ def run_quality_scan(
     cat_backed = _load_form_catalog_members() if catalog_backed_ids is None else set(catalog_backed_ids)
     salt = resolve_seed_salt(seed_salt)
 
-    d_low = min(difficulties)
-    d_high = max(difficulties)
-    repro_target_d = 6 if 6 in difficulties else difficulties[0]
+    if difficulties is None:
+        resolved_diffs = derive_difficulties(salt) if jitter_d else DEFAULT_DIFFICULTIES
+    else:
+        resolved_diffs = tuple(int(d) for d in difficulties)
+
+    d_low = min(resolved_diffs)
+    d_high = max(resolved_diffs)
+    repro_target_d = resolved_diffs[1] if len(resolved_diffs) > 1 else resolved_diffs[0]
 
     topic_records: dict[str, dict[str, Any]] = {}
     chapter_sig_owners: dict[tuple[str, str], dict[bytes, set[str]]] = defaultdict(
@@ -296,14 +338,21 @@ def run_quality_scan(
                 has_crash_or_invalid = False
                 has_stuck_pool = False
                 has_low_variety = False
+                has_madlib_collapse = False
+                has_cross_d_overlap = False
                 any_visual = False
                 efforts: list[float] = []
                 efforts_d_seen: set[int] = set()
+                skeletons_by_d: dict[int, set[str]] = {}
+                visual_varied_by_d: dict[int, bool] = {}
 
-                for d in difficulties:
+                for d in resolved_diffs:
                     tier = "easy" if d == d_low else ("hard" if d == d_high else "medium")
                     seeds = derive_seeds(salt, tid, d, num_seeds)
                     d_sigs: set[bytes] = set()
+                    d_skeletons: set[str] = set()
+                    d_visuals: set[str] = set()
+                    d_prose_count = 0
                     d_valid = 0
 
                     for s_idx, seed in enumerate(seeds):
@@ -330,6 +379,7 @@ def run_quality_scan(
                         vis = visual_sig_fn(getattr(q, "metadata", None))
                         if vis:
                             any_visual = True
+                            d_visuals.add(vis)
                         sig_hash = _sig_digest(prompt, answer, vis)
 
                         # Re-run the first salted draw at repro_target_d once (saves 600+ draws vs fixed pair)
@@ -366,8 +416,11 @@ def run_quality_scan(
 
                         if prompt:
                             d_sigs.add(sig_hash)
+                            d_skeletons.add(prompt_skeleton(prompt))
+                            if _is_prose_prompt(prompt):
+                                d_prose_count += 1
                             d_valid += 1
-                            if d >= 6:
+                            if d >= 5:
                                 chapter_sig_owners[(course, category)][sig_hash].add(tid)
 
                         try:
@@ -380,12 +433,44 @@ def run_quality_scan(
                             efforts.append(float(eff_val))
                             efforts_d_seen.add(int(d))
 
-                    if d_valid >= 3 and d >= 6 and len(d_sigs) == 1:
+                    is_visual_varied = len(d_visuals) >= max(2, d_valid - 1) if d_valid >= 2 else False
+                    if d_valid > 0:
+                        skeletons_by_d[d] = d_skeletons
+                        visual_varied_by_d[d] = is_visual_varied
+
+                    if d_valid >= 3 and d >= 5 and len(d_sigs) == 1:
                         has_stuck_pool = True
                         details.append(f"D={d} stuck on 1 identical draw across {d_valid} seeds")
-                    elif d_valid >= 4 and d >= 15 and len(d_sigs) < 3:
+                    elif d_valid >= 4 and d >= 12 and len(d_sigs) < 3:
                         has_low_variety = True
                         details.append(f"D={d} low variety ({len(d_sigs)}/{d_valid} distinct draws)")
+
+                    if (
+                        not is_visual_varied
+                        and d >= 10
+                        and d_valid >= 4
+                        and len(d_sigs) > 1
+                        and len(d_skeletons) == 1
+                        and d_prose_count >= max(2, d_valid // 2)
+                    ):
+                        has_madlib_collapse = True
+                        details.append(
+                            f"D={d} madlib skeleton collapse (1/{d_valid} distinct prose templates)"
+                        )
+
+                # Cross-D identical single-skeleton check (catches numbers-only scaling across adjacent D)
+                for d_prev, d_curr in zip(resolved_diffs, resolved_diffs[1:]):
+                    if d_prev < 5:
+                        continue
+                    if visual_varied_by_d.get(d_prev) or visual_varied_by_d.get(d_curr):
+                        continue
+                    sk_prev = skeletons_by_d.get(d_prev)
+                    sk_curr = skeletons_by_d.get(d_curr)
+                    if sk_prev and sk_curr and sk_prev == sk_curr and len(sk_curr) == 1:
+                        has_cross_d_overlap = True
+                        details.append(
+                            f"D={d_prev} and D={d_curr} collapse to identical single prompt skeleton"
+                        )
 
                 if has_crash_or_invalid:
                     defects.append("crash_or_invalid")
@@ -413,6 +498,10 @@ def run_quality_scan(
                         defects.append("crash_or_invalid")
                     details.append(f"topic_fit raised {type(exc).__name__}: {exc}")
 
+                if has_madlib_collapse and "stuck_pool" not in defects:
+                    defects.append("madlib_collapse")
+                if has_cross_d_overlap and "stuck_pool" not in defects:
+                    defects.append("cross_d_skeleton_overlap")
                 if has_low_variety and "stuck_pool" not in defects:
                     defects.append("low_variety")
 
@@ -512,7 +601,7 @@ def run_quality_scan(
     return {
         "generated_at": _utc_iso(),
         "seed_salt": salt,
-        "difficulties": list(difficulties),
+        "difficulties": list(resolved_diffs),
         "num_seeds": num_seeds,
         "total_ready_types_scanned": total_scanned,
         "healthy_types_count": healthy_count,
@@ -534,7 +623,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--types", default="", help="Optional comma-separated type_ids.")
     parser.add_argument("--prefix", default="", help="Optional type_id prefix filter (e.g. g6_, calc_).")
     parser.add_argument("--limit", type=int, default=0, help="Optional cap on number of types scanned.")
-    parser.add_argument("--difficulties", default="0,6,15,25")
+    parser.add_argument(
+        "--difficulties",
+        default="",
+        help="Optional explicit comma-separated D values (default: stratified jittered D derived from --seed-salt).",
+    )
+    parser.add_argument(
+        "--fixed-d",
+        action="store_true",
+        help="Disable stratified D jitter and use legacy fixed D = 0,6,15,25.",
+    )
     parser.add_argument("--num-seeds", type=int, default=DEFAULT_NUM_SEEDS)
     parser.add_argument("--seed-salt", default="")
     parser.add_argument("--top", type=int, default=15, help="Top generators to print.")
@@ -568,10 +666,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.limit > 0:
         selected = selected[: args.limit]
 
-    diffs = tuple(int(x.strip()) for x in args.difficulties.split(",") if x.strip())
+    diffs: tuple[int, ...] | None
+    if args.difficulties.strip():
+        diffs = tuple(int(x.strip()) for x in args.difficulties.split(",") if x.strip())
+        use_jitter = False
+    elif args.fixed_d:
+        diffs = DEFAULT_DIFFICULTIES
+        use_jitter = False
+    else:
+        diffs = None
+        use_jitter = True
+
     report = run_quality_scan(
         entries=selected,
         difficulties=diffs,
+        jitter_d=use_jitter,
         num_seeds=max(2, args.num_seeds),
         seed_salt=args.seed_salt,
     )
@@ -589,7 +698,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(
             f"Scanned {report['total_ready_types_scanned']} Ready types across "
-            f"{report['total_generators_scanned']} generators (salt={report['seed_salt']}): "
+            f"{report['total_generators_scanned']} generators "
+            f"(salt={report['seed_salt']}, D={report['difficulties']}): "
             f"{report['healthy_types_count']} clean ({report['health_pct']}%), "
             f"{report['flagged_types_count']} flagged."
         )

@@ -2409,19 +2409,22 @@ _A2_RAD_SIMP = {
         "radicand_min": 18,
         "radicand_max": 120,
         "require_simplifiable": True,
-        "radical_index": 2,
+        "allow_higher_roots": True,
     },
     "medium": {
-        "radicand_min": 50,
+        "radicand_min": 36,
         "radicand_max": 250,
         "require_simplifiable": True,
-        "radical_index": 2,
+        "allow_higher_roots": True,
+        "allow_variables": True,
     },
     "hard": {
-        "radicand_min": 120,
+        "radicand_min": 64,
         "radicand_max": 500,
         "require_simplifiable": True,
-        "radical_index": 2,
+        "allow_higher_roots": True,
+        "allow_variables": True,
+        "allow_quotients": True,
     },
 }
 GENERATOR_DIFFICULTY_PRESETS[

@@ -2035,32 +2035,111 @@ def effort_poly_long_division(prompt: str, answer: str) -> tuple[float, dict]:
 
 
 def effort_radical_simplification(prompt: str, answer: str) -> tuple[float, dict]:
-    """Simplify √n — perfect-square factor size (EA2e §9.1–9.2)."""
-    e, feats = effort_squares_roots(prompt, answer)
-    feats["skill"] = "simplify"
-    m = re.search(r"sqrt\{(\d+)\}", prompt) or re.search(r"sqrt\((\d+)\)", prompt)
-    if m:
-        rad = int(m.group(1))
-        feats["radicand"] = rad
-        # Larger extractable squares → more bookkeeping.
-        sq = max(
-            (s for s in (4, 9, 16, 25, 36, 49, 64, 81, 100) if rad % s == 0 and s < rad),
-            default=1,
-        )
-        feats["outer_sq"] = sq
-        if sq >= 36:
-            e += 3.0
-        elif sq >= 16:
-            e += 2.0
-        elif sq >= 4:
-            e += 1.0
-        if rad >= 200:
-            e += 1.5
-        if rad >= 500:
-            e += 1.5
-    if re.search(r"sqrt\[\d+\]", prompt) or re.search(r"\\sqrt\[\d+\]", prompt):
-        e += 4.0
+    """Simplify radicals — outer coeff, fractions, variables, index, and radicand factors."""
+    feats: dict[str, Any] = {"skill": "simplify"}
+    p = (prompt or "").strip()
+    idx_m = re.search(r"sqrt\[(\d+)\]", p)
+    idx = int(idx_m.group(1)) if idx_m else 2
+    feats["index"] = idx
+
+    e = 4.5
+    if idx >= 4:
+        e += 4.5
         feats["higher_index"] = True
+    elif idx == 3:
+        e += 3.0
+        feats["higher_index"] = True
+
+    # Inspect integer radicand inside \sqrt{...} or \sqrt[n]{...} (if present).
+    rad_m = (
+        re.search(r"sqrt(?:\[\d+\])?\{\s*\\frac\{(-?\d+)", p)
+        or re.search(r"sqrt(?:\[\d+\])?\{\s*(-?\d+)", p)
+        or re.search(r"sqrt\((\d+)\)", p)
+    )
+    if rad_m:
+        rad = abs(int(rad_m.group(1)))
+        feats["radicand"] = rad
+        if int(rad_m.group(1)) < 0:
+            e += 1.5
+            feats["negative_radicand"] = True
+        if idx == 2:
+            sq = max(
+                (s for s in (4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144) if rad % s == 0 and s < rad),
+                default=1,
+            )
+            feats["outer_sq"] = sq
+            if sq >= 36:
+                e += 3.0
+            elif sq >= 16:
+                e += 2.0
+            elif sq >= 4:
+                e += 1.0
+            if rad >= 120:
+                e += 1.0
+            if rad >= 250:
+                e += 1.5
+
+    # Outer coefficient / fraction wrapper outside the radical.
+    sqrt_pos = p.find(r"\sqrt")
+    prefix = p[:sqrt_pos] if sqrt_pos > 0 else ""
+    if re.search(r"\\frac\{[^}]*\}\{[^}]*\}$", prefix.strip()):
+        e += 3.0
+        feats["outer_frac_coeff"] = True
+    elif re.search(r"\\frac\{", prefix):
+        e += 3.0
+        feats["outer_fraction_wrapper"] = True
+    elif re.search(r"\d", prefix):
+        e += 1.5
+        feats["outer_coeff"] = True
+
+    # Fraction inside the radical (quotient property + optional denominator rationalization).
+    rad_body = p[sqrt_pos:] if sqrt_pos >= 0 else p
+    frac_pos = rad_body.find(r"\frac{")
+    if frac_pos != -1:
+        e += 3.5
+        feats["inner_fraction"] = True
+
+        def _extract_braced(s: str, start: int) -> tuple[str, int]:
+            if start >= len(s) or s[start] != "{":
+                return "", start
+            depth = 0
+            for pos in range(start, len(s)):
+                if s[pos] == "{":
+                    depth += 1
+                elif s[pos] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        return s[start + 1 : pos], pos + 1
+            return s[start + 1 :], len(s)
+
+        _num_txt, next_pos = _extract_braced(rad_body, frac_pos + len(r"\frac"))
+        den_txt, _ = _extract_braced(rad_body, next_pos)
+        den_num_m = re.search(r"(\d+)", den_txt)
+        needs_rat = False
+        if den_num_m:
+            den_int = int(den_num_m.group(1))
+            root = round(den_int ** (1.0 / idx))
+            if not any(cand**idx == den_int for cand in (max(0, root - 1), root, root + 1)):
+                needs_rat = True
+        den_var_m = re.search(r"[xy](?:\^\{(\d+)\})?", den_txt)
+        if den_var_m:
+            den_exp = int(den_var_m.group(1)) if den_var_m.group(1) else 1
+            if den_exp % idx != 0:
+                needs_rat = True
+        if needs_rat:
+            e += 2.0
+            feats["rationalize_den"] = True
+
+    # Variable powers under the radical (ignore trailing domain note "(x, y > 0)").
+    expr_only = re.split(r"\\;\s*\(", rad_body, maxsplit=1)[0]
+    var_names = sorted(set(re.findall(r"[xy]", expr_only)))
+    if var_names:
+        feats["n_vars"] = len(var_names)
+        e += 2.0 * len(var_names)
+        exps = [int(x) for x in re.findall(r"[xy]\^\{(\d+)\}", expr_only)]
+        if exps and max(exps) >= 5:
+            e += 1.0
+
     return round(min(e, 25.0), 1), feats
 
 
@@ -3557,11 +3636,8 @@ register_effort_scorer(
 )
 
 # Geo review radical leaves share PA/A1 radical scorers where present.
-for _geo_rad_tid in (
-    "geo_review_simplifying_square_roots",
-    "geo_review_adding_and_subtracting_square_roots",
-):
-    register_effort_scorer(_geo_rad_tid, effort_squares_roots)
+register_effort_scorer("geo_review_simplifying_square_roots", effort_radical_simplification)
+register_effort_scorer("geo_review_adding_and_subtracting_square_roots", effort_squares_roots)
 
 register_effort_scorer("geo_review_multi_step_equations", effort_equations)
 

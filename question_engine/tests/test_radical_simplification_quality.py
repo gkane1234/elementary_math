@@ -15,6 +15,8 @@ from question_engine.ml.effort import score_effort
 from question_engine.types.algebra_1.radical_expressions.radical_simplification import (
     RadicalSpec,
     _factor_nth_power,
+    prime_factor_exponents,
+    render_answer_latex,
     simplify_radical_spec,
 )
 from question_engine.verification.cas import assert_equivalent, assert_reduced_rational
@@ -59,14 +61,14 @@ def _simplified_to_sympy(spec: RadicalSpec) -> sp.Expr:
     return sp.Rational(simp.out_num, simp.out_den) * outer_vars * rad_expr
 
 
-def _answer_latex_to_sympy(answer_latex: str, *, even_index: bool, has_qy: bool) -> sp.Expr:
+def _answer_latex_to_sympy(answer_latex: str, *, even_prompt: bool, has_qy: bool) -> sp.Expr:
     """Parse canonical answer_latex independently to verify rendered string matches SymPy."""
     s = answer_latex.strip()
     sign = -1 if s.startswith("-") else 1
     if sign == -1:
         s = s[1:].strip()
 
-    if even_index:
+    if even_prompt:
         x = sp.Symbol("x", positive=True)
         y = sp.Symbol("y", positive=True)
     else:
@@ -102,7 +104,6 @@ def _answer_latex_to_sympy(answer_latex: str, *, even_index: bool, has_qy: bool)
         return _parse_mono(prefix) * rad_expr
 
     if s.startswith(r"\frac{"):
-        # Extract top-level \frac{num}{den} using brace matching.
         depth = 0
         split_idx = -1
         for i in range(len(r"\frac"), len(s)):
@@ -123,6 +124,29 @@ def _answer_latex_to_sympy(answer_latex: str, *, even_index: bool, has_qy: bool)
     return sign * expr
 
 
+def test_radical_index_reduction_and_var_cancellation() -> None:
+    cases = [
+        (RadicalSpec(index=4, a=64, px=6), r"2x\sqrt{2x}"),
+        (RadicalSpec(index=4, a=64, px=4), r"2x\sqrt{2}"),
+        (RadicalSpec(index=4, a=324, c_num=5, c_den=6, px=4), r"\frac{5x\sqrt{2}}{2}"),
+        (RadicalSpec(index=4, a=4, b=1, py=6, qy=2), r"y\sqrt{2}"),
+    ]
+    for spec, expected in cases:
+        simp = simplify_radical_spec(spec)
+        rendered = render_answer_latex(simp)
+        assert rendered == expected, (spec, simp, rendered)
+        if simp.a_in > 1 or simp.x_in > 0 or simp.y_in > 0:
+            prime_exps = prime_factor_exponents(simp.a_in)
+            assert math.gcd(simp.index, *prime_exps.values(), simp.x_in, simp.y_in) == 1
+        assert_equivalent(
+            _spec_to_sympy(spec),
+            _answer_latex_to_sympy(
+                rendered, even_prompt=(spec.index % 2 == 0), has_qy=(spec.qy > 0)
+            ),
+            msg=f"Index reduction check failed for {spec}",
+        )
+
+
 @pytest.mark.parametrize("type_id", ALL_RADICAL_SIMP_TYPES)
 def test_sympy_correctness_and_simplification_across_non_grid_d(type_id: str) -> None:
     d_values = (0.0, 2.3, 6.7, 11.4, 15.8, 19.2, 23.9, 25.0)
@@ -138,6 +162,7 @@ def test_sympy_correctness_and_simplification_across_non_grid_d(type_id: str) ->
             assert validate_latex_python(q.prompt_latex) is None
             assert validate_latex_python(q.answer_latex) is None
             assert r"\sqrt" in q.prompt_latex
+            assert "\\" not in q.prompt_text and "{" not in q.prompt_text and "}" not in q.prompt_text
             assert "cost_pad" not in (q.metadata or {})
 
             raw_spec = (q.metadata or {}).get("radical_spec")
@@ -145,10 +170,18 @@ def test_sympy_correctness_and_simplification_across_non_grid_d(type_id: str) ->
             spec = RadicalSpec(**raw_spec)
             simp = simplify_radical_spec(spec)
 
-            # Simplified form checks: no unextracted nth power, reduced fraction, no radical in den.
+            # Simplified form checks: no unextracted nth power, reduced index, reduced fraction, no sqrt in den.
             outer_rem, _ = _factor_nth_power(simp.a_in, simp.index)
             assert outer_rem == 1, (type_id, d, spec, simp)
             assert simp.x_in < simp.index and simp.y_in < simp.index
+            if simp.a_in > 1 or simp.x_in > 0 or simp.y_in > 0:
+                prime_exps = prime_factor_exponents(simp.a_in)
+                assert math.gcd(simp.index, *prime_exps.values(), simp.x_in, simp.y_in) == 1, (
+                    type_id,
+                    d,
+                    spec,
+                    simp,
+                )
             assert_reduced_rational(simp.out_num, simp.out_den)
             if r"\frac" in q.answer_latex:
                 den_part = q.answer_latex.rsplit("{", 1)[-1]
@@ -158,7 +191,7 @@ def test_sympy_correctness_and_simplification_across_non_grid_d(type_id: str) ->
             simp_sym = _simplified_to_sympy(spec)
             ans_sym = _answer_latex_to_sympy(
                 q.answer_latex,
-                even_index=(spec.index % 2 == 0),
+                even_prompt=(spec.index % 2 == 0),
                 has_qy=(spec.qy > 0),
             )
             assert_equivalent(prompt_sym, simp_sym, msg=f"{type_id} D={d} seed={seed}")
@@ -191,50 +224,53 @@ def test_prerequisite_and_course_scope_boundaries() -> None:
                 a1_vars_seen = True
     assert a1_vars_seen
 
-    # Algebra 2: spans square roots AND higher-index radicals (cube/4th/5th roots), no rational exponents.
+    # Algebra 2: spans square roots AND higher-index radicals, stays on index >= 3 for D >= 18.
     a2_indices: set[int] = set()
-    for d in (1.0, 7.5, 14.0, 21.5):
+    for d in (1.0, 7.5, 14.0, 18.5, 22.0, 25.0):
         qs = _generate_for_type(
             "a2_radical_functions_and_rational_exponents_simplifying_radicals",
             {"difficulty": d, "seed": 700 + int(d * 10), "count": 10, "include_answer_key": True},
         )
         for q in qs:
-            a2_indices.add(int((q.metadata or {}).get("radical_index", 2)))
+            idx = int((q.metadata or {}).get("radical_index", 2))
+            a2_indices.add(idx)
             assert "^{1/" not in q.prompt_latex
+            if d >= 18.0:
+                assert idx >= 3, (d, q.prompt_latex)
     assert 2 in a2_indices and 3 in a2_indices and any(i >= 4 for i in a2_indices), a2_indices
 
 
 @pytest.mark.parametrize("type_id", ALL_RADICAL_SIMP_TYPES)
-def test_smooth_d_progression_and_no_trivial_high_d(type_id: str) -> None:
-    low_efforts: list[float] = []
-    high_efforts: list[float] = []
-    for seed in range(10, 22):
-        q_lo = _generate_for_type(
-            type_id, {"difficulty": 1.0, "seed": seed, "count": 1, "include_answer_key": True}
-        )[0]
-        q_hi = _generate_for_type(
-            type_id, {"difficulty": 21.0, "seed": seed, "count": 1, "include_answer_key": True}
-        )[0]
-        e_lo, _ = score_effort(type_id, q_lo.prompt_latex, q_lo.answer_latex or "")
-        e_hi, _ = score_effort(type_id, q_hi.prompt_latex, q_hi.answer_latex or "")
-        assert e_lo is not None and e_hi is not None
-        low_efforts.append(float(e_lo))
-        high_efforts.append(float(e_hi))
+def test_monotonic_population_effort_and_no_trivial_high_d(type_id: str) -> None:
+    ladder = (2, 6, 10, 14, 19, 24)
+    means: list[float] = []
+    for d in ladder:
+        vals: list[float] = []
+        for seed in range(100, 130):
+            q = _generate_for_type(
+                type_id, {"difficulty": d, "seed": seed, "count": 1, "include_answer_key": True}
+            )[0]
+            eff, _ = score_effort(type_id, q.prompt_latex, q.answer_latex or "")
+            assert eff is not None
+            vals.append(float(eff))
+            if d >= 16:
+                spec = RadicalSpec(**(q.metadata or {})["radical_spec"])
+                is_trivial_sqrt = (
+                    spec.index == 2
+                    and spec.b == 1
+                    and spec.c_num == 1
+                    and spec.c_den == 1
+                    and spec.px == 0
+                    and spec.py == 0
+                    and spec.qy == 0
+                )
+                assert not is_trivial_sqrt, (type_id, d, q.prompt_latex)
+        means.append(sum(vals) / len(vals))
 
-        # At D >= 15, must never emit a trivial single-step numeric \sqrt{n}.
-        spec_hi = RadicalSpec(**(q_hi.metadata or {})["radical_spec"])
-        is_trivial_sqrt = (
-            spec_hi.index == 2
-            and spec_hi.b == 1
-            and spec_hi.c_num == 1
-            and spec_hi.c_den == 1
-            and spec_hi.px == 0
-            and spec_hi.py == 0
-            and spec_hi.qy == 0
-        )
-        assert not is_trivial_sqrt, (type_id, q_hi.prompt_latex)
-
-    assert sum(high_efforts) / len(high_efforts) > sum(low_efforts) / len(low_efforts) + 2.5
+    # Strict monotonic climb across the D ladder (no mid/high-D inversions).
+    for idx in range(len(means) - 1):
+        assert means[idx + 1] > means[idx], (type_id, list(zip(ladder, means)))
+    assert means[-1] - means[0] >= 7.0, (type_id, list(zip(ladder, means)))
 
 
 @pytest.mark.parametrize("type_id", ALL_RADICAL_SIMP_TYPES)
@@ -257,7 +293,6 @@ def test_batch_variety_and_determinism(type_id: str) -> None:
 
 
 def test_explicit_settings_compatibility() -> None:
-    # Irreducible radicals when require_simplifiable=False.
     qs_irr = QUESTION_TYPES["radical_simplification"].generate(
         {"difficulty": 0, "seed": 77, "count": 4, "require_simplifiable": False, "include_answer_key": True}
     )
@@ -265,7 +300,6 @@ def test_explicit_settings_compatibility() -> None:
     for q in qs_irr:
         assert q.answer_latex == q.prompt_latex
 
-    # Explicit radical_index=3 on A2 stays on cube roots.
     qs_cube = _generate_for_type(
         "a2_radical_functions_and_rational_exponents_simplifying_radicals",
         {"difficulty": 12, "seed": 88, "count": 5, "radical_index": 3, "include_answer_key": True},

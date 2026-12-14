@@ -9,17 +9,22 @@ Modes:
 - Default (legacy): samples ``seeds = (101, 102)`` across ``D = 0, 5, 10, 15, 20, 25``
   and exits ``0`` so informational runs never break callers.
 - ``--strict``:
-  1. Verifies fixed-seed reproducibility at ``(D=5, seed=101)`` twice (catches unseeded
-     global ``random`` leaks).
-  2. Derives ``--num-seeds`` (default 5) rotating seeds per ``(type_id, D)`` from
-     ``--seed-salt`` (commit SHA, explicit salt, or ``random`` nonce) so generators
-     cannot overfit hardcoded seeds while failures remain 100% replayable.
+  1. Verifies fixed-seed reproducibility at the second sampled D twice (catches
+     unseeded global ``random`` leaks).
+  2. Derives a stratified jittered D ladder (one D per band across ``0..25``)
+     and ``--num-seeds`` (default 5) rotating seeds per ``(type_id, D)`` from
+     ``--seed-salt`` (commit SHA, explicit salt, or ``random`` nonce) so
+     generators cannot overfit hardcoded D cutoffs or seeds while failures
+     remain 100% replayable.
   3. Validates LaTeX syntax (real KaTeX parse via ``node_modules/katex`` when
      installed, plus pure-Python brace / delimiter / control-char checks).
-  4. Distinguishes hard mechanical failures (exit ``1``: crashes, empty prompts,
+  4. Renders all sampled draws in full (no prompt truncation) with GitHub-ready
+     inline LaTeX math.
+  5. Distinguishes hard mechanical failures (exit ``1``: crashes, empty prompts,
      missing answers, seed leaks, KaTeX errors, ``cost_pad`` metric padding, or a
-     completely stuck pool ``1/5`` unique at ``D >= 5``) from soft warnings (exit ``0``:
-     rare low-D coincidences or flat heuristic effort scorers).
+     completely stuck pool ``1/5`` unique at ``D >= 5``) from soft warnings (exit
+     ``0``: madlib skeleton collapse, cross-D skeleton overlap, low-D coincidences,
+     or flat heuristic effort scorers).
 """
 
 from __future__ import annotations
@@ -48,14 +53,26 @@ SAMPLE_MARKER_RE = re.compile(
     re.IGNORECASE,
 )
 DEFAULT_DIFFICULTIES: tuple[int, ...] = (0, 5, 10, 15, 20, 25)
+STRATIFIED_D_BANDS: tuple[tuple[int, int], ...] = (
+    (0, 2),
+    (4, 7),
+    (8, 12),
+    (13, 17),
+    (18, 21),
+    (22, 25),
+)
 DEFAULT_SEEDS: tuple[int, ...] = (101, 102)
 STRICT_NUM_SEEDS = 5
-STRICT_DISPLAY_SEEDS = 3
+STRICT_DISPLAY_SEEDS = 5
 MAX_TYPES = 5
 
 _CTRL_CORRUPTION_CHARS = ("\t", "\x08", "\x0c", "\r")
 _LEFT_DELIM_RE = re.compile(r"\\left(?![A-Za-z])")
 _RIGHT_DELIM_RE = re.compile(r"\\right(?![A-Za-z])")
+_SKEL_FRAC_RE = re.compile(r"\\frac\{\s*-?\d+(?:\.\d+)?\s*\}\{\s*-?\d+(?:\.\d+)?\s*\}")
+_SKEL_NUM_RE = re.compile(r"(?<![A-Za-z\\])-?\d+(?:\.\d+)?%?")
+_SKEL_WS_RE = re.compile(r"\s+")
+_PURE_PUNCT_RE = re.compile(r"^[\s.,;:!?()\-–—]+$")
 
 
 @dataclass
@@ -65,6 +82,7 @@ class TypeAuditResult:
     hard_issues: list[str] = field(default_factory=list)
     soft_warnings: list[str] = field(default_factory=list)
     seed_salt: str = ""
+    difficulties: tuple[int, ...] = ()
     katex_checked: bool = False
 
     @property
@@ -116,6 +134,23 @@ def resolve_seed_salt(
     except (OSError, subprocess.SubprocessError):
         pass
     return "strict-default"
+
+
+def derive_audit_difficulties(
+    seed_salt: str,
+    type_id: str,
+    bands: tuple[tuple[int, int], ...] = STRATIFIED_D_BANDS,
+) -> tuple[int, ...]:
+    """Derive one deterministic jittered integer D per stratified band from a salt."""
+    if not seed_salt:
+        return DEFAULT_DIFFICULTIES
+    out: list[int] = []
+    for idx, (lo, hi) in enumerate(bands):
+        span = max(1, hi - lo + 1)
+        payload = f"{seed_salt}:{type_id}:d_band:{idx}".encode("utf-8")
+        digest = hashlib.sha256(payload).digest()
+        out.append(lo + (int.from_bytes(digest[:4], "big") % span))
+    return tuple(out)
 
 
 def derive_audit_seeds(
@@ -225,11 +260,190 @@ def validate_latex_katex_batch(
     return {}, False
 
 
-def _escape_cell(value: str, limit: int = 160) -> str:
+def _escape_cell(value: str, limit: int | None = None) -> str:
     cleaned = " ".join((value or "").splitlines()).strip()
-    if len(cleaned) > limit:
+    if limit is not None and len(cleaned) > limit:
         cleaned = cleaned[: limit - 1] + "…"
     return cleaned.replace("|", "\\|").replace("`", "'")
+
+
+def _escape_gfm_prose(text: str) -> str:
+    """Convert LaTeX text-mode content into GFM table-safe prose."""
+    out = text
+    out = out.replace(r"\%", "%").replace(r"\&", "&").replace(r"\#", "#")
+    out = out.replace(r"\_", "_").replace(r"\{", "{").replace(r"\}", "}")
+    out = re.sub(r"\\[,;:! ]", " ", out)
+    out = out.replace(r"\$", "__ESCAPED_DOLLAR__")
+    out = out.replace("$", r"\$")
+    out = out.replace("__ESCAPED_DOLLAR__", r"\$")
+    out = out.replace("|", r"\|").replace("<", "&lt;").replace(">", "&gt;")
+    out = out.replace("`", "'")
+    return out
+
+
+def _clean_gfm_math(math_expr: str) -> str:
+    """Make a LaTeX math expression safe for GitHub GFM ``$...$`` inside a table cell."""
+    expr = math_expr.strip()
+    if not expr:
+        return ""
+    # Replace pipe tokens with LaTeX commands so Markdown table parsing never splits the cell.
+    expr = expr.replace(r"\|", r"\Vert ")
+    expr = re.sub(r"(?<!\\)\|", r"\\vert ", expr)
+    # Collapse consecutive spaces introduced by replacements.
+    expr = re.sub(r" {2,}", " ", expr).strip()
+    return expr
+
+
+def _find_matching_brace(s: str, open_idx: int) -> int:
+    """Return index of '}' matching s[open_idx] == '{', or -1 if unbalanced."""
+    if open_idx >= len(s) or s[open_idx] != "{":
+        return -1
+    depth = 0
+    i = open_idx
+    n = len(s)
+    while i < n:
+        ch = s[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def render_latex_for_gfm(latex: str, *, fallback_text: str = "") -> str:
+    """Render LaTeX as GitHub-flavored Markdown with live inline ``$...$`` math.
+
+    Top-level ``\\text{...}`` / ``\\textrm{...}`` blocks are unwrapped into normal
+    prose so long word problems wrap naturally inside PR comment tables, while
+    all mathematical expressions render with GitHub's native LaTeX renderer.
+    Never truncates the prompt or answer.
+    """
+    cleaned = " ".join((latex or "").splitlines()).strip()
+    if not cleaned:
+        return _escape_gfm_prose(" ".join((fallback_text or "").splitlines()).strip())
+
+    # If the LaTeX itself is structurally broken, show it raw instead of corrupting the table.
+    if validate_latex_python(cleaned) is not None:
+        return f"`{_escape_cell(cleaned)}`"
+
+    chunks: list[tuple[str, str]] = []  # ("text" | "math", content)
+    buf: list[str] = []
+    i = 0
+    n = len(cleaned)
+    brace_depth = 0
+    paren_depth = 0
+    bracket_depth = 0
+    env_depth = 0
+
+    def _flush_math() -> None:
+        if buf:
+            chunks.append(("math", "".join(buf)))
+            buf.clear()
+
+    while i < n:
+        ch = cleaned[i]
+        if ch == "\\":
+            # Track \begin{...} and \end{...} so text inside environments stays in math mode.
+            if cleaned.startswith(r"\begin{", i):
+                end_b = _find_matching_brace(cleaned, i + 6)
+                if end_b != -1:
+                    env_depth += 1
+                    buf.append(cleaned[i : end_b + 1])
+                    i = end_b + 1
+                    continue
+            if cleaned.startswith(r"\end{", i):
+                end_b = _find_matching_brace(cleaned, i + 4)
+                if end_b != -1:
+                    env_depth = max(0, env_depth - 1)
+                    buf.append(cleaned[i : end_b + 1])
+                    i = end_b + 1
+                    continue
+
+            # Unwrap top-level \text{...} / \textrm{...} into prose so GitHub wraps lines cleanly.
+            if brace_depth == 0 and paren_depth == 0 and bracket_depth == 0 and env_depth == 0:
+                for cmd in (r"\text", r"\textrm"):
+                    if cleaned.startswith(cmd, i):
+                        after = i + len(cmd)
+                        while after < n and cleaned[after] == " ":
+                            after += 1
+                        if after < n and cleaned[after] == "{":
+                            close_idx = _find_matching_brace(cleaned, after)
+                            if close_idx != -1:
+                                _flush_math()
+                                chunks.append(("text", cleaned[after + 1 : close_idx]))
+                                i = close_idx + 1
+                                break
+                else:
+                    buf.append(cleaned[i : i + 2])
+                    i += 2
+                continue
+
+            buf.append(cleaned[i : i + 2])
+            i += 2
+            continue
+
+        if ch == "{":
+            brace_depth += 1
+        elif ch == "}":
+            brace_depth = max(0, brace_depth - 1)
+        elif ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            paren_depth = max(0, paren_depth - 1)
+        elif ch == "[":
+            bracket_depth += 1
+        elif ch == "]":
+            bracket_depth = max(0, bracket_depth - 1)
+
+        buf.append(ch)
+        i += 1
+
+    _flush_math()
+
+    rendered_parts: list[str] = []
+    for kind, content in chunks:
+        if kind == "text":
+            rendered_parts.append(_escape_gfm_prose(content))
+            continue
+        if not content.strip():
+            rendered_parts.append(" " if content else "")
+            continue
+        if _PURE_PUNCT_RE.match(content):
+            rendered_parts.append(_escape_gfm_prose(content))
+            continue
+        lead_space = " " if content[0].isspace() else ""
+        trail_space = " " if content[-1].isspace() else ""
+        math_body = _clean_gfm_math(content)
+        if not math_body:
+            rendered_parts.append(" ")
+            continue
+        # Separate trailing sentence punctuation outside $...$ so prose flows naturally.
+        trailing_punct = ""
+        if len(math_body) > 1 and math_body[-1] in ".?!," and not math_body.endswith(r"\."):
+            trailing_punct = math_body[-1]
+            math_body = math_body[:-1].rstrip()
+        if math_body:
+            rendered_parts.append(f"{lead_space}${math_body}${trailing_punct}{trail_space}")
+        else:
+            rendered_parts.append(f"{lead_space}{trailing_punct}{trail_space}")
+
+    joined = "".join(rendered_parts)
+    joined = re.sub(r" {2,}", " ", joined).strip()
+    return joined
+
+
+def prompt_skeleton(prompt: str) -> str:
+    """Normalize numeric literals/fractions in a prompt into ``#`` to spot madlib collapse."""
+    s = _SKEL_FRAC_RE.sub(r"\\frac{#}{#}", prompt or "")
+    s = _SKEL_NUM_RE.sub("#", s)
+    s = _SKEL_WS_RE.sub(" ", s).strip().lower()
+    return s
 
 
 def _question_visual_fingerprint(question: Any) -> str:
@@ -296,8 +510,10 @@ def _render_type_markdown(
     soft_warnings: list[str],
     *,
     seed_salt: str,
+    difficulties: tuple[int, ...],
     num_seeds: int,
     katex_checked: bool,
+    skeleton_summary: str = "",
 ) -> str:
     if hard_issues:
         status_line = "Structural check: **FAIL** — " + "; ".join(hard_issues)
@@ -308,18 +524,25 @@ def _render_type_markdown(
     else:
         status_line = "Structural check: **PASS** (all prompts/answers valid, deterministic, and varied)."
 
-    salt_note = (
-        f"_Audit seed salt: `{seed_salt}` ({num_seeds} rotating seeds/D; KaTeX={'yes' if katex_checked else 'python-fallback'})_\n\n"
-        if seed_salt
-        else ""
-    )
+    d_list = ", ".join(str(d) for d in difficulties)
+    meta_parts: list[str] = []
+    if seed_salt:
+        meta_parts.append(f"Audit seed salt: `{seed_salt}`")
+    if d_list:
+        meta_parts.append(f"D ladder: `{d_list}`")
+    if seed_salt:
+        meta_parts.append(f"{num_seeds} rotating seeds/D")
+        meta_parts.append(f"KaTeX={'yes' if katex_checked else 'python-fallback'}")
+    if skeleton_summary:
+        meta_parts.append(f"Skeleton diversity: {skeleton_summary}")
+    salt_note = f"_{' | '.join(meta_parts)}_\n\n" if meta_parts else ""
     return "\n".join(
         [
             f"#### `{type_id}`",
             "",
             salt_note + status_line,
             "",
-            "| D | Seed | Prompt (LaTeX/text) | Answer | Effort |",
+            "| D | Seed | Prompt | Answer | Effort |",
             "|---:|---:|---|---|---:|",
             *rows,
             "",
@@ -329,10 +552,11 @@ def _render_type_markdown(
 
 def _audit_type_core(
     type_id: str,
-    difficulties: tuple[int, ...] = DEFAULT_DIFFICULTIES,
+    difficulties: tuple[int, ...] | None = DEFAULT_DIFFICULTIES,
     seeds: tuple[int, ...] | None = None,
     *,
     seed_salt: str = "",
+    jitter_d: bool = False,
     num_seeds: int = STRICT_NUM_SEEDS,
     display_seeds: int = STRICT_DISPLAY_SEEDS,
     fail_on_flat_effort: bool = False,
@@ -343,15 +567,30 @@ def _audit_type_core(
     hard_issues: list[str] = []
     soft_warnings: list[str] = []
 
+    if difficulties is None:
+        resolved_diffs = (
+            derive_audit_difficulties(seed_salt, type_id)
+            if (jitter_d and seed_salt)
+            else DEFAULT_DIFFICULTIES
+        )
+    else:
+        resolved_diffs = tuple(int(d) for d in difficulties)
+
     if type_id not in registered_types:
         hard_issues.append(f"Unknown `type_id`: `{type_id}`")
         md = f"#### `{type_id}`\n\n> Unknown `type_id` (not registered in `QUESTION_TYPES`).\n"
         return {
             "unknown": True,
-            "result": TypeAuditResult(type_id=type_id, markdown=md, hard_issues=hard_issues),
+            "result": TypeAuditResult(
+                type_id=type_id,
+                markdown=md,
+                hard_issues=hard_issues,
+                seed_salt=seed_salt,
+                difficulties=resolved_diffs,
+            ),
         }
 
-    repro_target_d = 5 if 5 in difficulties else difficulties[0]
+    repro_target_d = resolved_diffs[1] if len(resolved_diffs) > 1 else resolved_diffs[0]
     repro_checked = False
 
     rows: list[str] = []
@@ -361,8 +600,10 @@ def _audit_type_core(
     latex_snippets: list[str] = []
     latex_owners: dict[str, str] = {}
     efforts_by_d: dict[int, list[float]] = {}
+    skeletons_by_d: dict[int, set[str]] = {}
+    skeleton_counts_summary: list[str] = []
 
-    for d in difficulties:
+    for d in resolved_diffs:
         d_seeds = (
             seeds
             if seeds is not None
@@ -373,6 +614,8 @@ def _audit_type_core(
             )
         )
         d_signatures: set[tuple[str, str, str]] = set()
+        d_skeletons: set[str] = set()
+        d_visual_fps: set[str] = set()
         d_valid = 0
 
         for s_idx, seed in enumerate(d_seeds):
@@ -397,10 +640,12 @@ def _audit_type_core(
                 continue
 
             q = qs[0]
-            prompt = (q.prompt_latex or q.prompt_text or "").strip()
-            answer = (q.answer_latex or "").strip()
+            prompt_latex = (q.prompt_latex or "").strip()
+            prompt_text = (q.prompt_text or "").strip()
+            prompt = prompt_latex or prompt_text
+            answer_latex = (q.answer_latex or "").strip()
             vis_fp = _question_visual_fingerprint(q)
-            sig = (prompt, answer, vis_fp)
+            sig = (prompt, answer_latex, vis_fp)
 
             # Re-run the first draw at repro_target_d once to verify seed determinism (1 extra draw, not 2)
             if not repro_checked and d == repro_target_d and s_idx == 0:
@@ -425,28 +670,29 @@ def _audit_type_core(
             if not prompt:
                 empty_prompt_count += 1
                 row_errored = True
-            if not answer:
+            if not answer_latex:
                 missing_answer_count += 1
                 row_errored = True
             if _has_fake_metric_padding(q):
                 cost_pad_count += 1
                 row_errored = True
 
-            if q.prompt_latex:
-                s_p = q.prompt_latex.strip()
-                latex_snippets.append(s_p)
-                latex_owners.setdefault(s_p, f"D={d} seed={seed} prompt")
-            if q.answer_latex:
-                s_a = q.answer_latex.strip()
-                latex_snippets.append(s_a)
-                latex_owners.setdefault(s_a, f"D={d} seed={seed} answer")
+            if prompt_latex:
+                latex_snippets.append(prompt_latex)
+                latex_owners.setdefault(prompt_latex, f"D={d} seed={seed} prompt")
+            if answer_latex:
+                latex_snippets.append(answer_latex)
+                latex_owners.setdefault(answer_latex, f"D={d} seed={seed} answer")
 
             if prompt:
                 d_valid += 1
                 d_signatures.add(sig)
+                d_skeletons.add(prompt_skeleton(prompt))
+                if vis_fp:
+                    d_visual_fps.add(vis_fp)
 
             try:
-                effort_val, _ = effort_fn(type_id, prompt, answer)
+                effort_val, _ = effort_fn(type_id, prompt, answer_latex)
             except Exception as exc:  # noqa: BLE001
                 hard_issues.append(
                     f"`{type_id}` D={d} seed={seed} effort scorer raised `{type(exc).__name__}: {exc}`"
@@ -458,12 +704,20 @@ def _audit_type_core(
             effort_str = f"{effort_val:.2f}" if effort_val is not None else "n/a"
 
             if show_row or row_errored:
+                prompt_cell = render_latex_for_gfm(prompt_latex, fallback_text=prompt_text)
+                answer_cell = render_latex_for_gfm(answer_latex)
                 rows.append(
-                    f"| {d} | {seed} | `{_escape_cell(prompt)}` | `{_escape_cell(answer)}` | {effort_str} |"
+                    f"| {d} | {seed} | {prompt_cell} | {answer_cell} | {effort_str} |"
                 )
 
         # Coincidence-tolerant variety checks per D
         n_unique = len(d_signatures)
+        n_skel = len(d_skeletons)
+        is_visual_varied = len(d_visual_fps) >= max(2, d_valid - 1)
+        if d_valid > 0:
+            skeletons_by_d[d] = d_skeletons
+            skeleton_counts_summary.append(f"D={d}:{n_skel}/{d_valid}")
+
         if d_valid >= 4:
             if d >= 5 and n_unique == 1:
                 hard_issues.append(
@@ -477,9 +731,31 @@ def _audit_type_core(
                 soft_warnings.append(
                     f"`{type_id}` D=0 produced 1 distinct draw across {d_valid} seeds"
                 )
+
+            # Soft-only skeleton collapse diagnostic for the Reviewer (never a hard CI failure).
+            if not is_visual_varied and n_unique > 1:
+                if d >= 5 and n_skel == 1:
+                    soft_warnings.append(
+                        f"`{type_id}` D={d} madlib skeleton collapse (1/{d_valid} distinct prompt skeletons — numbers-only variation)"
+                    )
+                elif d >= 10 and d_valid >= 5 and n_skel <= 2:
+                    soft_warnings.append(
+                        f"`{type_id}` D={d} low structural skeleton diversity ({n_skel}/{d_valid} distinct prompt skeletons)"
+                    )
         elif d_valid >= 2 and n_unique < d_valid:
             soft_warnings.append(
                 f"`{type_id}` D={d} had {d_valid - n_unique} duplicate draw(s) across {d_valid} seeds"
+            )
+
+    # Cross-D adjacent skeleton overlap diagnostic (soft warning only).
+    for d_prev, d_curr in zip(resolved_diffs, resolved_diffs[1:]):
+        if d_prev < 5:
+            continue
+        sk_prev = skeletons_by_d.get(d_prev)
+        sk_curr = skeletons_by_d.get(d_curr)
+        if sk_prev and sk_curr and sk_prev == sk_curr and len(sk_curr) <= 2:
+            soft_warnings.append(
+                f"`{type_id}` adjacent D={d_prev} and D={d_curr} share identical prompt skeleton set ({len(sk_curr)} template(s))"
             )
 
     if empty_prompt_count:
@@ -514,7 +790,9 @@ def _audit_type_core(
         "latex_snippets": [s for s in unique_snippets if s not in seen_py_err],
         "latex_owners": latex_owners,
         "seed_salt": seed_salt,
+        "difficulties": resolved_diffs,
         "num_seeds": num_seeds,
+        "skeleton_summary": ", ".join(skeleton_counts_summary),
     }
 
 
@@ -537,8 +815,10 @@ def _finalize_core(core: dict[str, Any], katex_errs: dict[str, str], katex_check
         hard_issues,
         soft_warnings,
         seed_salt=core["seed_salt"],
+        difficulties=core["difficulties"],
         num_seeds=core["num_seeds"],
         katex_checked=katex_checked,
+        skeleton_summary=core.get("skeleton_summary", ""),
     )
     return TypeAuditResult(
         type_id=type_id,
@@ -546,6 +826,7 @@ def _finalize_core(core: dict[str, Any], katex_errs: dict[str, str], katex_check
         hard_issues=hard_issues,
         soft_warnings=soft_warnings,
         seed_salt=core["seed_salt"],
+        difficulties=core["difficulties"],
         katex_checked=katex_checked,
     )
 
@@ -553,9 +834,10 @@ def _finalize_core(core: dict[str, Any], katex_errs: dict[str, str], katex_check
 def audit_types_batch(
     type_ids: list[str],
     *,
-    difficulties: tuple[int, ...] = DEFAULT_DIFFICULTIES,
+    difficulties: tuple[int, ...] | None = DEFAULT_DIFFICULTIES,
     seeds: tuple[int, ...] | None = None,
     seed_salt: str = "",
+    jitter_d: bool = False,
     num_seeds: int = STRICT_NUM_SEEDS,
     display_seeds: int = STRICT_DISPLAY_SEEDS,
     fail_on_flat_effort: bool = False,
@@ -582,6 +864,7 @@ def audit_types_batch(
             difficulties=difficulties,
             seeds=seeds,
             seed_salt=seed_salt,
+            jitter_d=jitter_d,
             num_seeds=num_seeds,
             display_seeds=display_seeds,
             fail_on_flat_effort=fail_on_flat_effort,
@@ -607,10 +890,11 @@ def audit_types_batch(
 
 def audit_type_report(
     type_id: str,
-    difficulties: tuple[int, ...] = DEFAULT_DIFFICULTIES,
+    difficulties: tuple[int, ...] | None = DEFAULT_DIFFICULTIES,
     seeds: tuple[int, ...] | None = None,
     *,
     seed_salt: str = "",
+    jitter_d: bool = False,
     num_seeds: int = STRICT_NUM_SEEDS,
     display_seeds: int = STRICT_DISPLAY_SEEDS,
     fail_on_flat_effort: bool = False,
@@ -625,6 +909,7 @@ def audit_type_report(
         difficulties=difficulties,
         seeds=seeds,
         seed_salt=seed_salt,
+        jitter_d=jitter_d,
         num_seeds=num_seeds,
         display_seeds=display_seeds,
         fail_on_flat_effort=fail_on_flat_effort,
@@ -665,18 +950,28 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="Use rotating audit seeds, check determinism/LaTeX/variety, and exit 1 on hard issues.",
+        help="Use stratified jittered D + rotating audit seeds, check determinism/LaTeX/variety, and exit 1 on hard issues.",
     )
     parser.add_argument(
         "--seed-salt",
         default="",
-        help="Salt for deriving rotating seeds (commit SHA, custom string, or 'random').",
+        help="Salt for deriving rotating seeds and jittered D values (commit SHA, custom string, or 'random').",
+    )
+    parser.add_argument(
+        "--difficulties",
+        default="",
+        help="Explicit comma-separated D values (overrides stratified jittered D).",
+    )
+    parser.add_argument(
+        "--fixed-d",
+        action="store_true",
+        help="Disable stratified D jitter under --strict and use fixed D = 0,5,10,15,20,25.",
     )
     parser.add_argument(
         "--num-seeds",
         type=int,
         default=0,
-        help=f"Seeds evaluated per D when rotating seeds are active (default {STRICT_NUM_SEEDS}).",
+        help=f"Seeds evaluated and displayed per D when rotating seeds are active (default {STRICT_NUM_SEEDS}).",
     )
     parser.add_argument(
         "--fail-on-flat-effort",
@@ -706,7 +1001,7 @@ def main(argv: list[str] | None = None) -> int:
         md = (
             "No `<!-- sample-types: ... -->` tag found in the PR description.\n"
             "For question-generation changes, add `<!-- sample-types: <type_id> -->` "
-            "to the PR body to auto-generate samples across `D = 0, 5, 10, 15, 20, 25`.\n"
+            "to the PR body to auto-generate samples across a stratified D ladder.\n"
         )
     else:
         salt = resolve_seed_salt(args.seed_salt, strict=args.strict)
@@ -715,15 +1010,31 @@ def main(argv: list[str] | None = None) -> int:
         if not salt and args.num_seeds > 0:
             salt = "custom-count"
 
+        explicit_diffs: tuple[int, ...] | None
+        if args.difficulties.strip():
+            explicit_diffs = tuple(
+                int(x.strip()) for x in re.split(r"[,\s]+", args.difficulties.strip()) if x.strip()
+            )
+            use_jitter = False
+        elif args.fixed_d or not (args.strict or salt):
+            explicit_diffs = DEFAULT_DIFFICULTIES
+            use_jitter = False
+        else:
+            explicit_diffs = None
+            use_jitter = True
+
         truncated_note = ""
         if len(deduped) > MAX_TYPES:
             truncated_note = f"\n_Showing first {MAX_TYPES} of {len(deduped)} requested types._\n"
             deduped = deduped[:MAX_TYPES]
         results = audit_types_batch(
             deduped,
+            difficulties=explicit_diffs,
             seeds=explicit_seeds,
             seed_salt=salt,
+            jitter_d=use_jitter,
             num_seeds=n_seeds,
+            display_seeds=n_seeds,
             fail_on_flat_effort=args.fail_on_flat_effort,
         )
         sections = [r.markdown for r in results]

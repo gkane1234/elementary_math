@@ -59,14 +59,17 @@ Reusable, proven fix patterns for recurring generator and verification defects i
 ---
 
 ## `rigid_skeletons_and_step_cutoffs` — Hard D cutoffs with 1–2 cloned story skeletons per band
-**Short:** Hard `if d < X` cutoffs with 1–2 fixed stories per band (e.g. juniors/seniors at D=10, men/women at D=15) feel like reward hacking -> use overlapping soft D weights, decouple story skins from math structures, and require qualitative math jumps across D.
+**Short:** Hard `if d < X` cutoffs with 1–2 fixed stories per band feel like reward hacking -> use `question_engine.frameworks.form_selector` (3-axis constrained budget + smooth overlapping `FormSpec` curves + curriculum-relative skill gating) and decouple story skins via `question_engine.word_problems.contexts`.
 
-**Root cause:** Generators partition D with brittle step cutoffs where each band has only 1–2 hardcoded word-problem stories, or adjacent bands reuse the exact same formula with slightly larger integers and swapped nouns (`C(7,3)C(4,2)/C(11,5)` vs `C(7,4)C(7,4)/C(14,8)`).
+**Root cause:** Generators partition D with brittle step cutoffs (`if d < 5 / elif d < 10 / elif d < 15`) where each band has only 1–2 hardcoded word-problem stories, or adjacent bands reuse the exact same formula with slightly larger integers and swapped nouns (`C(7,3)C(4,2)/C(11,5)` vs `C(7,4)C(7,4)/C(14,8)`).
 
 **Proven fix:**
-1. Replace brittle hard step cutoffs (`if d < 10 / elif d < 15`) with overlapping soft D weights (e.g., triangular/Gaussian weights centered on each structural form's natural difficulty) so difficulty transitions smoothly rather than snapping at sample grid points.
-2. Decouple the underlying mathematical structure from surface story wording — draw scenarios from a shared context pool so generating 3–5 questions at the same D never produces cloned story templates.
-3. Ensure higher D bands introduce genuinely distinct in-topic mathematical reasoning (not merely bigger integers or renamed nouns), without smuggling unrelated out-of-topic skills (cross-topic overlap is handled separately via opt-in `hybrid` mode).
+1. Replace brittle hard step cutoffs (`if d < 10 / elif d < 15`) with `question_engine.frameworks.form_selector` (`FormSpec`, `ModifierSpec`, `split_difficulty_budget`, `select_form`, `select_modifiers`, `resolve_skill_policy`, `resolve_rng`):
+   - Separate difficulty across 3 constrained axes: `core` (in-topic conceptual structure, capped at textbook-sane depth), `material` (numeric/vocabulary palette, capped so trivial concepts cannot fake high D with absurd numbers), and `composition` (curriculum-relative `old_prereq` / `recent_coreq` / opt-in `external_overlap` twists).
+   - Give each distinct math structure a smooth overlapping bell curve (`d_cost`, `d_spread`) so arbitrary jittered D values transition smoothly and same-D batches draw varied forms without repeating.
+   - Gate `external_overlap` skills strictly behind `resolve_skill_policy` so standalone topics never smuggle untaught topics, while opt-in `allowed_overlaps` / `hybrid` cleanly composes them.
+2. Decouple surface story wording from math structures using `question_engine.word_problems.contexts` (`pick_context`), keyed by semantic shape rather than D band, so generating 5 questions at the same D never produces cloned story templates.
+3. Ensure higher D introduces genuinely distinct in-topic mathematical reasoning or allowed same-chapter composition—never merely larger integers or swapped nouns.
 
 ---
 

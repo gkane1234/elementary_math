@@ -335,7 +335,7 @@ When finished with a round, commit all your changes cleanly on `{branch_name}` (
             step_1_git = f"1. Run `git fetch origin main` and create/reset branch `{branch_name}` from `origin/main` (`git checkout -B {branch_name} origin/main`)."
 
     playbook_keys = list((target.get("before_defect_counts") or {}).keys())
-    if revise_pr:
+    if "rigid_skeletons_and_step_cutoffs" not in playbook_keys:
         playbook_keys.append("rigid_skeletons_and_step_cutoffs")
     playbook_index = ri._build_fix_playbook_index(repo_root, defect_keys=playbook_keys)
     playbook_block = f"\n\n{playbook_index}" if playbook_index else ""
@@ -350,8 +350,8 @@ Before defect counts: {json.dumps(target['before_defect_counts'])}
 Steps:
 {step_1_git}
 2. Inspect generator `{gen_key}` and its catalog/preset wiring for the affected `type_id`s.
-3. Make the smallest clean structural fix that reduces or eliminates the flagged defects while preserving textbook familiarity and prerequisite boundaries. For symbolic/algebraic/trig/precalc/calc math, construct and verify answers with SymPy (`question_engine/verification/cas.py`: `to_latex`, `assert_equivalent`, `assert_equation_solutions`, `assert_no_common_integer_root`, `expr_complexity`, etc.). For pure exact integer/`Fraction` math, keep exact Python arithmetic and verify mathematically in the regression test.
-4. Add a targeted regression test under `question_engine/tests/` using `question_engine.verification.cas` assertions (mathematical correctness + complexity/difficulty scaling) and run it with `PYTHONPATH=. "{python_bin}" -m pytest <test_file> -q --tb=short` (or `-m unittest`).
+3. Make a clean structural fix that eliminates the flagged defects while preserving textbook familiarity, prerequisite boundaries, and smooth difficulty progression. Avoid brittle `if d < 5/10/15/20` step cutoffs and cloned madlib templates—use `question_engine.frameworks.form_selector` (`FormSpec`, `ModifierSpec`, `split_difficulty_budget`, `select_form`, `resolve_skill_policy`, `resolve_rng`) for smooth overlapping soft-D selection and `question_engine.word_problems.contexts` (`pick_context`) to decouple word-problem settings from math structures. For symbolic/algebraic/trig/precalc/calc math, construct and verify answers with SymPy (`question_engine/verification/cas.py`: `to_latex`, `assert_equivalent`, `assert_equation_solutions`, `assert_no_common_integer_root`, `expr_complexity`, etc.). For pure exact integer/`Fraction` math, keep exact Python arithmetic and verify mathematically in the regression test.
+4. Add a targeted regression test under `question_engine/tests/` using `question_engine.verification.cas` assertions (mathematical correctness, non-grid D scaling, same-D variety, and overlap gating) and run it with `PYTHONPATH=. "{python_bin}" -m pytest <test_file> -q --tb=short` (or `-m unittest`).
 5. Sanity-check live output with `PYTHONPATH=. "{python_bin}" scripts/ci_pr_samples.py --types {','.join(sample_types)} --strict`. If all topics for `{gen_key}` are SymPy-verified, update `{gen_key}` to `"status": "cas_verified"` (and `uses_sympy_in_source` / `notes`) in `question_engine/verification/sympy_ledger.json`.
 6. If you solve a genuinely new reusable defect pattern not in `.agents/skills/project-improver/FIX_PLAYBOOK.md`, optionally append a concise entry there. Commit cleanly on `{branch_name}` (`git status` must be clean). Do NOT push or open a PR.
 7. Return `workspace_dir`, `branch`, `commit_sha`, `changed_files`, `targeted_test_paths`, `sample_types`, and `requires_wholesale_rewrite`."""
@@ -602,14 +602,16 @@ You have NEVER seen the Coder's explanation — judge strictly from the target d
 {last_verify_summary}
 ```
 
-== DETERMINISTIC GENERATED SAMPLES ==
+== DETERMINISTIC GENERATED SAMPLES (STRATIFIED JITTERED D LADDER, 5 DRAWS/D) ==
 {last_samples_md}
 
 == CHECKLIST (all must pass for verdict="PASS") ==
 1. Static correctness, scope, and zero metric padding (no `cost_pad` or cosmetic tricks).
 2. Real reduction in the flagged defect without regressing mathematical accuracy or variety.
-3. Cold answerability across low/mid/high D using only skills taught at that grade/course.
-4. Grade against every criterion in QUALITY_RUBRIC.md and compare with comparable OpenStax problems in `scripts/output/example_mining/` or `question_engine/frameworks/primitives/openstax_form_catalogs/`.
+3. Same-D Madlib & Boilerplate Check: Inspect all 5 draws at each sampled D (and any soft skeleton-diversity warnings). Fail if a topic collapses into 1–2 cloned templates when richer structure/context variety is natural (allow narrow single-shape low-D topics with explicit justification).
+4. Adjacent-D Qualitative Delta Check: Compare consecutive sampled D levels; higher D must introduce genuine new mathematical structure, reasoning, or allowed prereq/coreq composition—not merely larger integers or swapped nouns—and must avoid brittle step-cutoff reward hacking.
+5. Cold answerability across low/mid/high D using only skills taught at that grade/course.
+6. Grade against every criterion in QUALITY_RUBRIC.md and compare with comparable OpenStax problems in `scripts/output/example_mining/` or `question_engine/frameworks/primitives/openstax_form_catalogs/`.
 
 Return structured verdict JSON via `finish`."""
 

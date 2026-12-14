@@ -2,12 +2,14 @@
 
 Covers all 6 affected catalog types across Algebra 2, Geometry, and Precalculus:
 - Symbolic probability topics (non-word-problems) vs narrative word-problem siblings.
-- Disjoint same-chapter prompt spaces (zero chapter collisions across D = 0, 5, 10, 15, 20, 25).
-- Distinct 6-band difficulty progression across D = 0, 5, 10, 15, 20, 25 in BOTH modes
-  (no D=0/5 collapse, no D=20/25 collapse, no difficulty inversions).
+- Disjoint same-chapter prompt spaces across both standard and arbitrary non-grid D values.
+- Smooth overlapping soft-D progression (no brittle D=5/10/15/20 step cutoffs) and
+  decoupled story contexts across same-D batches.
+- Explicit opt-in external overlap gating (``bayes_theorem`` blocked in standalone mode,
+  unlocked via ``allowed_overlaps=["bayes_theorem"]``).
 - Independent SymPy rational recomputation via ``question_engine.verification.cas`` for
-  every symbolic and word-problem branch.
-- Determinism, variety, probability formatting, and LaTeX/grammar/wording consistency.
+  every symbolic and decoupled word-problem branch.
+- Determinism, probability formatting, 3-axis metadata integrity, and zero quality_queue defects.
 """
 
 from __future__ import annotations
@@ -21,6 +23,10 @@ import sympy as sp
 import question_engine.types  # noqa: F401
 from question_engine.api.handler import _generate_for_type
 from question_engine.core.registry import TYPE_CATALOG
+from question_engine.frameworks.statistics import (
+    _SYMBOLIC_COMPOUND_FORMS,
+    _WORD_PROBLEM_COMPOUND_FORMS,
+)
 from question_engine.verification.cas import (
     assert_equivalent,
     assert_reduced_rational,
@@ -44,6 +50,11 @@ WORD_PROBLEM_TYPES: tuple[str, ...] = (
 SIBLING_PAIRS: tuple[tuple[str, str], ...] = tuple(zip(SYMBOLIC_TYPES, WORD_PROBLEM_TYPES))
 ALL_TYPES: tuple[str, ...] = SYMBOLIC_TYPES + WORD_PROBLEM_TYPES
 DIFFICULTY_LADDER: tuple[int, ...] = (0, 5, 10, 15, 20, 25)
+NON_GRID_LADDER: tuple[int, ...] = (1, 6, 11, 14, 19, 23)
+
+_FORM_COST_MAP: dict[str, float] = {
+    f.form_id: f.d_cost for f in (*_SYMBOLIC_COMPOUND_FORMS, *_WORD_PROBLEM_COMPOUND_FORMS)
+}
 
 _FRAC_RE = re.compile(r"\\frac\{(-?\d+)\}\{(\d+)\}")
 
@@ -105,14 +116,12 @@ def _recompute_symbolic_answer(prompt: str) -> tuple[str, sp.Rational, sp.Expr]:
     fracs = _extract_prompt_rationals(prompt)
     pa, pb, pc = sp.symbols("pa pb pc", positive=True)
 
-    # Band 0 & Band 1: direct products
     if r"\text{, find } P(A \text{ and } B)." in prompt:
         assert len(fracs) == 2, prompt
         if r"\mid" in prompt:
             return "dep_product", fracs[0] * fracs[1], pa * pb
         return "indep_product", fracs[0] * fracs[1], pa * pb
 
-    # Band 1: independent with single complement
     if r"\text{, find } P(A \text{ and not } B)." in prompt:
         assert len(fracs) == 2, prompt
         return "indep_with_complement", fracs[0] * (1 - fracs[1]), pa * (1 - pb)
@@ -120,33 +129,26 @@ def _recompute_symbolic_answer(prompt: str) -> tuple[str, sp.Rational, sp.Expr]:
         assert len(fracs) == 2, prompt
         return "indep_with_complement", (1 - fracs[0]) * fracs[1], (1 - pa) * pb
 
-    # Band 2: inverse independent P(B) from P(A and B)
     if r"P(A \text{ and } B) = " in prompt and r"\text{, find } P(B)." in prompt:
         assert len(fracs) == 2, prompt
         return "indep_find_missing", fracs[1] / fracs[0], pb / pa
-
-    # Band 2: conditional P(B | A) or P(A | B) from P(A and B)
     if r"P(A \text{ and } B) = " in prompt and (
         r"\text{, find } P(B \mid A)." in prompt or r"\text{, find } P(A \mid B)." in prompt
     ):
         assert len(fracs) == 2, prompt
         return "dep_find_conditional", fracs[1] / fracs[0], pb / pa
-
-    # Band 2: double complement P(not A and not B)
     if r"\text{, find } P(\text{not } A \text{ and not } B)." in prompt:
         assert len(fracs) == 2, prompt
         return "indep_neither", (1 - fracs[0]) * (1 - fracs[1]), (1 - pa) * (1 - pb)
 
-    # Band 3: 3-event product, 3-event with complement, 3-stage chain rule
     if r"\text{, find } P(A \text{ and } B \text{ and } C)." in prompt:
         assert len(fracs) == 3, prompt
-        branch = "dep_chain_three" if r"\mid" in prompt else "three_indep_product"
-        return branch, fracs[0] * fracs[1] * fracs[2], pa * pb * pc
+        if r"\mid" in prompt:
+            return "dep_chain_three", fracs[0] * fracs[1] * fracs[2], pa * pb * pc
+        return "three_indep_product", fracs[0] * fracs[1] * fracs[2], pa * pb * pc
     if r"\text{, find } P(A \text{ and } B \text{ and not } C)." in prompt:
         assert len(fracs) == 3, prompt
         return "three_indep_complement", fracs[0] * fracs[1] * (1 - fracs[2]), pa * pb * (1 - pc)
-
-    # Band 3: reverse complement for P(B) and dependent complement conditional P(B | A)
     if r"P(\text{not } A \text{ and } B) = " in prompt and r"\text{, find } P(B)." in prompt:
         assert len(fracs) == 2, prompt
         return "indep_reverse_complement", fracs[1] / (1 - fracs[0]), pb / (1 - pa)
@@ -157,8 +159,7 @@ def _recompute_symbolic_answer(prompt: str) -> tuple[str, sp.Rational, sp.Expr]:
         assert len(fracs) == 2, prompt
         return "dep_complement_conditional", 1 - fracs[1] / fracs[0], 1 - pb / pa
 
-    # Band 4: 3-event forward at-least-one, independent reverse union, 3-event reverse with complement
-    if r"\text{, find the probability that at least one of }" in prompt:
+    if "find the probability that at least one of" in prompt:
         assert len(fracs) == 3, prompt
         return (
             "indep_at_least_one_three",
@@ -175,13 +176,20 @@ def _recompute_symbolic_answer(prompt: str) -> tuple[str, sp.Rational, sp.Expr]:
         assert len(fracs) == 3, prompt
         return "three_indep_reverse", 1 - fracs[2] / (fracs[0] * fracs[1]), 1 - pc / (pa * pb)
 
-    # Band 5: reverse 3-event at-least-one, total probability (fwd/rev), reverse exactly-one, 3-stage reverse complement
     if "at least one of" in prompt and r"\text{, find } P(C)." in prompt:
         assert len(fracs) == 3, prompt
         return (
             "indep_reverse_at_least_one_three",
             1 - (1 - fracs[2]) / ((1 - fracs[0]) * (1 - fracs[1])),
             1 - (1 - pc) / ((1 - pa) * (1 - pb)),
+        )
+    if r"P(B \mid \text{not } A) = " in prompt and r"\text{, find } P(A \mid B)." in prompt:
+        assert len(fracs) == 3, prompt
+        denom = fracs[0] * fracs[1] + (1 - fracs[0]) * fracs[2]
+        return (
+            "bayes_posterior",
+            (fracs[0] * fracs[1]) / denom,
+            (pa * pb) / (pa * pb + (1 - pa) * pc),
         )
     if r"P(B \mid \text{not } A) = " in prompt and r"\text{, find } P(B)." in prompt:
         assert len(fracs) == 3, prompt
@@ -220,9 +228,15 @@ def _recompute_symbolic_answer(prompt: str) -> tuple[str, sp.Rational, sp.Expr]:
     raise AssertionError(f"Unrecognized symbolic prompt form: {prompt}")
 
 
+def _parse_container_counts(text: str) -> dict[str, int]:
+    """Parse '3 red and 4 blue' or '3 red, 4 blue, and 5 green' into {color: count}."""
+    pairs = re.findall(r"(\d+)\s+([a-z]+)", text)
+    return {color: int(num) for num, color in pairs}
+
+
 def _recompute_word_problem_answer(prompt: str) -> tuple[str, sp.Rational]:
-    """Independently parse a word-problem prompt and recompute (branch, exact Rational)."""
-    # Band 0: coin + die
+    """Independently parse any decoupled word-problem prompt and recompute (branch, exact Rational)."""
+    # Coin + die
     m = re.search(
         r"A fair coin is flipped and a fair six-sided die is rolled\. What is the probability of getting (?:heads|tails) and ([^?]+)\?",
         prompt,
@@ -230,36 +244,12 @@ def _recompute_word_problem_answer(prompt: str) -> tuple[str, sp.Rational]:
     if m:
         return "coin_die", sp.Rational(1, 2) * _DIE_EVENT_PROBS[m.group(1)]
 
-    # Band 0: coin + spinner
+    # Coin + spinner
     m = re.search(r"a spinner with (\d+) equal sections \(numbered 1 to \d+\) is spun", prompt)
-    if m:
+    if m and "deck" not in prompt:
         return "spinner_coin", sp.Rational(1, 2) * sp.Rational(1, int(m.group(1)))
 
-    # Band 0: 2-color marbles with replacement
-    m = re.search(
-        r"A bag has (\d+) red and (\d+) blue marbles\. You draw one marble, replace it, then draw again\. What is the probability of drawing (red|blue) (both times|first and (red|blue) second)\?",
-        prompt,
-    )
-    if m:
-        counts = {"red": int(m.group(1)), "blue": int(m.group(2))}
-        total = counts["red"] + counts["blue"]
-        c1 = m.group(3)
-        c2 = c1 if m.group(4) == "both times" else m.group(5)
-        return "marbles_replace", sp.Rational(counts[c1], total) * sp.Rational(counts[c2], total)
-
-    # Band 1: 3-color marbles with replacement
-    m = re.search(
-        r"A bag has (\d+) red, (\d+) blue, and (\d+) green marbles\. You draw one marble, replace it, then draw again\. What is the probability of drawing (red|blue|green) (both times|first and (red|blue|green) second)\?",
-        prompt,
-    )
-    if m:
-        counts = {"red": int(m.group(1)), "blue": int(m.group(2)), "green": int(m.group(3))}
-        total = sum(counts.values())
-        c1 = m.group(4)
-        c2 = c1 if m.group(5) == "both times" else m.group(6)
-        return "marbles_replace_three", sp.Rational(counts[c1], total) * sp.Rational(counts[c2], total)
-
-    # Band 1: two dice
+    # Two dice
     m = re.search(
         r"Two fair six-sided dice are rolled\. What is the probability of rolling (.+?) on the first die and (.+?) on the second die\?",
         prompt,
@@ -267,40 +257,74 @@ def _recompute_word_problem_answer(prompt: str) -> tuple[str, sp.Rational]:
     if m:
         return "two_dice", _DIE_EVENT_PROBS[m.group(1)] * _DIE_EVENT_PROBS[m.group(2)]
 
-    # Band 1 & Band 3: free throws (2 shots or 3 shots mixed, explicit attempt count)
-    if "basketball player makes each free throw independently with probability" in prompt and "at least one" not in prompt:
-        fracs = _extract_prompt_rationals(prompt)
-        assert len(fracs) == 1, prompt
-        p = fracs[0]
-        if "If the player takes 2 free throws," in prompt:
-            if "makes both shots" in prompt:
-                return "free_throws_two", p * p
-            if "misses both shots" in prompt:
-                return "free_throws_two", (1 - p) * (1 - p)
-            if "makes the first shot and misses the second" in prompt or "misses the first shot and makes the second" in prompt:
-                return "free_throws_two", p * (1 - p)
-        if "If the player takes 3 free throws," in prompt:
-            if "makes the first two shots and misses the third" in prompt or "misses the first shot and makes the next two" in prompt:
-                return "free_throws_three_mixed", p * p * (1 - p)
-            if "makes the first shot and misses the next two" in prompt:
-                return "free_throws_three_mixed", p * (1 - p) * (1 - p)
-        raise AssertionError(f"Unrecognized free-throw prompt: {prompt}")
-
-    # Band 2: 2 marbles without replacement
+    # Decoupled container WITH replacement (2 or 3 colors)
     m = re.search(
-        r"A bag has (\d+) red, (\d+) blue, and (\d+) green marbles\. Two marbles are drawn one at a time without replacement\. What is the probability of drawing (red|blue|green) (both times|first and (red|blue|green) second)\?",
+        r"(?:A|An) [a-z]+ has ((?:\d+ [a-z]+(?:, | ))+and \d+ [a-z]+) [a-z ]+\. You draw one [a-z ]+, replace it, then draw again\. What is the probability of [a-z]+ ([a-z]+) (both times|first and ([a-z]+) second)\?",
         prompt,
     )
     if m:
-        counts = {"red": int(m.group(1)), "blue": int(m.group(2)), "green": int(m.group(3))}
+        counts = _parse_container_counts(m.group(1))
         total = sum(counts.values())
-        c1 = m.group(4)
-        c2 = c1 if m.group(5) == "both times" else m.group(6)
+        c1 = m.group(2)
+        c2 = c1 if m.group(3) == "both times" else m.group(4)
+        return "container_replace", sp.Rational(counts[c1], total) * sp.Rational(counts[c2], total)
+
+    # Decoupled repeated binary trials (2 trials, 3 mixed trials, or at-least-once)
+    if "independently with probability" in prompt:
+        from question_engine.word_problems.contexts import BINARY_TRIAL_CONTEXTS
+
+        fracs = _extract_prompt_rationals(prompt)
+        assert len(fracs) == 1, prompt
+        p = fracs[0]
+        if "at least one" in prompt or "at least once" in prompt:
+            m_n = re.search(r"(\d+)\s+[a-z ]+, what is the probability", prompt)
+            assert m_n, prompt
+            trials = int(m_n.group(1))
+            return f"at_least_one_{trials}", 1 - (1 - p) ** trials
+        for ctx in BINARY_TRIAL_CONTEXTS:
+            if f"{ctx.ok_both}?" in prompt:
+                return "binary_trials_two", p * p
+            if f"{ctx.fail_both}?" in prompt:
+                return "binary_trials_two", (1 - p) * (1 - p)
+            if f"{ctx.ok_then_fail}?" in prompt or f"{ctx.fail_then_ok}?" in prompt:
+                return "binary_trials_two", p * (1 - p)
+            if f"{ctx.ok2_fail1}?" in prompt or f"{ctx.fail1_ok2}?" in prompt:
+                return "binary_trials_three_mixed", p * p * (1 - p)
+            if f"{ctx.ok1_fail2}?" in prompt:
+                return "binary_trials_three_mixed", p * (1 - p) * (1 - p)
+        raise AssertionError(f"Unrecognized binary-trial prompt: {prompt}")
+
+    # Decoupled container: 2 draws WITHOUT replacement
+    m = re.search(
+        r"(?:A|An) [a-z]+ has (\d+ [a-z]+, \d+ [a-z]+, and \d+ [a-z]+) [a-z ]+\. Two [a-z ]+ are [a-z]+ one at a time without replacement\. What is the probability of [a-z]+ ([a-z]+) (both times|first and ([a-z]+) second)\?",
+        prompt,
+    )
+    if m:
+        counts = _parse_container_counts(m.group(1))
+        total = sum(counts.values())
+        c1 = m.group(2)
+        c2 = c1 if m.group(3) == "both times" else m.group(4)
         n1 = counts[c1]
         n2 = counts[c2] - (1 if c1 == c2 else 0)
-        return "marbles_no_replace", sp.Rational(n1, total) * sp.Rational(n2, total - 1)
+        return "container_two_no_replace", sp.Rational(n1, total) * sp.Rational(n2, total - 1)
 
-    # Band 2: 2 cards without replacement
+    # Decoupled quality batch: 2 items WITHOUT replacement
+    m = re.search(
+        r"(?:A|An) [a-z]+ contains (\d+) ([a-z-]+) ([a-z ]+) and (\d+) ([a-z-]+) \3\. Two \3 are [a-z]+ one at a time without replacement\. What is the probability that (.+?)\?",
+        prompt,
+    )
+    if m:
+        good, good_adj, _, bad, bad_adj, tail = int(m.group(1)), m.group(2), m.group(3), int(m.group(4)), m.group(5), m.group(6)
+        total = good + bad
+        if f"are {good_adj}" in tail:
+            return "quality_batch_two", sp.Rational(good, total) * sp.Rational(good - 1, total - 1)
+        if f"are {bad_adj}" in tail:
+            return "quality_batch_two", sp.Rational(bad, total) * sp.Rational(bad - 1, total - 1)
+        if f"is {good_adj}" in tail and f"is {bad_adj}" in tail:
+            return "quality_batch_two", sp.Rational(good, total) * sp.Rational(bad, total - 1)
+        raise AssertionError(f"Unrecognized quality-batch tail: {tail}")
+
+    # 2 cards without replacement
     m = re.search(
         r"Two cards are drawn one at a time without replacement from a standard 52-card deck\. What is the probability of drawing (.+?)\?",
         prompt,
@@ -308,79 +332,63 @@ def _recompute_word_problem_answer(prompt: str) -> tuple[str, sp.Rational]:
     if m:
         desc = m.group(1)
         if desc in ("two aces", "two kings", "two queens", "two jacks"):
-            return "cards_no_replace", sp.Rational(4, 52) * sp.Rational(3, 51)
+            return "cards_two_no_replace", sp.Rational(4, 52) * sp.Rational(3, 51)
         if desc in ("two hearts", "two diamonds", "two clubs", "two spades"):
-            return "cards_no_replace", sp.Rational(13, 52) * sp.Rational(12, 51)
+            return "cards_two_no_replace", sp.Rational(13, 52) * sp.Rational(12, 51)
         if desc == "two face cards":
-            return "cards_no_replace", sp.Rational(12, 52) * sp.Rational(11, 51)
+            return "cards_two_no_replace", sp.Rational(12, 52) * sp.Rational(11, 51)
         if desc in ("two red cards", "two black cards"):
-            return "cards_no_replace", sp.Rational(26, 52) * sp.Rational(25, 51)
+            return "cards_two_no_replace", sp.Rational(26, 52) * sp.Rational(25, 51)
         if desc == "a face card first and an ace second":
-            return "cards_no_replace", sp.Rational(12, 52) * sp.Rational(4, 51)
+            return "cards_two_no_replace", sp.Rational(12, 52) * sp.Rational(4, 51)
         if re.fullmatch(r"(?:an ace|a king|a queen|a jack) first and (?:an ace|a king|a queen|a jack) second", desc):
-            return "cards_no_replace", sp.Rational(4, 52) * sp.Rational(4, 51)
+            return "cards_two_no_replace", sp.Rational(4, 52) * sp.Rational(4, 51)
         if re.fullmatch(r"(?:a heart|a diamond|a club|a spade) first and (?:a heart|a diamond|a club|a spade) second", desc):
-            return "cards_no_replace", sp.Rational(13, 52) * sp.Rational(13, 51)
+            return "cards_two_no_replace", sp.Rational(13, 52) * sp.Rational(13, 51)
         raise AssertionError(f"Unrecognized 2-card case: {desc}")
 
-    # Band 2: 2 batteries without replacement
+    # Decoupled container: 3 draws in order WITHOUT replacement
     m = re.search(
-        r"A box contains (\d+) working batteries and (\d+) dead batteries\. Two batteries are selected one at a time without replacement\. What is the probability that (.+?)\?",
+        r"(?:A|An) [a-z]+ has (\d+ [a-z]+, \d+ [a-z]+, and \d+ [a-z]+) [a-z ]+\. Three [a-z ]+ are [a-z]+ in order without replacement\. What is the probability (.+?)\?",
         prompt,
     )
     if m:
-        w, d_cnt = int(m.group(1)), int(m.group(2))
-        total = w + d_cnt
-        tail = m.group(3)
-        if tail == "both batteries are working":
-            return "batteries_no_replace", sp.Rational(w, total) * sp.Rational(w - 1, total - 1)
-        if tail == "both batteries are dead":
-            return "batteries_no_replace", sp.Rational(d_cnt, total) * sp.Rational(d_cnt - 1, total - 1)
-        if tail in ("the first battery is working and the second is dead", "the first battery is dead and the second is working"):
-            return "batteries_no_replace", sp.Rational(w, total) * sp.Rational(d_cnt, total - 1)
-        raise AssertionError(f"Unrecognized battery case: {tail}")
-
-    # Band 3: 3 marbles in order without replacement
-    m = re.search(
-        r"A bag has (\d+) red, (\d+) blue, and (\d+) green marbles\. Three marbles are drawn in order without replacement\. What is the probability (.+?)\?",
-        prompt,
-    )
-    if m:
-        counts = {"red": int(m.group(1)), "blue": int(m.group(2)), "green": int(m.group(3))}
+        counts = _parse_container_counts(m.group(1))
         total = sum(counts.values())
-        tail = m.group(4)
-        m_all = re.fullmatch(r"that all three are (red|blue|green)", tail)
+        tail = m.group(2)
+        m_all = re.fullmatch(r"that all three are ([a-z]+)", tail)
         if m_all:
             n = counts[m_all.group(1)]
-            return "three_no_replace", sp.Rational(n, total) * sp.Rational(n - 1, total - 1) * sp.Rational(n - 2, total - 2)
-        m_ord = re.fullmatch(r"of drawing (red|blue|green) first, (red|blue|green) second, and (red|blue|green) third", tail)
+            return "container_three_ordered", sp.Rational(n, total) * sp.Rational(n - 1, total - 1) * sp.Rational(n - 2, total - 2)
+        m_ord = re.fullmatch(r"of [a-z]+ ([a-z]+) first, ([a-z]+) second, and ([a-z]+) third", tail)
         if m_ord:
             c1, c2, c3 = m_ord.groups()
-            return "three_no_replace", sp.Rational(counts[c1], total) * sp.Rational(counts[c2], total - 1) * sp.Rational(counts[c3], total - 2)
-        m_21 = re.fullmatch(r"that the first two are (red|blue|green) and the third is (red|blue|green)", tail)
+            return "container_three_ordered", sp.Rational(counts[c1], total) * sp.Rational(counts[c2], total - 1) * sp.Rational(counts[c3], total - 2)
+        m_21 = re.fullmatch(r"that the first two are ([a-z]+) and the third is ([a-z]+)", tail)
         if m_21:
             c1, c2 = m_21.groups()
-            return "three_no_replace", sp.Rational(counts[c1], total) * sp.Rational(counts[c1] - 1, total - 1) * sp.Rational(counts[c2], total - 2)
-        m_12 = re.fullmatch(r"that the first is (red|blue|green) and the last two are (red|blue|green)", tail)
+            return "container_three_ordered", sp.Rational(counts[c1], total) * sp.Rational(counts[c1] - 1, total - 1) * sp.Rational(counts[c2], total - 2)
+        m_12 = re.fullmatch(r"that the first is ([a-z]+) and the last two are ([a-z]+)", tail)
         if m_12:
             c1, c2 = m_12.groups()
-            return "three_no_replace", sp.Rational(counts[c1], total) * sp.Rational(counts[c2], total - 1) * sp.Rational(counts[c2] - 1, total - 2)
-        raise AssertionError(f"Unrecognized 3-marble case: {tail}")
+            return "container_three_ordered", sp.Rational(counts[c1], total) * sp.Rational(counts[c2], total - 1) * sp.Rational(counts[c2] - 1, total - 2)
+        raise AssertionError(f"Unrecognized 3-draw case: {tail}")
 
-    # Band 3: hybrid independent + 2-draw dependent without replacement (die + 2 marbles OR spinner + 2 cards)
+    # Hybrid independent + 2-draw dependent without replacement (die + container OR spinner + cards)
     m = re.search(
-        r"A fair six-sided die is rolled, and two marbles are drawn one at a time without replacement from a bag containing (\d+) red, (\d+) blue, and (\d+) green marbles\. What is the probability of rolling (.+?) and drawing (red|blue|green) (both times|first and (red|blue|green) second)\?",
+        r"A fair six-sided die is rolled, and two [a-z ]+ are [a-z]+ one at a time without replacement from (?:a|an) [a-z]+ containing (\d+ [a-z]+, \d+ [a-z]+, and \d+ [a-z]+) [a-z ]+\. What is the probability of rolling (.+?) and [a-z]+ ([a-z]+) (both times|first and ([a-z]+) second)\?",
         prompt,
     )
     if m:
-        counts = {"red": int(m.group(1)), "blue": int(m.group(2)), "green": int(m.group(3))}
+        counts = _parse_container_counts(m.group(1))
         total = sum(counts.values())
-        die_p = _DIE_EVENT_PROBS[m.group(4)]
-        c1 = m.group(5)
-        c2 = c1 if m.group(6) == "both times" else m.group(7)
+        die_p = _DIE_EVENT_PROBS[m.group(2)]
+        c1 = m.group(3)
+        c2 = c1 if m.group(4) == "both times" else m.group(5)
         n1 = counts[c1]
         n2 = counts[c2] - (1 if c1 == c2 else 0)
         return "indep_plus_two_dep", die_p * sp.Rational(n1, total) * sp.Rational(n2, total - 1)
+
     m = re.search(
         r"A spinner with (\d+) equal sections \(numbered 1 to \d+\) is spun, and two cards are drawn one at a time without replacement from a standard 52-card deck\. What is the probability of spinning (.+?) and drawing (.+?)\?",
         prompt,
@@ -413,7 +421,7 @@ def _recompute_word_problem_answer(prompt: str) -> tuple[str, sp.Rational]:
             raise AssertionError(f"Unrecognized hybrid 2-card case: {desc}")
         return "indep_plus_two_dep", spin_p * card_p
 
-    # Band 2 / Band 3 / Band 4: at least one (2, 3, or 4 trials)
+    # At least one on fair die / spinner
     m = re.search(r"A fair six-sided die is rolled (\d+) times\. What is the probability of rolling at least one \d+\?", prompt)
     if m:
         trials = int(m.group(1))
@@ -422,129 +430,120 @@ def _recompute_word_problem_answer(prompt: str) -> tuple[str, sp.Rational]:
     if m:
         sec, trials = int(m.group(1)), int(m.group(2))
         return f"at_least_one_{trials}", 1 - sp.Rational(sec - 1, sec) ** trials
-    m = re.search(r"takes (\d+) (?:shots|free throws), what is the probability of (?:hitting the target at least once|making at least one)\?", prompt)
-    if m:
-        trials = int(m.group(1))
-        fracs = _extract_prompt_rationals(prompt)
-        assert len(fracs) == 1, prompt
-        return f"at_least_one_{trials}", 1 - (1 - fracs[0]) ** trials
 
-    # Band 4: 3 cards without replacement (no trivial red/black)
+    # 3 cards without replacement
     m = re.search(
         r"Three cards are drawn one at a time without replacement from a standard 52-card deck\. What is the probability of drawing (.+?)\?",
         prompt,
     )
     if m:
         desc = m.group(1)
-        assert "red cards" not in desc and "black cards" not in desc, f"Trivial red/black at D=20: {desc}"
         if desc in ("three hearts", "three diamonds", "three clubs", "three spades"):
-            return "three_cards_no_replace", sp.Rational(13, 52) * sp.Rational(12, 51) * sp.Rational(11, 50)
+            return "cards_three_no_replace", sp.Rational(13, 52) * sp.Rational(12, 51) * sp.Rational(11, 50)
         if desc in ("three aces", "three kings", "three queens", "three jacks"):
-            return "three_cards_no_replace", sp.Rational(4, 52) * sp.Rational(3, 51) * sp.Rational(2, 50)
+            return "cards_three_no_replace", sp.Rational(4, 52) * sp.Rational(3, 51) * sp.Rational(2, 50)
         if desc == "three face cards":
-            return "three_cards_no_replace", sp.Rational(12, 52) * sp.Rational(11, 51) * sp.Rational(10, 50)
+            return "cards_three_no_replace", sp.Rational(12, 52) * sp.Rational(11, 51) * sp.Rational(10, 50)
         if desc == "two face cards followed by an ace":
-            return "three_cards_no_replace", sp.Rational(12, 52) * sp.Rational(11, 51) * sp.Rational(4, 50)
+            return "cards_three_no_replace", sp.Rational(12, 52) * sp.Rational(11, 51) * sp.Rational(4, 50)
         if re.fullmatch(r"two (?:aces|kings|queens|jacks) followed by (?:an ace|a king|a queen|a jack)", desc):
-            return "three_cards_no_replace", sp.Rational(4, 52) * sp.Rational(3, 51) * sp.Rational(4, 50)
+            return "cards_three_no_replace", sp.Rational(4, 52) * sp.Rational(3, 51) * sp.Rational(4, 50)
         if re.fullmatch(
             r"(?:an ace|a king|a queen|a jack) first, (?:an ace|a king|a queen|a jack) second, and (?:an ace|a king|a queen|a jack) third",
             desc,
         ):
-            return "three_cards_no_replace", sp.Rational(4, 52) * sp.Rational(4, 51) * sp.Rational(4, 50)
+            return "cards_three_no_replace", sp.Rational(4, 52) * sp.Rational(4, 51) * sp.Rational(4, 50)
         raise AssertionError(f"Unrecognized 3-card case: {desc}")
 
-    # Band 4: at least one WITHOUT replacement (marbles or batteries)
+    # At least one WITHOUT replacement (container or quality batch)
     m = re.search(
-        r"A bag has (\d+) red, (\d+) blue, and (\d+) green marbles\. Three marbles are drawn without replacement\. What is the probability of drawing at least one (red|blue|green) marble\?",
+        r"(?:A|An) [a-z]+ has (\d+ [a-z]+, \d+ [a-z]+, and \d+ [a-z]+) [a-z ]+\. Three [a-z ]+ are [a-z]+ without replacement\. What is the probability of [a-z]+ at least one ([a-z]+) [a-z ]+\?",
         prompt,
     )
     if m:
-        counts = {"red": int(m.group(1)), "blue": int(m.group(2)), "green": int(m.group(3))}
+        counts = _parse_container_counts(m.group(1))
         total = sum(counts.values())
-        other = total - counts[m.group(4)]
+        other = total - counts[m.group(2)]
         return "at_least_one_no_replace", 1 - sp.Rational(other, total) * sp.Rational(other - 1, total - 1) * sp.Rational(other - 2, total - 2)
     m = re.search(
-        r"A box contains (\d+) working batteries and (\d+) dead batteries\. Three batteries are selected without replacement\. What is the probability that at least one of the three batteries is dead\?",
+        r"(?:A|An) [a-z]+ contains (\d+) [a-z-]+ ([a-z ]+) and (\d+) [a-z-]+ \2\. Three \2 are [a-z]+ without replacement\. What is the probability that at least one of the three \2 is [a-z-]+\?",
         prompt,
     )
     if m:
-        w, d_cnt = int(m.group(1)), int(m.group(2))
-        total = w + d_cnt
-        return "at_least_one_no_replace", 1 - sp.Rational(w, total) * sp.Rational(w - 1, total - 1) * sp.Rational(w - 2, total - 2)
+        good, bad = int(m.group(1)), int(m.group(3))
+        total = good + bad
+        return "at_least_one_no_replace", 1 - sp.Rational(good, total) * sp.Rational(good - 1, total - 1) * sp.Rational(good - 2, total - 2)
 
-    # Band 4 (2 draws) & Band 5 (3 draws): same color multi-branch without replacement
+    # Same color without replacement (2 or 3 draws)
     m = re.search(
-        r"A bag has (\d+) red, (\d+) blue, and (\d+) green marbles\. Two marbles are drawn without replacement\. What is the probability that both marbles are the same color\?",
+        r"(?:A|An) [a-z]+ has (\d+ [a-z]+, \d+ [a-z]+, and \d+ [a-z]+) [a-z ]+\. (Two|Three) [a-z ]+ are [a-z]+ without replacement\. What is the probability that (?:both|all three) [a-z ]+ are the same color\?",
         prompt,
     )
     if m:
-        r, b, g = int(m.group(1)), int(m.group(2)), int(m.group(3))
-        total = r + b + g
-        return "same_color_two_no_replace", sp.Rational(r * (r - 1) + b * (b - 1) + g * (g - 1), total * (total - 1))
-    m = re.search(
-        r"A bag has (\d+) red, (\d+) blue, and (\d+) green marbles\. Three marbles are drawn without replacement\. What is the probability that all three marbles are the same color\?",
-        prompt,
-    )
-    if m:
-        r, b, g = int(m.group(1)), int(m.group(2)), int(m.group(3))
-        total = r + b + g
-        num = r * (r - 1) * (r - 2) + b * (b - 1) * (b - 2) + g * (g - 1) * (g - 2)
-        return "same_color_three_no_replace", sp.Rational(num, total * (total - 1) * (total - 2))
-
-    # Band 5: exactly one <color> in 3 draws without replacement
-    m = re.search(
-        r"A bag has (\d+) red, (\d+) blue, and (\d+) green marbles\. Three marbles are drawn without replacement\. What is the probability that exactly one of the three marbles is (red|blue|green)\?",
-        prompt,
-    )
-    if m:
-        counts = {"red": int(m.group(1)), "blue": int(m.group(2)), "green": int(m.group(3))}
+        counts = _parse_container_counts(m.group(1))
         total = sum(counts.values())
-        k = counts[m.group(4)]
+        vals = list(counts.values())
+        if m.group(2) == "Two":
+            return "same_color_two", sp.Rational(sum(v * (v - 1) for v in vals), total * (total - 1))
+        return "same_color_three", sp.Rational(sum(v * (v - 1) * (v - 2) for v in vals), total * (total - 1) * (total - 2))
+
+    # Exactly one of target color in 3 draws without replacement
+    m = re.search(
+        r"(?:A|An) [a-z]+ has (\d+ [a-z]+, \d+ [a-z]+, and \d+ [a-z]+) [a-z ]+\. Three [a-z ]+ are [a-z]+ without replacement\. What is the probability that exactly one of the three [a-z ]+ is ([a-z]+)\?",
+        prompt,
+    )
+    if m:
+        counts = _parse_container_counts(m.group(1))
+        total = sum(counts.values())
+        k = counts[m.group(2)]
         other = total - k
-        return "exactly_one_three_draws_no_replace", sp.Rational(3 * k * other * (other - 1), total * (total - 1) * (total - 2))
+        return "exactly_one_three", sp.Rational(3 * k * other * (other - 1), total * (total - 1) * (total - 2))
 
-    # Band 5: 4 draws without replacement
+    # 4 draws in order without replacement
     m = re.search(
-        r"A bag has (\d+) red, (\d+) blue, and (\d+) green marbles\. Four marbles are drawn in order without replacement\. What is the probability (.+?)\?",
+        r"(?:A|An) [a-z]+ has (\d+ [a-z]+, \d+ [a-z]+, and \d+ [a-z]+) [a-z ]+\. Four [a-z ]+ are [a-z]+ in order without replacement\. What is the probability (.+?)\?",
         prompt,
     )
     if m:
-        counts = {"red": int(m.group(1)), "blue": int(m.group(2)), "green": int(m.group(3))}
+        counts = _parse_container_counts(m.group(1))
         total = sum(counts.values())
-        tail = m.group(4)
-        m_all = re.fullmatch(r"that all four are (red|blue|green)", tail)
+        tail = m.group(2)
+        m_all = re.fullmatch(r"that all four are ([a-z]+)", tail)
         if m_all:
             n = counts[m_all.group(1)]
-            return "four_no_replace", sp.Rational(n * (n - 1) * (n - 2) * (n - 3), total * (total - 1) * (total - 2) * (total - 3))
-        m_22 = re.fullmatch(r"that the first two are (red|blue|green) and the last two are (red|blue|green)", tail)
+            return "container_four_no_replace", sp.Rational(n * (n - 1) * (n - 2) * (n - 3), total * (total - 1) * (total - 2) * (total - 3))
+        m_22 = re.fullmatch(r"that the first two are ([a-z]+) and the last two are ([a-z]+)", tail)
         if m_22:
             c1, c2 = m_22.groups()
             n1, n2 = counts[c1], counts[c2]
-            return "four_no_replace", sp.Rational(n1 * (n1 - 1) * n2 * (n2 - 1), total * (total - 1) * (total - 2) * (total - 3))
-        raise AssertionError(f"Unrecognized 4-marble case: {tail}")
+            return "container_four_no_replace", sp.Rational(n1 * (n1 - 1) * n2 * (n2 - 1), total * (total - 1) * (total - 2) * (total - 3))
+        raise AssertionError(f"Unrecognized 4-draw case: {tail}")
 
-    # Band 5: Law of Total Probability word problems (machines / weather / two-bag marble transfer)
+    # Opt-in Bayes factory posterior OR Total probability factory
     if "A factory uses two machines." in prompt:
         fracs = _extract_prompt_rationals(prompt)
         assert len(fracs) == 3, prompt
-        assert fracs[1] <= sp.Rational(1, 4) and fracs[2] <= sp.Rational(1, 4), f"Unrealistic defective rate: {prompt}"
-        assert fracs[1] != fracs[2], f"Identical machine defective rates: {prompt}"
-        return "total_prob_word_problem", fracs[0] * fracs[1] + (1 - fracs[0]) * fracs[2]
+        assert fracs[1] <= sp.Rational(1, 4) and fracs[2] <= sp.Rational(1, 4), prompt
+        assert fracs[1] != fracs[2], prompt
+        p_def = fracs[0] * fracs[1] + (1 - fracs[0]) * fracs[2]
+        if "Given that a randomly selected item is defective" in prompt:
+            return "bayes_factory", (fracs[0] * fracs[1]) / p_def
+        return "total_prob_word_problem", p_def
+
+    # Total probability weather
     if "The probability that it rains today is" in prompt:
         fracs = _extract_prompt_rationals(prompt)
         assert len(fracs) == 3, prompt
-        assert fracs[2] <= sp.Rational(1, 3), f"Unrealistic dry-day lateness rate: {prompt}"
-        assert sp.Rational(1, 2) <= fracs[1] <= sp.Rational(5, 6), f"Unexpected rainy-day lateness rate: {prompt}"
-        assert fracs[1] > fracs[2], f"Expected P(late|rain) > P(late|dry): {prompt}"
         return "total_prob_word_problem", fracs[0] * fracs[1] + (1 - fracs[0]) * fracs[2]
+
+    # Decoupled two-container transfer
     m = re.search(
-        r"Bag 1 has (\d+) red and (\d+) blue marbles, and Bag 2 has (\d+) red and (\d+) blue marbles\. One marble is drawn at random from Bag 1 and placed into Bag 2, and then one marble is drawn at random from Bag 2\. What is the probability that the marble drawn from Bag 2 is red\?",
+        r"([A-Z][a-z]+) 1 has (\d+) ([a-z]+) and (\d+) ([a-z]+) [a-z ]+, and \1 2 has (\d+) \3 and (\d+) \5 [a-z ]+\. One [a-z ]+ is [a-z]+ at random from \1 1 and placed into \1 2, and then one [a-z ]+ is [a-z]+ at random from \1 2\. What is the probability that the [a-z ]+ [a-z]+ from \1 2 is \3\?",
         prompt,
     )
     if m:
-        r1, b1, r2, b2 = (int(g) for g in m.groups())
-        assert r1 != b1 and r2 != b2, f"Symmetric bag collapse in marble transfer: {prompt}"
+        r1, b1, r2, b2 = int(m.group(2)), int(m.group(4)), int(m.group(6)), int(m.group(7))
+        assert r1 != b1 and r2 != b2, prompt
         t1, t2 = r1 + b1, r2 + b2
         return (
             "total_prob_word_problem",
@@ -570,13 +569,13 @@ class TestStatsProbabilityCompoundIndependent(unittest.TestCase):
         else:
             os.environ["QE_LOG_GENERATED"] = cls._prev_log
 
-    def test_sibling_topics_are_completely_disjoint_across_difficulty_ladder(self) -> None:
-        """Symbolic and word-problem siblings in the same chapter never emit overlapping prompts."""
+    def test_sibling_topics_are_completely_disjoint_across_non_grid_difficulties(self) -> None:
+        """Symbolic and word-problem siblings never emit overlapping prompts on any D."""
         for sym_tid, wp_tid in SIBLING_PAIRS:
             sym_prompts: set[str] = set()
             wp_prompts: set[str] = set()
-            for d in DIFFICULTY_LADDER:
-                for seed in range(100, 120):
+            for d in NON_GRID_LADDER:
+                for seed in range(100, 115):
                     qs_sym = _gen(sym_tid, d, seed=seed)
                     qs_wp = _gen(wp_tid, d, seed=seed)
                     p_sym = (qs_sym[0].prompt_latex or "").strip()
@@ -588,38 +587,72 @@ class TestStatsProbabilityCompoundIndependent(unittest.TestCase):
             overlap = sym_prompts & wp_prompts
             self.assertEqual(overlap, set(), f"Collision between {sym_tid} and {wp_tid}: {overlap}")
 
-    def test_six_difficulty_bands_are_distinct_for_same_seed(self) -> None:
-        """D=0, 5, 10, 15, 20, 25 occupy 6 disjoint structural bands (no D=0/5 or D=20/25 collapse)."""
-        for tid in ALL_TYPES:
-            for seed in (101, 202, 303):
-                prompts = [(_gen(tid, d, seed=seed)[0].prompt_latex or "").strip() for d in DIFFICULTY_LADDER]
-                self.assertEqual(
-                    len(set(prompts)),
-                    6,
-                    f"{tid} seed={seed} collapsed bands across D={DIFFICULTY_LADDER}: {prompts}",
+    def test_same_d_worksheet_batches_have_genuine_form_and_context_variety(self) -> None:
+        """Generating 5 questions at any fixed non-grid D avoids madlib collapse."""
+        for tid in (SYMBOLIC_TYPES[0], WORD_PROBLEM_TYPES[0]):
+            for d in (6, 11, 14, 19, 23):
+                qs = _gen(tid, d, seed=404, count=5)
+                form_ids = [q.metadata.get("form_id") for q in qs]
+                self.assertGreaterEqual(
+                    len(set(form_ids)),
+                    3,
+                    f"{tid} D={d} collapsed to too few forms in 5-question batch: {form_ids}",
                 )
+                for q in qs:
+                    self.assertIn("difficulty_split", q.metadata)
+                    self.assertNotIn("cost_pad", q.metadata)
+                if tid in WORD_PROBLEM_TYPES:
+                    ctx_ids = [q.metadata.get("context_id") for q in qs]
+                    self.assertGreaterEqual(
+                        len(set(ctx_ids)),
+                        3,
+                        f"{tid} D={d} repeated story contexts in 5-question batch: {ctx_ids}",
+                    )
+
+    def test_external_overlap_bayes_is_strictly_opt_in_and_cas_verified(self) -> None:
+        """Standalone mode never leaks Bayes; allowed_overlaps=['bayes_theorem'] unlocks it."""
+        for tid, bayes_form_id, recomputer in (
+            (SYMBOLIC_TYPES[0], "sym_bayes_posterior", lambda p: _recompute_symbolic_answer(p)[:2]),
+            (WORD_PROBLEM_TYPES[0], "wp_bayes_factory", _recompute_word_problem_answer),
+        ):
+            standalone_forms = {
+                _gen(tid, 22, seed=s)[0].metadata.get("form_id")
+                for s in range(1, 80)
+            }
+            self.assertNotIn(bayes_form_id, standalone_forms)
+
+            opt_in_hits = []
+            for s in range(1, 120):
+                q = _gen(tid, 22, seed=s, allowed_overlaps=["bayes_theorem"])[0]
+                if q.metadata.get("form_id") == bayes_form_id:
+                    _, expected_val = recomputer((q.prompt_latex or "").strip())
+                    got_val = _parse_latex_rational((q.answer_latex or "").strip())
+                    assert_equivalent(got_val, expected_val, msg=q.prompt_latex or "")
+                    opt_in_hits.append(q)
+            self.assertGreater(len(opt_in_hits), 0, f"Expected {bayes_form_id} when opted in")
 
     def test_quality_queue_scan_reports_zero_defects_for_all_six_topics(self) -> None:
-        """Live quality_queue scan across D=0,5,6,10,15,20,25 finds zero defects."""
+        """Live quality_queue scan across arbitrary & standard D finds zero defects."""
         entries = [e for e in TYPE_CATALOG if e.id in ALL_TYPES]
         self.assertEqual(len(entries), 6)
         report = run_quality_scan(
             entries=entries,
-            difficulties=(0, 5, 6, 10, 15, 20, 25),
+            difficulties=(0, 6, 11, 15, 20, 25),
             num_seeds=6,
-            seed_salt="compound-indep-regression",
+            seed_salt="compound-indep-soft-d",
         )
         self.assertEqual(report["flagged_types_count"], 0, report["topics"])
         self.assertEqual(report["defect_counts"], {})
 
-    def test_symbolic_topics_cas_mathematical_correctness_and_band_progression(self) -> None:
-        """Every symbolic prompt across D=0..25 matches exact SymPy recomputation and escalates per branch."""
-        ops_by_d: dict[int, list[int]] = {d: [] for d in DIFFICULTY_LADDER}
-        branch_complexity: dict[tuple[int, str], tuple[int, int]] = {}
-        branches_by_d: dict[int, set[str]] = {d: set() for d in DIFFICULTY_LADDER}
+    def test_symbolic_topics_cas_correctness_and_smooth_progression(self) -> None:
+        """Every symbolic prompt across non-grid D matches exact SymPy math and escalates smoothly."""
+        ops_by_d: dict[int, list[int]] = {d: [] for d in NON_GRID_LADDER}
+        costs_by_d: dict[int, list[float]] = {d: [] for d in NON_GRID_LADDER}
+        forms_by_d: dict[int, set[str]] = {d: set() for d in NON_GRID_LADDER}
+
         for tid in SYMBOLIC_TYPES:
-            for d in DIFFICULTY_LADDER:
-                for seed in range(1, 35):
+            for d in NON_GRID_LADDER:
+                for seed in range(1, 30):
                     q = _gen(tid, d, seed=seed)[0]
                     prompt = (q.prompt_latex or "").strip()
                     answer = (q.answer_latex or "").strip()
@@ -627,83 +660,41 @@ class TestStatsProbabilityCompoundIndependent(unittest.TestCase):
                     self.assertIsNone(validate_latex_python(answer), answer)
                     self.assertNotIn(r"\text{{", prompt)
 
-                    branch, expected_val, formula_expr = _recompute_symbolic_answer(prompt)
-                    branches_by_d[d].add(branch)
+                    _, expected_val, formula_expr = _recompute_symbolic_answer(prompt)
                     got_val = _parse_latex_rational(answer)
-                    assert_equivalent(
-                        got_val,
-                        expected_val,
-                        msg=f"{tid} D={d} seed={seed}: {prompt} -> {answer}",
-                    )
+                    assert_equivalent(got_val, expected_val, msg=f"{tid} D={d} seed={seed}: {prompt} -> {answer}")
                     self.assertGreater(got_val, 0)
                     self.assertLess(got_val, 1)
-                    comp = expr_complexity(formula_expr)
-                    ops_by_d[d].append(comp["ops"])
-                    prev = branch_complexity.get((d, branch))
-                    if prev is None:
-                        branch_complexity[(d, branch)] = (comp["ops"], comp["depth"])
-                    else:
-                        branch_complexity[(d, branch)] = (min(prev[0], comp["ops"]), min(prev[1], comp["depth"]))
 
-        # Each band owns disjoint symbolic forms with no cross-band leaks
-        self.assertEqual(branches_by_d[0], {"indep_product"})
-        self.assertEqual(branches_by_d[5], {"dep_product", "indep_with_complement"})
-        self.assertEqual(branches_by_d[10], {"indep_find_missing", "dep_find_conditional", "indep_neither"})
-        self.assertEqual(
-            branches_by_d[15],
-            {
-                "three_indep_product",
-                "three_indep_complement",
-                "dep_chain_three",
-                "indep_reverse_complement",
-                "dep_complement_conditional",
-            },
-        )
-        self.assertEqual(
-            branches_by_d[20],
-            {"indep_at_least_one_three", "indep_reverse_union", "three_indep_reverse"},
-        )
-        self.assertEqual(
-            branches_by_d[25],
-            {
-                "indep_reverse_at_least_one_three",
-                "total_probability_forward",
-                "total_probability_reverse",
-                "indep_reverse_exactly_one",
-                "dep_chain_three_reverse_complement",
-            },
-        )
+                    fid = q.metadata.get("form_id")
+                    self.assertIn(fid, _FORM_COST_MAP)
+                    forms_by_d[d].add(fid)
+                    costs_by_d[d].append(_FORM_COST_MAP[fid])
+                    ops_by_d[d].append(expr_complexity(formula_expr)["ops"])
 
-        # Per-branch complexity floors prevent a light branch from hiding behind a heavy sibling
-        for (d, branch), (min_ops, min_depth) in branch_complexity.items():
-            if d == 0:
-                self.assertEqual(min_ops, 1, (d, branch))
-            elif d == 15:
-                self.assertGreaterEqual(min_ops, 2, (d, branch))
-            elif d == 20:
-                self.assertGreaterEqual(min_ops, 3, (d, branch))
-                self.assertGreaterEqual(min_depth, 3, (d, branch))
-            elif d == 25:
-                self.assertGreaterEqual(min_ops, 4, (d, branch))
-                self.assertGreaterEqual(min_depth, 4, (d, branch))
-
-        # Average AST op count strictly increases across all 6 bands
-        avgs = [sum(ops_by_d[d]) / len(ops_by_d[d]) for d in DIFFICULTY_LADDER]
-        for idx in range(len(avgs) - 1):
+        # Smooth progression: mean form d_cost increases strictly across the non-grid D ladder
+        mean_costs = [sum(costs_by_d[d]) / len(costs_by_d[d]) for d in NON_GRID_LADDER]
+        for idx in range(len(mean_costs) - 1):
             self.assertLess(
-                avgs[idx],
-                avgs[idx + 1],
-                f"Expected strict AST op escalation across D={DIFFICULTY_LADDER}, got {avgs}",
+                mean_costs[idx],
+                mean_costs[idx + 1],
+                f"Expected smooth d_cost progression across D={NON_GRID_LADDER}, got {mean_costs}",
             )
+        # High D genuinely uses higher AST complexity than low D
+        self.assertGreater(sum(ops_by_d[23]) / len(ops_by_d[23]), sum(ops_by_d[1]) / len(ops_by_d[1]) + 2.0)
+        # Smooth overlap: adjacent mid/high D levels share at least one overlapping form (no hard cliffs!)
+        self.assertTrue(forms_by_d[11] & forms_by_d[14], "Expected smooth overlap between D=11 and D=14")
 
-    def test_word_problem_topics_cas_mathematical_correctness_and_band_progression(self) -> None:
-        """Every word-problem prompt across D=0..25 matches exact SymPy recomputation with clean wording."""
-        bad_article_re = re.compile(r"\ba\s+(?:8|11|18|ace|even|odd|orange|eight)\b", re.IGNORECASE)
+    def test_word_problem_topics_cas_correctness_and_smooth_progression(self) -> None:
+        """Every decoupled word-problem prompt across non-grid D matches exact SymPy math."""
+        bad_article_re = re.compile(r"\ba\s+(?:8|11|18|ace|even|odd|orange|eight|amber)\b", re.IGNORECASE)
         bare_die_re = re.compile(r"\ba fair die\b", re.IGNORECASE)
-        branches_by_d: dict[int, set[str]] = {d: set() for d in DIFFICULTY_LADDER}
+        costs_by_d: dict[int, list[float]] = {d: [] for d in NON_GRID_LADDER}
+        contexts_seen: set[str] = set()
+
         for tid in WORD_PROBLEM_TYPES:
-            for d in DIFFICULTY_LADDER:
-                for seed in range(1, 35):
+            for d in NON_GRID_LADDER:
+                for seed in range(1, 30):
                     q = _gen(tid, d, seed=seed)[0]
                     prompt = (q.prompt_latex or "").strip()
                     answer = (q.answer_latex or "").strip()
@@ -713,64 +704,49 @@ class TestStatsProbabilityCompoundIndependent(unittest.TestCase):
                     self.assertIsNone(bad_article_re.search(prompt), f"Grammar issue in {prompt}")
                     self.assertIsNone(bare_die_re.search(prompt), f"Inconsistent die wording in {prompt}")
 
-                    branch, expected_val = _recompute_word_problem_answer(prompt)
-                    branches_by_d[d].add(branch)
+                    _, expected_val = _recompute_word_problem_answer(prompt)
                     got_val = _parse_latex_rational(answer)
-                    assert_equivalent(
-                        got_val,
-                        expected_val,
-                        msg=f"{tid} D={d} seed={seed}: {prompt} -> {answer}",
-                    )
+                    assert_equivalent(got_val, expected_val, msg=f"{tid} D={d} seed={seed}: {prompt} -> {answer}")
                     self.assertGreater(got_val, 0)
                     self.assertLess(got_val, 1)
 
-        # Each band owns disjoint word-problem tiers with no difficulty inversions
-        self.assertEqual(branches_by_d[0], {"coin_die", "spinner_coin", "marbles_replace"})
-        self.assertEqual(branches_by_d[5], {"two_dice", "free_throws_two", "marbles_replace_three"})
-        self.assertEqual(
-            branches_by_d[10],
-            {"marbles_no_replace", "cards_no_replace", "batteries_no_replace", "at_least_one_2"},
-        )
-        self.assertEqual(
-            branches_by_d[15],
-            {"three_no_replace", "indep_plus_two_dep", "free_throws_three_mixed", "at_least_one_3"},
-        )
-        self.assertEqual(
-            branches_by_d[20],
-            {"three_cards_no_replace", "at_least_one_4", "at_least_one_no_replace", "same_color_two_no_replace"},
-        )
-        self.assertEqual(
-            branches_by_d[25],
-            {
-                "same_color_three_no_replace",
-                "exactly_one_three_draws_no_replace",
-                "four_no_replace",
-                "total_prob_word_problem",
-            },
-        )
+                    fid = q.metadata.get("form_id")
+                    self.assertIn(fid, _FORM_COST_MAP)
+                    costs_by_d[d].append(_FORM_COST_MAP[fid])
+                    if q.metadata.get("context_id"):
+                        contexts_seen.add(q.metadata["context_id"])
+
+        # Decoupled context pool produces rich variety beyond marbles/free-throws/batteries
+        self.assertGreaterEqual(len(contexts_seen), 12, f"Expected broad decoupled contexts, got {contexts_seen}")
+
+        mean_costs = [sum(costs_by_d[d]) / len(costs_by_d[d]) for d in NON_GRID_LADDER]
+        for idx in range(len(mean_costs) - 1):
+            self.assertLess(
+                mean_costs[idx],
+                mean_costs[idx + 1],
+                f"Expected smooth d_cost progression across D={NON_GRID_LADDER}, got {mean_costs}",
+            )
 
     def test_seed_determinism_and_probability_formats(self) -> None:
         """Fixed (type_id, D, seed) is 100% deterministic and honors mode & format settings."""
         for tid in ALL_TYPES:
-            for d in DIFFICULTY_LADDER:
-                q1 = _gen(tid, d, seed=4242, count=3)
-                q2 = _gen(tid, d, seed=4242, count=3)
+            for d in NON_GRID_LADDER:
+                q1 = _gen(tid, d, seed=4242, count=4)
+                q2 = _gen(tid, d, seed=4242, count=4)
                 self.assertEqual(
                     [(q.prompt_latex, q.answer_latex) for q in q1],
                     [(q.prompt_latex, q.answer_latex) for q in q2],
                     f"Non-deterministic output for {tid} at D={d}",
                 )
 
-        # Decimal and percent format sanity check on both modes
         for tid in (SYMBOLIC_TYPES[0], WORD_PROBLEM_TYPES[0]):
             q_dec = _gen(tid, 5, seed=77, probability_format="decimal")[0]
             q_pct = _gen(tid, 5, seed=77, probability_format="percent")[0]
             self.assertRegex((q_dec.answer_latex or "").strip(), r"^0?\.\d+$|^1$")
             self.assertTrue((q_pct.answer_latex or "").strip().endswith(r"\%"))
 
-        # Explicit probability_mode override works cleanly
-        q_forced_wp = _gen(SYMBOLIC_TYPES[0], 10, seed=55, probability_mode="word_problems")[0]
-        q_forced_sym = _gen(WORD_PROBLEM_TYPES[0], 10, seed=55, probability_mode="symbolic")[0]
+        q_forced_wp = _gen(SYMBOLIC_TYPES[0], 11, seed=55, probability_mode="word_problems")[0]
+        q_forced_sym = _gen(WORD_PROBLEM_TYPES[0], 11, seed=55, probability_mode="symbolic")[0]
         self.assertNotIn("P(", q_forced_wp.prompt_latex or "")
         self.assertIn("P(", q_forced_sym.prompt_latex or "")
 

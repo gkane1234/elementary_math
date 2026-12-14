@@ -1162,14 +1162,16 @@ You have NEVER seen the Coder's explanation — judge strictly from the backlog 
 {last_verify_summary}
 ```
 
-== DETERMINISTIC GENERATED SAMPLES (D = 0, 5, 10, 15, 20, 25) ==
+== DETERMINISTIC GENERATED SAMPLES (STRATIFIED JITTERED D LADDER, 5 DRAWS/D) ==
 {samples_md}
 
 == YOUR VERIFICATION CHECKLIST (all must pass for verdict="PASS") ==
 1. Static correctness & scope: Check the diff for syntax/logic bugs, regressions, edge cases, acceptance criteria gaps, or scope creep / wholesale rewrites. If any deterministic test failed, verdict MUST be FAIL.
 2. Structural checks on generated samples: No empty prompts, no missing answer keys, no same-D duplicates, clean KaTeX/LaTeX formatting.
-3. Cold answerability: For representative generated samples across low/mid/high D, solve them fresh using ONLY skills taught at that grade/course. Confirm the answer key is mathematically right and the effort matches the stated D.
-4. Quality judgment & textbook paired comparison: Grade the samples against every criterion in QUALITY_RUBRIC.md. Then inspect comparable OpenStax textbook problems in `scripts/output/example_mining/` (e.g. `prealgebra-2e/stage1/`, `elementary-algebra-2e/stage1/`, etc.) or `question_engine/frameworks/primitives/openstax_form_catalogs/` using your read-only tools and compare: are the generated questions at least as good as comparable textbook questions, and why?
+3. Same-D Madlib & Boilerplate Check: Inspect all 5 draws at each sampled D (and any soft skeleton-diversity warnings in the sample header). If stripping numbers and nouns leaves only 1–2 cloned templates on a topic that supports richer structure/context variety, verdict MUST be FAIL. (Narrow topics that genuinely only have 1 textbook shape at very low D may pass if you explain why.)
+4. Adjacent-D Qualitative Delta Check: Compare consecutive sampled D rows (e.g. band 2 vs band 3 vs band 4). Higher D must introduce genuine new mathematical structure, reasoning, or allowed prereq/coreq composition—not merely larger numbers or renamed nouns—and must avoid brittle `if d < 5/10/15/20` step-cutoff reward hacking.
+5. Cold answerability: For representative generated samples across low/mid/high D, solve them fresh using ONLY skills taught at that grade/course. Confirm the answer key is mathematically right and the effort matches the stated D.
+6. Quality judgment & textbook paired comparison: Grade the samples against every criterion in QUALITY_RUBRIC.md. Then inspect comparable OpenStax textbook problems in `scripts/output/example_mining/` (e.g. `prealgebra-2e/stage1/`, `elementary-algebra-2e/stage1/`, etc.) or `question_engine/frameworks/primitives/openstax_form_catalogs/` using your read-only tools and compare: are the generated questions at least as good as comparable textbook questions, and why?
 
 Return your structured verdict JSON via `finish`. Be strict and specific: if anything fails or misses an acceptance criterion, set verdict="FAIL" and list exact actionable criticisms."""
 

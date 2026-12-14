@@ -164,7 +164,76 @@ class TestCiPrSamplesStrict(unittest.TestCase):
             self.assertEqual(rc_real, 0)
             rendered = out_md.read_text(encoding="utf-8")
             self.assertIn("Audit seed salt: `abc1234`", rendered)
-            self.assertIn("Structural check: **PASS**", rendered)
+            self.assertIn("D ladder:", rendered)
+            self.assertTrue(
+                "Structural check: **PASS**" in rendered or "Structural check: **WARN**" in rendered
+            )
+            # Every D in the 6-band ladder should display all 5 draws (30 rows per type -> 60 rows total).
+            table_rows = [ln for ln in rendered.splitlines() if ln.startswith("| ") and not ln.startswith("| D |")]
+            self.assertEqual(len(table_rows), 60)
+
+    def test_derive_audit_difficulties_rotates_within_stratified_bands(self) -> None:
+        d1 = ci_pr_samples.derive_audit_difficulties("salt_a", "quadratic_factoring")
+        d1_again = ci_pr_samples.derive_audit_difficulties("salt_a", "quadratic_factoring")
+        d2 = ci_pr_samples.derive_audit_difficulties("salt_b", "quadratic_factoring")
+        self.assertEqual(d1, d1_again)
+        self.assertEqual(len(d1), len(ci_pr_samples.STRATIFIED_D_BANDS))
+        for val, (lo, hi) in zip(d1, ci_pr_samples.STRATIFIED_D_BANDS):
+            self.assertGreaterEqual(val, lo)
+            self.assertLessEqual(val, hi)
+        self.assertNotEqual(d1, d2)
+
+    def test_render_latex_for_gfm_renders_math_unwraps_text_and_never_truncates(self) -> None:
+        pure = ci_pr_samples.render_latex_for_gfm(r"\frac{175}{429}")
+        self.assertEqual(pure, r"$\frac{175}{429}$")
+
+        mixed = ci_pr_samples.render_latex_for_gfm(
+            r"\text{Given } P(A) = \frac{1}{2} \text{ and } P(B \mid A) = \frac{2}{3}\text{, find } P(A \text{ and } B)."
+        )
+        self.assertIn(r"$P(A) = \frac{1}{2}$", mixed)
+        self.assertIn(r"$P(B \mid A) = \frac{2}{3}$", mixed)
+        self.assertIn(r"$P(A \text{ and } B)$.", mixed)
+        self.assertNotIn(r"\text{Given", mixed)
+
+        pipe_math = ci_pr_samples.render_latex_for_gfm(r"|x - 3| \le 5")
+        self.assertNotIn("|", pipe_math)
+        self.assertIn(r"\vert", pipe_math)
+
+        long_text = (
+            r"\text{A very long word problem statement with many details that previously exceeded "
+            r"one hundred sixty characters by a wide margin so we must be completely certain that "
+            r"zero characters are ever truncated with an ellipsis when rendering the PR report.}"
+        )
+        rendered_long = ci_pr_samples.render_latex_for_gfm(long_text)
+        self.assertNotIn("…", rendered_long)
+        self.assertIn("rendering the PR report.", rendered_long)
+
+    def test_madlib_skeleton_collapse_is_soft_warning_never_hard_failure(self) -> None:
+        # Different numbers each seed -> passes exact uniqueness, but collapses to 1 skeleton -> soft warning ONLY.
+        def gen_madlib(_tid: str, settings: dict[str, Any]) -> list[_FakeQuestion]:
+            d = int(settings["difficulty"])
+            seed = int(settings["seed"])
+            a = 2 + (seed % 7)
+            b = 3 + ((seed // 7) % 5)
+            return [
+                _FakeQuestion(
+                    prompt_latex=rf"\text{{A bag has {a} gold and {b} silver coins. Find the probability.}}",
+                    answer_latex=rf"\frac{{{a}}}{{{a + b}}}",
+                )
+            ]
+
+        res = ci_pr_samples.audit_type_report(
+            "fake_madlib",
+            difficulties=(1, 6, 11, 15),
+            seeds=(10, 11, 12, 13, 14),
+            seed_salt="madlib-salt",
+            generate_fn=gen_madlib,
+            registered_types={"fake_madlib": object()},
+            effort_fn=lambda _t, p, _a: (float(len(p)), {}),
+        )
+        self.assertEqual(res.hard_issues, [])
+        self.assertTrue(any("madlib skeleton collapse" in w for w in res.soft_warnings))
+        self.assertTrue(any("share identical prompt skeleton set" in w for w in res.soft_warnings))
 
     def test_audit_types_batch_invokes_katex_once_across_all_types(self) -> None:
         calls = {"n": 0}

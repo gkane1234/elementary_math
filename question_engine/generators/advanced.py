@@ -16,32 +16,9 @@ from .utils import (
 
 
 def _law_of_sines(topic: str, settings: dict) -> list[Question]:
-    from question_engine.settings.params import apply_triangle_laws_continuous_knobs
+    from question_engine.generators.law_of_sines import generate_law_of_sines_family
 
-    count = int(settings.get("count", 10))
-    include_answer_key = bool(settings.get("include_answer_key", False))
-    local = apply_triangle_laws_continuous_knobs(settings)
-    side_min = int(local.get("triangle_side_min", 5))
-    side_max = int(local.get("triangle_side_max", 20))
-    angle_choices = tuple(local.get("triangle_angle_choices", (30, 40, 45, 50, 60, 70)))
-
-    def build() -> tuple[str, str, str | None]:
-        angle_a = random.choice(angle_choices)
-        angle_b = random.choice(angle_choices)
-        while angle_a + angle_b >= 170:
-            angle_b = random.choice(angle_choices)
-        side_a = random.randint(side_min, side_max)
-        # sin B / b = sin A / a  => b = a * sin B / sin A
-        b = side_a * math.sin(math.radians(angle_b)) / math.sin(math.radians(angle_a))
-        prompt = (
-            f"\\text{{In }} \\triangle ABC,\\ m\\angle A = {angle_a}^\\circ,\\ "
-            f"m\\angle B = {angle_b}^\\circ,\\ a = {side_a}.\\ "
-            f"\\text{{Find }} b \\text{{ (Law of Sines).}}"
-        )
-        answer = f"{b:.2f}" if include_answer_key else None
-        return prompt, "law of sines", answer
-
-    return _make_questions(topic, count, include_answer_key, build)
+    return generate_law_of_sines_family(topic, settings)
 
 
 def _law_of_cosines(topic: str, settings: dict) -> list[Question]:

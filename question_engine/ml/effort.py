@@ -2823,30 +2823,113 @@ def effort_sequence(prompt: str, answer: str = "") -> tuple[float, dict]:
 
 def effort_law_of_sines_cosines(prompt: str, answer: str = "") -> tuple[float, dict]:
     """Law of Sines / Cosines / triangle area prompts."""
-    _ = answer
     pl = prompt.lower()
+    ans = answer or ""
     feats: dict[str, Any] = {}
     if "area" in pl:
-        e = 6.5
+        e = 5.0
         feats["mode"] = "area"
+        if "quadrilateral" in pl or "parallelogram" in pl:
+            e += 5.0
+            feats["composite"] = True
+            if "diagonal" not in pl:
+                e += 1.0
+        elif "heron" in pl or ("sides" in pl and r"^\circ" not in prompt and "°" not in pl):
+            e += 2.0
+            feats["heron"] = True
+        elif "perimeter" in pl:
+            e += 3.0
+            feats["heron_perimeter"] = True
+        if "law of sines" in pl or ("adjacent interior angles" in pl) or (
+            prompt.count(r"^\circ") >= 2 or prompt.count("°") >= 2
+        ):
+            e += 2.5
+            feats["multi_law"] = True
+        if r"\cos" in prompt or "cos(" in pl:
+            e += 3.5
+            feats["cos_ratio"] = True
+        else:
+            side_vars = re.findall(r"(?<![A-Za-z])([a-z])\s*=\s*\d+", prompt)
+            ang_vars = re.findall(r"(?:\\angle\s*|∠)([A-Z])", prompt)
+            if len(side_vars) == 2 and len(ang_vars) == 1 and ang_vars[0].lower() in {sv.lower() for sv in side_vars}:
+                e += 3.5
+                feats["ssa_area"] = True
+        if any(
+            kw in pl
+            for kw in (
+                "bearing",
+                "leaves",
+                "leave",
+                "garden",
+                "sail",
+                "patio",
+                "parcel",
+                "meadow",
+                "reserve",
+            )
+        ):
+            e += 2.0
+            feats["word_problem"] = True
     elif "cosine" in pl:
         e = 7.5
         feats["mode"] = "cosines"
     else:
-        e = 6.0
+        e = 5.0
         feats["mode"] = "sines"
+        if "included side" in pl or "determine the length" in pl:
+            e += 1.5
+            feats["third_angle"] = True
+        if ("find" in pl and ("m\\angle" in pl or "m∠" in pl)) and "ambiguous" not in pl:
+            e += 2.0
+            feats["solve_angle"] = True
+        if "ambiguous" in pl or "two triangles" in pl or "how many distinct" in pl:
+            e += 4.0
+            feats["ambiguous"] = True
+            if "both possible" in pl:
+                e += 2.0
+                if "lengths of side" in pl:
+                    e += 1.0
+        if "perimeter" in pl or "altitude" in pl:
+            e += 4.0
+            feats["multi_step"] = True
+        if "angle of elevation" in pl and "increases" in pl:
+            e += 6.0
+            feats["double_elevation"] = True
+        elif any(
+            kw in pl
+            for kw in (
+                "apart",
+                "tower",
+                "lighthouse",
+                "antenna",
+                "buoy",
+                "leans",
+                "tilts",
+                "baseline",
+                "perpendicular",
+            )
+        ):
+            e += 2.0
+            feats["word_problem"] = True
+
+    if "exact" in pl or r"\sqrt" in ans:
+        e += 1.0
+        feats["exact"] = True
+        if "simplest radical" in pl or ans.count(r"\sqrt") >= 2:
+            e += 1.5
+
     nums = [int(x) for x in re.findall(r"-?\d+", prompt)]
     angles = [n for n in nums if 20 <= abs(n) <= 160]
-    sides = [n for n in nums if 1 <= abs(n) <= 40 and n not in angles]
+    sides = [n for n in nums if 1 <= abs(n) <= 60 and n not in angles]
     if angles:
         feats["max_angle"] = max(abs(a) for a in angles)
-        e += 0.04 * max(0, feats["max_angle"] - 40)
+        e += 0.03 * max(0, feats["max_angle"] - 40)
         if any(a > 90 for a in angles):
-            e += 2.0
+            e += 1.5
             feats["obtuse"] = True
     if sides:
         feats["max_side"] = max(abs(s) for s in sides)
-        e += 0.15 * max(0, feats["max_side"] - 8)
+        e += 0.1 * max(0, feats["max_side"] - 8)
     return round(min(e, 25.0), 1), feats
 
 

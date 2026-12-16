@@ -167,7 +167,7 @@ def test_numeric_mathematical_consistency_across_forms() -> None:
     seen_forms: set[str] = set()
     for type_id in ALL_LAW_OF_SINES_TOPICS:
         for d in (1.2, 6.4, 11.8, 16.5, 22.7):
-            for seed in range(200, 218):
+            for seed in range(200, 226):
                 q = _gen_one(type_id, d, seed)
                 meta = q.metadata or {}
                 fid = meta.get("form_id", "")
@@ -229,6 +229,143 @@ def test_numeric_mathematical_consistency_across_forms() -> None:
     assert expected_area.issubset(seen_forms), f"Missing Area forms: {expected_area - seen_forms}"
 
 
+def test_quadrant_bearings_valid_and_navigation_speeds_realistic() -> None:
+    """Every quadrant bearing angle must lie strictly in (0, 90) and speeds must fit craft."""
+    bearing_re = re.compile(r"\b([NS])\s+(\d+)°\s+([EW])\b")
+    nav_hits = 0
+    for tid in ("a2_trigonometry_area_and_laws_of_sines_and_cosines", "pc_area_and_laws_of_sines_and_cosines", "a2_trigonometry_the_law_of_sines", "pc_law_of_sines"):
+        for d in (15.0, 21.0, 24.5):
+            for seed in range(500, 560):
+                q = _gen_one(tid, d, seed)
+                txt = q.prompt_text or ""
+                meta = q.metadata or {}
+                if "bearing" not in txt.lower():
+                    continue
+                bearings = bearing_re.findall(txt)
+                assert bearings, f"Expected quadrant bearing in {txt!r}"
+                for ns, deg_s, ew in bearings:
+                    deg = int(deg_s)
+                    assert 0 < deg < 90, f"Invalid quadrant bearing {ns} {deg}° {ew} in {txt!r}"
+                if meta.get("case") == "area_word_navigation":
+                    nav_hits += 1
+                    speeds = [int(x) for x in re.findall(r"travels at (\d+) (?:km|mi)/h", txt)]
+                    assert len(speeds) == 2
+                    cid = meta.get("context_id")
+                    if cid == "hikers_trailhead":
+                        assert all(2 <= v <= 5 for v in speeds), speeds
+                    elif cid == "planes_airfield":
+                        assert all(100 <= v <= 230 for v in speeds), speeds
+                    elif cid == "ships_harbor":
+                        assert all(12 <= v <= 36 for v in speeds), speeds
+    assert nav_hits >= 10
+
+
+def test_a2_law_of_sines_never_emits_15deg_sum_diff_identities() -> None:
+    """A2 Law of Sines precedes sum/difference identities and must never emit 15/75/105/165 exact prompts."""
+    forbidden_angles = {"15", "75", "105", "165"}
+    for d in (1.0, 7.0, 13.5, 19.0, 24.5):
+        for seed in range(600, 640):
+            q = _gen_one("a2_trigonometry_the_law_of_sines", d, seed)
+            meta = q.metadata or {}
+            assert meta.get("form_id") != "los_exact_obtuse_15deg"
+            assert meta.get("case") != "ASA_exact_15deg"
+            if meta.get("exact"):
+                angs = re.findall(r"m\\angle\s+[A-Z]\s*=\s*(\d+)\^\\circ", q.prompt_latex or "")
+                assert not (set(angs) & forbidden_angles), f"Forbidden A2 exact angle in {q.prompt_latex!r}"
+
+    # Meanwhile PC does support los_exact_obtuse_15deg with positive-first radical numerators
+    pc_15_hits = 0
+    for seed in range(600, 670):
+        q = _gen_one("pc_law_of_sines", 21.0, seed)
+        if (q.metadata or {}).get("case") == "ASA_exact_15deg":
+            pc_15_hits += 1
+            ans = q.answer_latex or ""
+            assert not ans.startswith("-") and not ans.startswith(r"\frac{-"), f"Leading negative in {ans!r}"
+    assert pc_15_hits >= 3
+
+
+def test_quadrilaterals_are_strictly_convex() -> None:
+    """Both quadrilateral area variants must produce strictly convex quadrilaterals (all angles < 166 deg)."""
+    quad_hits = 0
+    for tid in AREA_LAWS_TOPICS:
+        for d in (16.0, 21.5, 24.5):
+            for seed in range(700, 780):
+                q = _gen_one(tid, d, seed)
+                meta = q.metadata or {}
+                case = meta.get("case")
+                txt = q.prompt_text or ""
+                if case == "area_quadrilateral_cosines_heron":
+                    quad_hits += 1
+                    m = re.search(r"AB = (\d+), BC = (\d+), CD = (\d+), DA = (\d+), and m∠B = (\d+)°", txt)
+                    assert m, txt
+                    ab, bc, cd, da, ang_b = (int(m.group(i)) for i in range(1, 6))
+                    ac = math.sqrt(ab * ab + bc * bc - 2.0 * ab * bc * math.cos(math.radians(ang_b)))
+                    assert cd + da > ac and abs(cd - da) < ac
+                    ang_bac = math.degrees(math.acos(max(-1.0, min(1.0, (ab * ab + ac * ac - bc * bc) / (2 * ab * ac)))))
+                    ang_bca = math.degrees(math.acos(max(-1.0, min(1.0, (bc * bc + ac * ac - ab * ab) / (2 * bc * ac)))))
+                    ang_dac = math.degrees(math.acos(max(-1.0, min(1.0, (da * da + ac * ac - cd * cd) / (2 * da * ac)))))
+                    ang_dca = math.degrees(math.acos(max(-1.0, min(1.0, (cd * cd + ac * ac - da * da) / (2 * cd * ac)))))
+                    ang_d = 180.0 - ang_dac - ang_dca
+                    assert ang_bac + ang_dac <= 166.0
+                    assert ang_bca + ang_dca <= 166.0
+                    assert 14.0 <= ang_b <= 166.0 and 14.0 <= ang_d <= 166.0
+                elif case == "area_quadrilateral_sas_asa":
+                    quad_hits += 1
+                    m = re.search(
+                        r"AC = (\d+).*AB = (\d+), m∠BAC = (\d+)°, m∠DAC = (\d+)°, and m∠ACD = (\d+)°",
+                        txt,
+                    )
+                    assert m, txt
+                    ac, ab, ang_bac, ang_dac, ang_acd = (int(m.group(i)) for i in range(1, 6))
+                    bc = math.sqrt(ac * ac + ab * ab - 2.0 * ac * ab * math.cos(math.radians(ang_bac)))
+                    ang_bca = math.degrees(math.acos(max(-1.0, min(1.0, (bc * bc + ac * ac - ab * ab) / (2 * bc * ac)))))
+                    ang_b = 180.0 - ang_bac - ang_bca
+                    ang_d = 180.0 - ang_dac - ang_acd
+                    assert ang_bac + ang_dac <= 166.0
+                    assert ang_bca + ang_acd <= 166.0
+                    assert 14.0 <= ang_b <= 166.0 and 14.0 <= ang_d <= 166.0
+    assert quad_hits >= 20
+
+
+def test_effort_heuristics_and_20seed_monotonic_progression() -> None:
+    """Verify solve_angle false-positive fix, perpendicular distance credit, and monotonic mean effort."""
+    from question_engine.ml.effort import effort_law_of_sines_cosines
+    from question_engine.ml.effort_calc import effort_law_of_sines_cosines_pc
+
+    # AAS direct side must NOT set solve_angle=True
+    aas_p = r"\text{In } \triangle ABC\text{, } m\angle A = 40^\circ\text{, } m\angle B = 60^\circ\text{, and } a = 10\text{. Find } b \text{ to the nearest tenth.}"
+    _, fa2 = effort_law_of_sines_cosines(aas_p, "13.5")
+    _, fpc = effort_law_of_sines_cosines_pc(aas_p, "13.5")
+    assert not fa2.get("solve_angle")
+    assert not fpc.get("solve_angle")
+
+    # Perpendicular distance must get multi_step credit
+    perp_p = r"\text{From two buoys placed 100 m apart, sightlines form angles of } 45^\circ \text{ and } 60^\circ\text{. Find the perpendicular distance to the baseline.}"
+    ep, fp = effort_law_of_sines_cosines(perp_p, "63.4")
+    epc, fppc = effort_law_of_sines_cosines_pc(perp_p, "63.4")
+    assert fp.get("multi_step") is True and fppc.get("multi_step") is True
+    assert ep >= 9.0 and epc >= 9.0
+
+    # 20-seed monotonic effort check across D ladder for all 4 topics
+    d_ladder = (0, 2, 5, 8, 12, 16, 20, 25)
+    for tid in ALL_LAW_OF_SINES_TOPICS:
+        means: list[float] = []
+        for d in d_ladder:
+            vals: list[float] = []
+            for seed in range(800, 822):
+                q = _gen_one(tid, float(d), seed)
+                e, _ = score_effort(tid, q.prompt_latex or "", q.answer_latex or "")
+                assert e is not None
+                vals.append(e)
+            means.append(sum(vals) / len(vals))
+        # Allow at most tiny 0.25 sampling noise between adjacent points, strict overall climb
+        for prev, curr in zip(means, means[1:]):
+            assert curr >= prev - 0.25, f"{tid} effort inversion across {d_ladder}: {means}"
+        assert means[4] > means[0] + 2.0, f"{tid} weak low->mid climb: {means}"
+        assert means[6] > means[4] + 1.0, f"{tid} weak mid->high climb: {means}"
+        assert means[7] >= means[6] - 0.15, f"{tid} D=20->25 drop: {means}"
+
+
 @pytest.mark.parametrize("type_id", ALL_LAW_OF_SINES_TOPICS)
 def test_continuous_d_scaling_and_no_low_d_leak_at_high_d(type_id: str) -> None:
     low_only_forms = {
@@ -259,7 +396,7 @@ def test_continuous_d_scaling_and_no_low_d_leak_at_high_d(type_id: str) -> None:
             e, _ = score_effort(type_id, q.prompt_latex or "", q.answer_latex or "")
             assert e is not None
             high_efforts.append(e)
-        assert len(skels) >= 3, f"{type_id} at D={d} collapsed to {len(skels)} skeletons"
+        assert len(skels) >= 4 if d >= 20.0 else len(skels) >= 3, f"{type_id} at D={d} collapsed to {len(skels)} skeletons"
 
     assert sum(high_efforts) / len(high_efforts) > sum(low_efforts) / len(low_efforts) + 2.0
 

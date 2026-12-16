@@ -2829,37 +2829,50 @@ def effort_law_of_sines_cosines(prompt: str, answer: str = "") -> tuple[float, d
     if "area" in pl:
         e = 5.0
         feats["mode"] = "area"
-        if "quadrilateral" in pl or "parallelogram" in pl:
-            e += 5.0
+        if "quadrilateral" in pl:
+            e += 6.5
             feats["composite"] = True
             if "diagonal" not in pl:
                 e += 1.0
+        elif "combined area" in pl or "adjacent triangular plots" in pl:
+            e += 7.0
+            feats["composite"] = True
+        elif "parallelogram" in pl:
+            e += 5.5
+            feats["composite"] = True
+        elif "perimeter" in pl and (prompt.count(r"^\circ") >= 2 or prompt.count("°") >= 2):
+            e += 4.5
+            feats["perimeter_angles_area"] = True
         elif "heron" in pl or ("sides" in pl and r"^\circ" not in prompt and "°" not in pl):
             e += 2.0
             feats["heron"] = True
         elif "perimeter" in pl:
-            e += 3.0
+            e += 3.5
             feats["heron_perimeter"] = True
+
         if "law of sines" in pl or ("adjacent interior angles" in pl) or (
             prompt.count(r"^\circ") >= 2 or prompt.count("°") >= 2
         ):
             e += 2.5
             feats["multi_law"] = True
+
         if r"\cos" in prompt or "cos(" in pl:
-            e += 3.5
+            e += 5.0
             feats["cos_ratio"] = True
         else:
             side_vars = re.findall(r"(?<![A-Za-z])([a-z])\s*=\s*\d+", prompt)
             ang_vars = re.findall(r"(?:\\angle\s*|∠)([A-Z])", prompt)
             if len(side_vars) == 2 and len(ang_vars) == 1 and ang_vars[0].lower() in {sv.lower() for sv in side_vars}:
-                e += 3.5
+                e += 5.0
                 feats["ssa_area"] = True
-        if any(
+
+        if "bearing" in pl and ("leave" in pl or "leaves" in pl):
+            e += 7.5
+            feats["word_problem"] = True
+            feats["navigation"] = True
+        elif any(
             kw in pl
             for kw in (
-                "bearing",
-                "leaves",
-                "leave",
                 "garden",
                 "sail",
                 "patio",
@@ -2879,22 +2892,33 @@ def effort_law_of_sines_cosines(prompt: str, answer: str = "") -> tuple[float, d
         if "included side" in pl or "determine the length" in pl:
             e += 1.5
             feats["third_angle"] = True
-        if ("find" in pl and ("m\\angle" in pl or "m∠" in pl)) and "ambiguous" not in pl:
-            e += 2.0
+        if (
+            re.search(
+                r"(?:find|determine)\s+(?:the\s+(?:measure\s+of\s+)?)?(?:m\\angle|m∠|\\angle|angle)\s*[a-z]",
+                pl,
+            )
+            and "ambiguous" not in pl
+        ):
+            e += 2.5
             feats["solve_angle"] = True
         if "ambiguous" in pl or "two triangles" in pl or "how many distinct" in pl:
             e += 4.0
             feats["ambiguous"] = True
             if "both possible" in pl:
-                e += 2.0
+                e += 3.0
                 if "lengths of side" in pl:
-                    e += 1.0
-        if "perimeter" in pl or "altitude" in pl:
-            e += 4.0
+                    e += 1.5
+        if "perimeter" in pl or "altitude" in pl or "perpendicular distance" in pl:
+            e += 5.0
             feats["multi_step"] = True
         if "angle of elevation" in pl and "increases" in pl:
-            e += 6.0
+            e += 7.5
             feats["double_elevation"] = True
+        elif ("bearing" in pl and ("due north" in pl or "due east" in pl)) or (
+            "inclined" in pl and "hill" in pl
+        ):
+            e += 6.5
+            feats["applied_multi_step"] = True
         elif any(
             kw in pl
             for kw in (
@@ -2916,7 +2940,7 @@ def effort_law_of_sines_cosines(prompt: str, answer: str = "") -> tuple[float, d
         e += 1.0
         feats["exact"] = True
         if "simplest radical" in pl or ans.count(r"\sqrt") >= 2:
-            e += 1.5
+            e += 2.0
 
     nums = [int(x) for x in re.findall(r"-?\d+", prompt)]
     angles = [n for n in nums if 20 <= abs(n) <= 160]

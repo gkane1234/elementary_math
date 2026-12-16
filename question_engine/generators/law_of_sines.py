@@ -161,13 +161,16 @@ class NavigationContext:
     unit: str
     area_unit_latex: str
     area_unit_text: str
+    speed_min: int
+    speed_max: int
+    hours_choices: tuple[float, ...]
 
 
 _NAVIGATION_CONTEXTS: tuple[NavigationContext, ...] = (
-    NavigationContext("ships_harbor", "ships", "a harbor", "the harbor", "km", "\\text{ km}^2", " km^2"),
-    NavigationContext("planes_airfield", "small planes", "an airfield", "the airfield", "mi", "\\text{ mi}^2", " mi^2"),
-    NavigationContext("drones_base", "survey drones", "a launch station", "the launch station", "km", "\\text{ km}^2", " km^2"),
-    NavigationContext("hikers_trailhead", "hiking teams", "a trailhead", "the trailhead", "mi", "\\text{ mi}^2", " mi^2"),
+    NavigationContext("ships_harbor", "ships", "a harbor", "the harbor", "km", "\\text{ km}^2", " km^2", 14, 32, (1.5, 2, 2.5, 3)),
+    NavigationContext("planes_airfield", "small planes", "an airfield", "the airfield", "mi", "\\text{ mi}^2", " mi^2", 110, 210, (1, 1.5, 2)),
+    NavigationContext("drones_base", "survey drones", "a launch station", "the launch station", "km", "\\text{ km}^2", " km^2", 28, 64, (0.5, 1, 1.5, 2)),
+    NavigationContext("hikers_trailhead", "hiking teams", "a trailhead", "the trailhead", "mi", "\\text{ mi}^2", " mi^2", 2, 4, (2, 3, 4)),
 )
 
 
@@ -203,7 +206,7 @@ LAW_OF_SINES_FORMS: tuple[FormSpec, ...] = (
         d_cost=7.0,
         d_spread=5.0,
         d_min=2.0,
-        d_max=17.5,
+        d_max=16.5,
         base_weight=1.15,
         axis="core",
         skill_relation="core",
@@ -214,7 +217,7 @@ LAW_OF_SINES_FORMS: tuple[FormSpec, ...] = (
         d_cost=9.5,
         d_spread=5.0,
         d_min=3.5,
-        d_max=19.5,
+        d_max=17.5,
         base_weight=1.1,
         axis="core",
         skill_relation="core",
@@ -222,10 +225,10 @@ LAW_OF_SINES_FORMS: tuple[FormSpec, ...] = (
     ),
     FormSpec(
         form_id="los_word_applied_sighting",
-        d_cost=11.5,
-        d_spread=5.5,
+        d_cost=11.0,
+        d_spread=5.0,
         d_min=4.0,
-        d_max=None,
+        d_max=18.5,
         base_weight=1.05,
         axis="composition",
         skill_relation="recent_coreq",
@@ -233,7 +236,7 @@ LAW_OF_SINES_FORMS: tuple[FormSpec, ...] = (
     ),
     FormSpec(
         form_id="los_ssa_ambiguous_case",
-        d_cost=15.0,
+        d_cost=15.5,
         d_spread=5.5,
         d_min=7.5,
         d_max=None,
@@ -244,33 +247,44 @@ LAW_OF_SINES_FORMS: tuple[FormSpec, ...] = (
     ),
     FormSpec(
         form_id="los_solve_perimeter_or_altitude",
-        d_cost=17.5,
+        d_cost=18.0,
         d_spread=5.5,
         d_min=9.0,
         d_max=None,
-        base_weight=1.1,
+        base_weight=1.15,
         axis="core",
         skill_relation="core",
         required_skills=frozenset({"law_of_sines", "angle_sum"}),
     ),
     FormSpec(
-        form_id="los_exact_obtuse_15deg",
-        d_cost=19.0,
+        form_id="los_bearing_or_hillside_word",
+        d_cost=19.5,
         d_spread=5.5,
         d_min=10.5,
         d_max=None,
+        base_weight=1.15,
+        axis="composition",
+        skill_relation="recent_coreq",
+        required_skills=frozenset({"law_of_sines", "word_problems"}),
+    ),
+    FormSpec(
+        form_id="los_exact_obtuse_15deg",
+        d_cost=19.5,
+        d_spread=5.5,
+        d_min=11.0,
+        d_max=None,
         base_weight=1.0,
         axis="material",
-        skill_relation="old_prereq",
-        required_skills=frozenset({"law_of_sines", "special_angles", "radicals"}),
+        skill_relation="recent_coreq",
+        required_skills=frozenset({"law_of_sines", "special_angles", "radicals", "sum_diff_identities"}),
     ),
     FormSpec(
         form_id="los_double_elevation_word",
-        d_cost=21.0,
+        d_cost=21.5,
         d_spread=5.5,
-        d_min=11.5,
+        d_min=12.0,
         d_max=None,
-        base_weight=1.1,
+        base_weight=1.15,
         axis="composition",
         skill_relation="recent_coreq",
         required_skills=frozenset({"law_of_sines", "right_triangle_elevation", "word_problems"}),
@@ -317,7 +331,7 @@ AREA_AND_LAWS_FORMS: tuple[FormSpec, ...] = (
         d_cost=8.5,
         d_spread=5.0,
         d_min=2.5,
-        d_max=18.5,
+        d_max=17.5,
         base_weight=1.15,
         axis="core",
         skill_relation="core",
@@ -328,7 +342,7 @@ AREA_AND_LAWS_FORMS: tuple[FormSpec, ...] = (
         d_cost=10.5,
         d_spread=5.0,
         d_min=4.0,
-        d_max=20.0,
+        d_max=17.5,
         base_weight=1.05,
         axis="core",
         skill_relation="core",
@@ -336,10 +350,10 @@ AREA_AND_LAWS_FORMS: tuple[FormSpec, ...] = (
     ),
     FormSpec(
         form_id="area_word_applied",
-        d_cost=12.0,
-        d_spread=5.5,
+        d_cost=11.5,
+        d_spread=5.0,
         d_min=4.0,
-        d_max=None,
+        d_max=18.5,
         base_weight=1.1,
         axis="composition",
         skill_relation="recent_coreq",
@@ -347,8 +361,8 @@ AREA_AND_LAWS_FORMS: tuple[FormSpec, ...] = (
     ),
     FormSpec(
         form_id="area_inverse_pc_laws",
-        d_cost=14.0,
-        d_spread=5.0,
+        d_cost=14.5,
+        d_spread=5.5,
         d_min=6.0,
         d_max=None,
         base_weight=1.15,
@@ -358,7 +372,7 @@ AREA_AND_LAWS_FORMS: tuple[FormSpec, ...] = (
     ),
     FormSpec(
         form_id="area_ssa_or_cosine_ratio",
-        d_cost=17.0,
+        d_cost=17.5,
         d_spread=5.5,
         d_min=8.5,
         d_max=None,
@@ -379,12 +393,23 @@ AREA_AND_LAWS_FORMS: tuple[FormSpec, ...] = (
         required_skills=frozenset({"triangle_area_sas", "law_of_cosines", "quadrilateral_area"}),
     ),
     FormSpec(
+        form_id="area_two_step_perimeter_or_composite",
+        d_cost=20.5,
+        d_spread=5.5,
+        d_min=12.0,
+        d_max=None,
+        base_weight=1.15,
+        axis="core",
+        skill_relation="recent_coreq",
+        required_skills=frozenset({"triangle_area_sas", "law_of_sines", "heron_area"}),
+    ),
+    FormSpec(
         form_id="area_navigation_word",
         d_cost=21.5,
         d_spread=5.5,
         d_min=12.0,
         d_max=None,
-        base_weight=1.05,
+        base_weight=1.1,
         axis="composition",
         skill_relation="recent_coreq",
         required_skills=frozenset({"triangle_area_sas", "word_problems"}),
@@ -446,6 +471,46 @@ def _pick_triangle_labels(rng: random.Random) -> tuple[str, str, str, str, str, 
 
 def _simplify_exact_expr(expr: sp.Expr) -> sp.Expr:
     return sp.radsimp(sp.simplify(expr))
+
+
+def _format_exact_latex(expr: sp.Expr) -> str:
+    """Render simplified SymPy radical expressions with positive terms first."""
+    simp = _simplify_exact_expr(expr)
+    num, den = sp.fraction(sp.together(simp))
+    if isinstance(num, sp.Add):
+        terms = list(num.as_ordered_terms())
+        pos = [t for t in terms if float(t.evalf()) > 0]
+        neg = [t for t in terms if float(t.evalf()) <= 0]
+        if pos and neg:
+            ordered = pos + neg
+            parts = [sp.latex(ordered[0])]
+            for t in ordered[1:]:
+                lt = sp.latex(t)
+                if lt.startswith("-"):
+                    parts.append("- " + lt[1:].lstrip())
+                else:
+                    parts.append("+ " + lt)
+            num_tex = " ".join(parts)
+            if den == 1:
+                return num_tex
+            return f"\\frac{{{num_tex}}}{{{sp.latex(den)}}}"
+    return sp.latex(simp)
+
+
+def _format_quadrant_bearing(azimuth_deg: int) -> tuple[str, str]:
+    """Convert true azimuth in (0, 360) \\ {90, 180, 270} to a valid quadrant bearing."""
+    az = azimuth_deg % 360
+    if 0 < az < 90:
+        ns, ew, theta = "N", "E", az
+    elif 90 < az < 180:
+        ns, ew, theta = "S", "E", 180 - az
+    elif 180 < az < 270:
+        ns, ew, theta = "S", "W", az - 180
+    elif 270 < az < 360:
+        ns, ew, theta = "N", "W", 360 - az
+    else:
+        raise ValueError(f"Cardinal azimuth {azimuth_deg} has no strict quadrant bearing")
+    return f"{ns}\\,{theta}^\\circ\\,{ew}", f"{ns} {theta}° {ew}"
 
 
 # ---------------------------------------------------------------------------
@@ -624,7 +689,7 @@ def _build_los_word_applied_sighting(
     d: float,
     settings: dict[str, Any],
 ) -> tuple[str, str, str, dict[str, Any]]:
-    variant = 2 if (d >= 16.0 and rng.random() < 0.6) else rng.randrange(3)
+    variant = rng.choice((1, 2)) if d >= 13.0 else rng.randrange(3)
     if variant == 0:
         # Two stations baseline ASA -> distance to target
         ctx = pick_context(_SIGHTING_CONTEXTS, rng, settings=settings, pool_key="los_sighting")
@@ -925,7 +990,7 @@ def _build_los_exact_obtuse_15deg(
     side3 = rng.randint(max(5, side_lo), min(30, side_hi))
     # Give A, B, and c -> must first find C = 180 - A - B, then exact side a
     expr = _simplify_exact_expr(sp.Integer(side3) * _EXACT_SIN_DEG[ang1] / _EXACT_SIN_DEG[ang3])
-    ans = sp.latex(expr)
+    ans = _format_exact_latex(expr)
 
     latex = (
         f"\\text{{In }} \\triangle {V1}{V2}{V3}\\text{{, }} "
@@ -937,6 +1002,98 @@ def _build_los_exact_obtuse_15deg(
         f"Find the exact length of side {s1} in simplest radical form."
     )
     return latex, text, ans, {"case": "ASA_exact_15deg", "angles": [ang1, ang2, ang3], "exact": True, "verified_cas": True}
+
+
+def _build_los_bearing_or_hillside_word(
+    rng: random.Random,
+    settings: dict[str, Any],
+) -> tuple[str, str, str, dict[str, Any]]:
+    """A2-legal high-D Law of Sines applied word problems:
+    - Bearing navigation sighting (two valid quadrant bearings from a due-N or due-E leg)
+    - Hillside tower height (hill incline + angle of elevation from horizontal)
+    """
+    if rng.random() < 0.5:
+        ctx = pick_context(_SIGHTING_CONTEXTS[:2] + _SIGHTING_CONTEXTS[5:], rng, settings=settings, pool_key="los_bearing")
+        due_north = rng.random() < 0.5
+        for _ in range(40):
+            leg = rng.randint(10, 48)
+            alpha = rng.randint(18, 66)
+            beta = rng.randint(18, 66)
+            if due_north:
+                if alpha + beta >= 158:
+                    continue
+                # Leg runs due North from A to B; C is East of AB:
+                # From A: N alpha E -> interior angle at A = alpha
+                # From B: S beta E -> interior angle at B = beta
+                ang_a, ang_b = alpha, beta
+                b1_tex, b1_txt = _format_quadrant_bearing(alpha)
+                b2_tex, b2_txt = _format_quadrant_bearing(180 - beta)
+                dir_phrase = "due north"
+            else:
+                # Leg runs due East from A to B; C is North of AB:
+                # From A: N alpha E -> interior angle at A = 90 - alpha
+                # From B: N beta W -> interior angle at B = 90 - beta
+                ang_a, ang_b = 90 - alpha, 90 - beta
+                b1_tex, b1_txt = _format_quadrant_bearing(alpha)
+                b2_tex, b2_txt = _format_quadrant_bearing(360 - beta)
+                dir_phrase = "due east"
+            ang_c = 180 - ang_a - ang_b
+            if ang_c < 22:
+                continue
+            ask_from_b = rng.random() < 0.5
+            opp_ang = ang_a if ask_from_b else ang_b
+            station_asked = ctx.station_b if ask_from_b else ctx.station_a
+            dist = leg * math.sin(math.radians(opp_ang)) / math.sin(math.radians(ang_c))
+            if _away_from_rounding_tie(dist, 1):
+                break
+        else:
+            leg, ang_a, ang_b, ang_c = 24, 34, 48, 98
+            b1_tex, b1_txt = _format_quadrant_bearing(34)
+            b2_tex, b2_txt = _format_quadrant_bearing(180 - 48)
+            dir_phrase = "due north"
+            station_asked = ctx.station_b
+            dist = leg * math.sin(math.radians(ang_a)) / math.sin(math.radians(ang_c))
+
+        unit = "km"
+        latex = (
+            f"\\text{{From }} \\text{{{ctx.station_a}}}\\text{{, a surveyor travels }} {leg}\\text{{ {unit} {dir_phrase} to }} "
+            f"\\text{{{ctx.station_b}}}\\text{{. {ctx.target_def.capitalize()} has a bearing of }} {b1_tex} \\text{{ from }} "
+            f"\\text{{{ctx.station_a}}} \\text{{ and }} {b2_tex} \\text{{ from }} \\text{{{ctx.station_b}}}\\text{{. "
+            f"Find the distance from }} \\text{{{station_asked}}} \\text{{ to {ctx.target_def} to the nearest tenth of a kilometer.}}"
+        )
+        text = (
+            f"From {ctx.station_a}, a surveyor travels {leg} {unit} {dir_phrase} to {ctx.station_b}. "
+            f"{ctx.target_def.capitalize()} has a bearing of {b1_txt} from {ctx.station_a} and {b2_txt} from {ctx.station_b}. "
+            f"Find the distance from {station_asked} to {ctx.target_def} to the nearest tenth of a kilometer."
+        )
+        ans = f"{_round_str(dist, 1)}\\text{{ {unit}}}"
+        return latex, text, ans, {"case": "word_bearing_los", "context_id": ctx.context_id}
+
+    # Hillside tower problem: hill inclined theta above horizontal, observer d down hill, elevation phi from horizontal
+    ctx_e = pick_context(_ELEVATION_CONTEXTS[:4], rng, settings=settings, pool_key="los_hillside")
+    for _ in range(40):
+        theta = rng.randint(10, 24)
+        phi = rng.randint(theta + 14, 66)
+        slope_dist = rng.randint(35, 140)
+        h = slope_dist * math.sin(math.radians(phi - theta)) / math.cos(math.radians(phi))
+        if _away_from_rounding_tie(h, 1):
+            break
+    else:
+        theta, phi, slope_dist = 15, 42, 80
+        h = slope_dist * math.sin(math.radians(phi - theta)) / math.cos(math.radians(phi))
+
+    latex = (
+        f"\\text{{At the top of a hill inclined at }} {theta}^\\circ \\text{{ to the horizontal stands {ctx_e.structure_phrase}. "
+        f"From a point }} {slope_dist}\\text{{ {ctx_e.unit} directly down the hill, the angle of elevation from the horizontal to the top is }} "
+        f"{phi}^\\circ\\text{{. Find the height of {ctx_e.structure_def} to the nearest tenth of a {ctx_e.unit_full}.}}"
+    )
+    text = (
+        f"At the top of a hill inclined at {theta}° to the horizontal stands {ctx_e.structure_phrase}. "
+        f"From a point {slope_dist} {ctx_e.unit} directly down the hill, the angle of elevation from the horizontal to the top is {phi}°. "
+        f"Find the height of {ctx_e.structure_def} to the nearest tenth of a {ctx_e.unit_full}."
+    )
+    ans = f"{_round_str(h, 1)}\\text{{ {ctx_e.unit}}}"
+    return latex, text, ans, {"case": "word_hillside_elevation", "context_id": ctx_e.context_id}
 
 
 def _build_los_double_elevation_word(
@@ -1198,7 +1355,7 @@ def _build_area_word_applied(
     settings: dict[str, Any],
 ) -> tuple[str, str, str, dict[str, Any]]:
     ctx = pick_context(_AREA_PARCEL_CONTEXTS, rng, settings=settings, pool_key="area_parcel")
-    shape_pick = rng.choice((1, 2)) if d >= 14.5 else rng.randrange(3)
+    shape_pick = rng.choice((1, 2)) if d >= 13.0 else rng.randrange(3)
     if shape_pick == 0:
         # SAS parcel
         for _ in range(40):
@@ -1288,7 +1445,7 @@ def _build_area_inverse_pc_laws(
     find either angle C or the third side c (Area + Law of Cosines).
     """
     V1, V2, V3, s1, s2, s3 = _pick_triangle_labels(rng)
-    ask_third_side = d >= 11.0 and rng.random() < 0.6
+    ask_third_side = (d >= 17.5) or (d >= 11.0 and rng.random() < 0.65)
     is_obtuse = d >= 9.0 and rng.random() < 0.45
 
     for _ in range(50):
@@ -1453,7 +1610,7 @@ def _build_area_quadrilateral_two_triangles(
         ang_pool = [42, 48, 54, 62, 68, 74, 82]
         if allow_obtuse and d >= 10.0:
             ang_pool.extend([98, 106, 114])
-        for _ in range(60):
+        for _ in range(80):
             ab = rng.randint(max(6, side_lo), min(18, side_hi))
             bc = rng.randint(max(6, side_lo), min(18, side_hi))
             ang_b = rng.choice(ang_pool)
@@ -1463,6 +1620,23 @@ def _build_area_quadrilateral_two_triangles(
             cd = rng.randint(lo3, hi3)
             da = rng.randint(lo3, hi3)
             if cd + da <= diag_ac + 2.0 or abs(cd - da) >= diag_ac - 2.0:
+                continue
+            cos_bac = max(-1.0, min(1.0, (ab * ab + diag_ac * diag_ac - bc * bc) / (2.0 * ab * diag_ac)))
+            cos_bca = max(-1.0, min(1.0, (bc * bc + diag_ac * diag_ac - ab * ab) / (2.0 * bc * diag_ac)))
+            cos_dac = max(-1.0, min(1.0, (da * da + diag_ac * diag_ac - cd * cd) / (2.0 * da * diag_ac)))
+            cos_dca = max(-1.0, min(1.0, (cd * cd + diag_ac * diag_ac - da * da) / (2.0 * cd * diag_ac)))
+            ang_bac = math.degrees(math.acos(cos_bac))
+            ang_bca = math.degrees(math.acos(cos_bca))
+            ang_dac = math.degrees(math.acos(cos_dac))
+            ang_dca = math.degrees(math.acos(cos_dca))
+            ang_d = 180.0 - ang_dac - ang_dca
+            if (
+                ang_bac + ang_dac > 165.0
+                or ang_bca + ang_dca > 165.0
+                or ang_b > 165.0
+                or ang_d > 165.0
+                or min(ang_bac, ang_bca, ang_dac, ang_dca, ang_d) < 15.0
+            ):
                 continue
             area1 = 0.5 * ab * bc * math.sin(math.radians(ang_b))
             s = 0.5 * (cd + da + diag_ac)
@@ -1491,16 +1665,22 @@ def _build_area_quadrilateral_two_triangles(
         return latex, text, ans, {"case": "area_quadrilateral_cosines_heron", "obtuse": ang_b > 90}
 
     # Variant 1: Diagonal AC splits quadrilateral ABCD: triangle ABC (SAS) + triangle ADC (ASA via Law of Sines)
-    for _ in range(50):
+    for _ in range(80):
         ac = rng.randint(max(8, side_lo + 2), min(24, side_hi + 2))
         ab = rng.randint(max(6, side_lo), min(18, side_hi))
-        ang_bac = rng.randint(36, 108)
+        ang_bac = rng.randint(36, 104)
         if ang_bac == 90:
             ang_bac = 82
-        ang_dac = rng.randint(32, 74)
-        ang_acd = rng.randint(32, 74)
+        ang_dac = rng.randint(30, 72)
+        ang_acd = rng.randint(30, 72)
         ang_d = 180 - ang_dac - ang_acd
-        if ang_d < 24:
+        if ang_d < 24 or ang_bac + ang_dac > 165:
+            continue
+        bc = math.sqrt(ac * ac + ab * ab - 2.0 * ac * ab * math.cos(math.radians(ang_bac)))
+        cos_bca = max(-1.0, min(1.0, (bc * bc + ac * ac - ab * ab) / (2.0 * bc * ac)))
+        ang_bca = math.degrees(math.acos(cos_bca))
+        ang_b = 180.0 - ang_bac - ang_bca
+        if ang_bca + ang_acd > 165.0 or ang_b < 15.0 or ang_b > 165.0 or ang_d > 165.0:
             continue
         area1 = 0.5 * ac * ab * math.sin(math.radians(ang_bac))
         area2 = (ac ** 2) * math.sin(math.radians(ang_dac)) * math.sin(math.radians(ang_acd)) / (2.0 * math.sin(math.radians(ang_d)))
@@ -1529,47 +1709,146 @@ def _build_area_quadrilateral_two_triangles(
     return latex, text, ans, {"case": "area_quadrilateral_sas_asa"}
 
 
+def _build_area_two_step_perimeter_or_composite(
+    rng: random.Random,
+    d: float,
+    side_lo: int,
+    side_hi: int,
+    allow_obtuse: bool,
+) -> tuple[str, str, str, dict[str, Any]]:
+    """Multi-step A2+PC Area & Laws problems:
+    - Perimeter + two interior angles -> Law of Sines proportion -> Area
+    - Two-triangle parcel sharing a diagonal BD: triangle ABD (SSS Heron) + triangle BCD (ASA Law of Sines -> Area)
+    """
+    if rng.random() < 0.5:
+        V1, V2, V3, _, _, _ = _pick_triangle_labels(rng)
+        ang_pool = [32, 38, 44, 48, 54, 58, 64, 68, 74]
+        if allow_obtuse and d >= 12.0:
+            ang_pool.extend([98, 106, 114])
+        for _ in range(45):
+            ang1 = rng.choice(ang_pool)
+            ang2 = rng.choice([a for a in ang_pool if a < 90])
+            ang3 = 180 - ang1 - ang2
+            if ang3 < 22 or ang1 == ang2:
+                continue
+            perim = rng.randint(max(24, side_lo * 3), min(120, side_hi * 4))
+            sin_sum = math.sin(math.radians(ang1)) + math.sin(math.radians(ang2)) + math.sin(math.radians(ang3))
+            side1 = perim * math.sin(math.radians(ang1)) / sin_sum
+            side2 = perim * math.sin(math.radians(ang2)) / sin_sum
+            area = 0.5 * side1 * side2 * math.sin(math.radians(ang3))
+            if _away_from_rounding_tie(area, 1):
+                break
+        else:
+            ang1, ang2, ang3, perim = 54, 68, 58, 60
+            sin_sum = math.sin(math.radians(ang1)) + math.sin(math.radians(ang2)) + math.sin(math.radians(ang3))
+            area = 0.5 * (perim ** 2) * math.sin(math.radians(ang1)) * math.sin(math.radians(ang2)) * math.sin(math.radians(ang3)) / (sin_sum ** 2)
+
+        latex = (
+            f"\\text{{The perimeter of }} \\triangle {V1}{V2}{V3} \\text{{ is }} {perim}\\text{{, and two of its angles are }} "
+            f"m\\angle {V1} = {ang1}^\\circ \\text{{ and }} m\\angle {V2} = {ang2}^\\circ\\text{{. "
+            f"Find the area of }} \\triangle {V1}{V2}{V3} \\text{{ to the nearest tenth.}}"
+        )
+        text = (
+            f"The perimeter of triangle {V1}{V2}{V3} is {perim}, and two of its angles are m∠{V1} = {ang1}° and m∠{V2} = {ang2}°. "
+            f"Find the area of triangle {V1}{V2}{V3} to the nearest tenth."
+        )
+        ans = _round_str(area, 1)
+        return latex, text, ans, {"case": "area_perimeter_two_angles", "angles": [ang1, ang2, ang3]}
+
+    # Two-triangle parcel sharing side BD: ABD via Heron's (AB, AD, BD), BCD via ASA (BD, angle CBD, angle CDB)
+    for _ in range(60):
+        bd = rng.randint(max(8, side_lo + 2), min(22, side_hi + 2))
+        ab = rng.randint(max(6, side_lo), min(18, side_hi))
+        ad = rng.randint(max(6, side_lo), min(18, side_hi))
+        if ab + ad <= bd + 2 or abs(ab - ad) >= bd - 2:
+            continue
+        ang_cbd = rng.randint(34, 72)
+        ang_cdb = rng.randint(34, 72)
+        ang_c = 180 - ang_cbd - ang_cdb
+        if ang_c < 24:
+            continue
+        s = 0.5 * (ab + ad + bd)
+        area1 = math.sqrt(s * (s - ab) * (s - ad) * (s - bd))
+        area2 = (bd ** 2) * math.sin(math.radians(ang_cbd)) * math.sin(math.radians(ang_cdb)) / (2.0 * math.sin(math.radians(ang_c)))
+        total = area1 + area2
+        if _away_from_rounding_tie(total, 1):
+            break
+    else:
+        bd, ab, ad, ang_cbd, ang_cdb = 14, 10, 12, 46, 62
+        ang_c = 180 - ang_cbd - ang_cdb
+        s = 0.5 * (ab + ad + bd)
+        total = math.sqrt(s * (s - ab) * (s - ad) * (s - bd)) + (
+            (bd ** 2) * math.sin(math.radians(ang_cbd)) * math.sin(math.radians(ang_cdb)) / (2.0 * math.sin(math.radians(ang_c)))
+        )
+
+    latex = (
+        f"\\text{{Two adjacent triangular plots, }} \\triangle ABD \\text{{ and }} \\triangle BCD\\text{{, share side }} BD = {bd}\\text{{. "
+        f"In }} \\triangle ABD\\text{{, }} AB = {ab} \\text{{ and }} AD = {ad}\\text{{; in }} \\triangle BCD\\text{{, }} "
+        f"m\\angle CBD = {ang_cbd}^\\circ \\text{{ and }} m\\angle CDB = {ang_cdb}^\\circ\\text{{. "
+        f"Find the combined area of the two plots to the nearest tenth.}}"
+    )
+    text = (
+        f"Two adjacent triangular plots, triangle ABD and triangle BCD, share side BD = {bd}. "
+        f"In triangle ABD, AB = {ab} and AD = {ad}; in triangle BCD, m∠CBD = {ang_cbd}° and m∠CDB = {ang_cdb}°. "
+        f"Find the combined area of the two plots to the nearest tenth."
+    )
+    ans = _round_str(total, 1)
+    return latex, text, ans, {"case": "area_composite_heron_asa"}
+
+
 def _build_area_navigation_word(
     rng: random.Random,
     settings: dict[str, Any],
 ) -> tuple[str, str, str, dict[str, Any]]:
     ctx = pick_context(_NAVIGATION_CONTEXTS, rng, settings=settings, pool_key="area_navigation")
-    for _ in range(45):
-        v1 = rng.randint(12, 34)
-        v2 = rng.randint(14, 38)
-        hours = rng.choice((1.5, 2, 2.5, 3, 4))
-        b1 = rng.randint(15, 75)
-        diff = rng.randint(36, 118)
-        if diff == 90:
-            diff = 84
-        b2 = b1 + diff
-        if b2 >= 175:
-            b1 = rng.randint(20, 50)
-            b2 = b1 + diff
+    valid_azimuths = [
+        az
+        for az in range(12, 349)
+        if az % 90 not in (0,) and 12 <= (az % 90) <= 78
+    ]
+    for _ in range(60):
+        v1 = rng.randint(ctx.speed_min, ctx.speed_max)
+        v2 = rng.randint(ctx.speed_min, ctx.speed_max)
+        hours = rng.choice(ctx.hours_choices)
+        az1 = rng.choice(valid_azimuths)
+        az2 = rng.choice(valid_azimuths)
+        if (az1 // 90) == (az2 // 90):
+            # Prefer cross-quadrant bearings so finding the included angle is a genuine trig step
+            continue
+        raw_diff = abs(az2 - az1)
+        diff = min(raw_diff, 360 - raw_diff)
+        if not (34 <= diff <= 145) or diff == 90:
+            continue
         d1 = v1 * hours
         d2 = v2 * hours
         area = 0.5 * d1 * d2 * math.sin(math.radians(diff))
         if _away_from_rounding_tie(area, 1):
             break
     else:
-        v1, v2, hours, b1, b2, diff = 18, 24, 2, 25, 88, 63
+        v1 = (ctx.speed_min + ctx.speed_max) // 2
+        v2 = max(ctx.speed_min, v1 - 1 if ctx.speed_max <= 5 else v1 + 4)
+        hours = ctx.hours_choices[1] if len(ctx.hours_choices) > 1 else ctx.hours_choices[0]
+        az1, az2 = 34, 128
+        diff = 94
         area = 0.5 * (v1 * hours) * (v2 * hours) * math.sin(math.radians(diff))
 
+    b1_tex, b1_txt = _format_quadrant_bearing(az1)
+    b2_tex, b2_txt = _format_quadrant_bearing(az2)
     hr_str = str(int(hours)) if float(hours).is_integer() else str(hours)
     hr_unit = "hour" if hours == 1 else "hours"
     latex = (
         f"\\text{{Two {ctx.craft_plural} leave {ctx.origin_intro} at the same time. The first travels at }} "
-        f"{v1}\\text{{ {ctx.unit}/h on a bearing of }} N\\,{b1}^\\circ\\,E\\text{{, and the second travels at }} "
-        f"{v2}\\text{{ {ctx.unit}/h on a bearing of }} N\\,{b2}^\\circ\\,E\\text{{. "
+        f"{v1}\\text{{ {ctx.unit}/h on a bearing of }} {b1_tex}\\text{{, and the second travels at }} "
+        f"{v2}\\text{{ {ctx.unit}/h on a bearing of }} {b2_tex}\\text{{. "
         f"Find the area of the triangle formed by {ctx.origin_ref} and their positions after }} {hr_str} \\text{{ {hr_unit} (nearest tenth).}}"
     )
     text = (
         f"Two {ctx.craft_plural} leave {ctx.origin_intro} at the same time. The first travels at {v1} {ctx.unit}/h "
-        f"on a bearing of N {b1}° E, and the second travels at {v2} {ctx.unit}/h on a bearing of N {b2}° E. "
+        f"on a bearing of {b1_txt}, and the second travels at {v2} {ctx.unit}/h on a bearing of {b2_txt}. "
         f"Find the area of the triangle formed by {ctx.origin_ref} and their positions after {hr_str} {hr_unit} (nearest tenth)."
     )
     ans = f"{_round_str(area, 1)}{ctx.area_unit_latex}"
-    return latex, text, ans, {"case": "area_word_navigation", "context_id": ctx.context_id}
+    return latex, text, ans, {"case": "area_word_navigation", "context_id": ctx.context_id, "azimuths": [az1, az2]}
 
 
 # ---------------------------------------------------------------------------
@@ -1606,10 +1885,13 @@ def generate_law_of_sines_family(topic: str, settings: dict[str, Any]) -> list[Q
         )
     else:
         forms = LAW_OF_SINES_FORMS
+        recent = ["ambiguous_ssa", "right_triangle_elevation", "word_problems"]
+        if is_pc:
+            recent.append("sum_diff_identities")
         skill_policy = resolve_skill_policy(
             local_settings,
             default_skills=("law_of_sines", "angle_sum", "special_angles"),
-            recent_coreqs=("ambiguous_ssa", "right_triangle_elevation", "word_problems"),
+            recent_coreqs=recent,
             old_prereqs=("radicals",),
         )
 
@@ -1648,6 +1930,8 @@ def generate_law_of_sines_family(topic: str, settings: dict[str, Any]) -> list[Q
             latex, text, ans, extra = _build_los_ssa_ambiguous_case(rng, d, side_lo, side_hi)
         elif fid == "los_solve_perimeter_or_altitude":
             latex, text, ans, extra = _build_los_solve_perimeter_or_altitude(rng, d, side_lo, side_hi, allow_obtuse)
+        elif fid == "los_bearing_or_hillside_word":
+            latex, text, ans, extra = _build_los_bearing_or_hillside_word(rng, local_settings)
         elif fid == "los_exact_obtuse_15deg":
             latex, text, ans, extra = _build_los_exact_obtuse_15deg(rng, side_lo, side_hi)
         elif fid == "los_double_elevation_word":
@@ -1670,6 +1954,8 @@ def generate_law_of_sines_family(topic: str, settings: dict[str, Any]) -> list[Q
             latex, text, ans, extra = _build_area_ssa_or_cosine_ratio(rng, d, side_lo, side_hi, allow_obtuse)
         elif fid == "area_quadrilateral_two_triangles":
             latex, text, ans, extra = _build_area_quadrilateral_two_triangles(rng, d, side_lo, side_hi, allow_obtuse)
+        elif fid == "area_two_step_perimeter_or_composite":
+            latex, text, ans, extra = _build_area_two_step_perimeter_or_composite(rng, d, side_lo, side_hi, allow_obtuse)
         elif fid == "area_navigation_word":
             latex, text, ans, extra = _build_area_navigation_word(rng, local_settings)
         else:  # pragma: no cover - defensive fallback

@@ -359,39 +359,52 @@ def effort_law_of_sines_cosines_pc(prompt: str, answer: str = "") -> tuple[float
     elif "area" in p:
         feats["law"] = "area"
         e = 5.0
-        if "quadrilateral" in p or "parallelogram" in p:
-            e += 5.0
+        if "quadrilateral" in p:
+            e += 6.5
             feats["composite"] = True
             if "diagonal" not in p:
                 e += 1.0
+        elif "combined area" in p or "adjacent triangular plots" in p:
+            e += 7.0
+            feats["composite"] = True
+        elif "parallelogram" in p:
+            e += 5.5
+            feats["composite"] = True
+        elif "perimeter" in p and (prompt.count(r"^\circ") >= 2 or prompt.count("°") >= 2):
+            e += 4.5
+            feats["perimeter_angles_area"] = True
         elif "heron" in p or ("sides" in p and r"^\circ" not in prompt and "°" not in p):
             e += 2.0
             feats["heron"] = True
         elif "perimeter" in p:
-            e += 3.0
+            e += 3.5
             feats["heron_perimeter"] = True
+
         if "law of sines" in p or ("adjacent interior angles" in p) or (
             prompt.count(r"^\circ") >= 2 or prompt.count("°") >= 2
         ):
             e += 2.5
             feats["multi_law"] = True
+
         if r"\cos" in prompt or "cos(" in p or "third side" in p or ("given that" in p and "angle" in p):
-            e += 3.5
+            e += 4.0
             feats["inverse_or_cos"] = True
             if "third side" in p:
-                e += 1.5
+                e += 3.0
         else:
             side_vars = re.findall(r"(?<![A-Za-z])([a-z])\s*=\s*\d+", prompt)
             ang_vars = re.findall(r"(?:\\angle\s*|∠)([A-Z])", prompt)
             if len(side_vars) == 2 and len(ang_vars) == 1 and ang_vars[0].lower() in {sv.lower() for sv in side_vars}:
-                e += 3.5
+                e += 5.0
                 feats["ssa_area"] = True
-        if any(
+
+        if "bearing" in p and ("leave" in p or "leaves" in p):
+            e += 7.5
+            feats["word_problem"] = True
+            feats["navigation"] = True
+        elif any(
             kw in p
             for kw in (
-                "bearing",
-                "leaves",
-                "leave",
                 "garden",
                 "sail",
                 "patio",
@@ -408,22 +421,33 @@ def effort_law_of_sines_cosines_pc(prompt: str, answer: str = "") -> tuple[float
         if "included side" in p or "determine the length" in p:
             e += 1.5
             feats["third_angle"] = True
-        if ("find" in p and ("m\\angle" in p or "m∠" in p)) and "ambiguous" not in p:
-            e += 2.0
+        if (
+            re.search(
+                r"(?:find|determine)\s+(?:the\s+(?:measure\s+of\s+)?)?(?:m\\angle|m∠|\\angle|angle)\s*[a-z]",
+                p,
+            )
+            and "ambiguous" not in p
+        ):
+            e += 2.5
             feats["solve_angle"] = True
         if "ambiguous" in p or "two triangles" in p or "how many distinct" in p:
             e += 4.0
             feats["ambiguous"] = True
             if "both possible" in p:
-                e += 2.0
+                e += 3.0
                 if "lengths of side" in p:
-                    e += 1.0
-        if "perimeter" in p or "altitude" in p:
-            e += 4.0
+                    e += 1.5
+        if "perimeter" in p or "altitude" in p or "perpendicular distance" in p:
+            e += 5.0
             feats["multi_step"] = True
         if "angle of elevation" in p and "increases" in p:
-            e += 6.0
+            e += 7.5
             feats["double_elevation"] = True
+        elif ("bearing" in p and ("due north" in p or "due east" in p)) or (
+            "inclined" in p and "hill" in p
+        ):
+            e += 6.5
+            feats["applied_multi_step"] = True
         elif any(
             kw in p
             for kw in (
@@ -445,7 +469,7 @@ def effort_law_of_sines_cosines_pc(prompt: str, answer: str = "") -> tuple[float
         e += 1.0
         feats["exact"] = True
         if "simplest radical" in p or ans.count(r"\sqrt") >= 2:
-            e += 1.5
+            e += 2.5
 
     nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", prompt)]
     feats["n_given"] = len(nums)

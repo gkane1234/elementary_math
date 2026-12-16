@@ -110,16 +110,19 @@ def _recompute_comb_cas(form_id: str, prompt_text: str) -> sp.Integer:
         else:
             r, n = nums[0], nums[1]
         if "include both" in prompt_text and "do not include" in prompt_text:
-            return sp.Integer(b(n - 3, r - 2))
-        if "include " in prompt_text and "exclude " in prompt_text:
-            return sp.Integer(b(n - 2, r - 1))
-        if "must include" in prompt_text:
-            return sp.Integer(b(n - 1, r - 1))
-        if "include both" in prompt_text:
-            return sp.Integer(b(n - 2, r - 2))
-        if "neither" in prompt_text:
-            return sp.Integer(b(n - 2, r))
-        raise AssertionError(f"Unrecognized include/exclude prompt: {prompt_text}")
+            ans_expr = sp.Integer(b(n - 3, r - 2))
+        elif "include " in prompt_text and "exclude " in prompt_text:
+            ans_expr = sp.Integer(b(n - 2, r - 1))
+        elif "include both" in prompt_text:
+            ans_expr = sp.Integer(b(n - 2, r - 2))
+        elif "neither" in prompt_text:
+            ans_expr = sp.Integer(b(n - 2, r))
+        elif re.search(r"include [A-Za-z]+\?", prompt_text):
+            ans_expr = sp.Integer(b(n - 1, r - 1))
+        else:
+            raise AssertionError(f"Unrecognized include/exclude prompt: {prompt_text}")
+        assert int(ans_expr) >= 3, f"Degenerate comb_wp_must_include_exclude answer {ans_expr}: {prompt_text}"
+        return ans_expr
 
     if form_id == "comb_wp_cards_subset":
         r_tot = nums[0]
@@ -235,10 +238,15 @@ def _recompute_comb_cas(form_id: str, prompt_text: str) -> sp.Integer:
         raise AssertionError(f"Unrecognized cards_at_least: {prompt_text}")
 
     if form_id == "comb_wp_two_constraint_committee":
-        if "at least 2" in prompt_text and "and at least 2" in prompt_text:
-            r, n1, n2 = nums[0], nums[1], nums[2]
+        if prompt_text.count("at least 2") >= 2:
+            r, n1, n2, n3 = nums[0], nums[1], nums[2], nums[3]
             return sp.Integer(
-                sum(b(n1, j) * b(n2, r - j) for j in range(2, min(n1, r - 2) + 1) if 2 <= r - j <= n2)
+                sum(
+                    b(n1, i) * b(n2, j) * b(n3, r - i - j)
+                    for i in range(2, min(n1, r - 3) + 1)
+                    for j in range(2, min(n2, r - i - 1) + 1)
+                    if 1 <= r - i - j <= n3
+                )
             )
         if "do not include both" in prompt_text:
             r, n1, n2, k = nums
@@ -501,3 +509,114 @@ def test_quality_queue_zero_defects_and_no_chapter_collisions() -> None:
     by_tid = {rec["type_id"]: rec for rec in report["topics"]}
     for tid in type_ids:
         assert by_tid[tid]["defects"] == [], f"{tid} flagged: {by_tid[tid]}"
+
+
+def test_exhaustive_forms_subvariants_never_mixed_and_exact_parity() -> None:
+    """Directly exercise every FormSpec across d_min/d_cost/midpoint/d_max and verify zero 'mixed' fallbacks."""
+    from question_engine.frameworks.statistics import CombinationsFramework
+
+    fw = CombinationsFramework()
+    seen_contexts: set[str] = set()
+    for form in _COMBINATION_FORMS:
+        d_lo = float(form.d_min if form.d_min is not None else 0.0)
+        d_hi = float(form.d_max if form.d_max is not None else 25.0)
+        d_points = sorted({d_lo, float(form.d_cost), round(0.5 * (d_lo + d_hi), 2), d_hi})
+        course = (
+            "geo"
+            if "geo_counting" in form.required_skills
+            else ("a2" if "a2_algebra_comb" in form.required_skills else "a2")
+        )
+        tid = (
+            "geo_probability_combinations"
+            if course == "geo"
+            else "a2_probability_and_statistics_combinations"
+        )
+        for d_val in d_points:
+            for seed in range(3000, 3030):
+                rng = random.Random(seed)
+                core_d = round(d_val * 0.65, 2)
+                mat_d = round(d_val * 0.25, 2)
+                p_tex, p_txt, ans_int, ctx_id = fw._build_form(
+                    form.form_id,
+                    d=d_val,
+                    core_d=core_d,
+                    material_d=mat_d,
+                    course=course,
+                    rng=rng,
+                    settings={},
+                )
+                seen_contexts.add(f"{form.form_id}:{ctx_id}")
+                assert "\\" not in p_txt, f"Backslash in prompt_text for {form.form_id}: {p_txt!r}"
+                assert ans_int > 0
+                if form.form_id == "comb_wp_must_include_exclude":
+                    assert ans_int >= 3, f"Degenerate answer {ans_int} for {p_txt!r}"
+                if "bouquet" in p_txt:
+                    assert "varieties" in p_txt, f"Missing 'varieties' in bouquet wording: {p_txt!r}"
+
+                e_tex, f_tex = score_effort(tid, p_tex, str(ans_int))
+                e_txt, f_txt = score_effort(tid, p_txt, str(ans_int))
+                assert e_tex is not None and e_txt is not None
+                assert f_tex.get("mode") != "mixed", f"{form.form_id} ({ctx_id}) fell to mixed: {p_txt!r}"
+                assert f_tex.get("mode") == f_txt.get("mode"), (
+                    f"Mode mismatch {f_tex} vs {f_txt} on {form.form_id}: {p_txt!r}"
+                )
+                assert e_tex == e_txt, f"Effort mismatch {e_tex} vs {e_txt} on {form.form_id}: {p_txt!r}"
+
+    # Ensure all 3 partition_labeled_* variants including vans were covered without falling to mixed
+    assert "comb_wp_partition_and_distribution:partition_labeled_vans" in seen_contexts
+
+
+def test_two_constraint_committee_verified_by_bruteforce_enumeration() -> None:
+    """Verify all three comb_wp_two_constraint_committee subvariants via itertools.combinations."""
+    import itertools
+    from question_engine.frameworks.statistics import CombinationsFramework
+
+    fw = CombinationsFramework()
+    seen_subs: set[str] = set()
+    for seed in range(4000, 4050):
+        rng = random.Random(seed)
+        _, p_txt, ans_int, ctx_id = fw._build_form(
+            "comb_wp_two_constraint_committee",
+            d=24.0,
+            core_d=15.0,
+            material_d=6.0,
+            course="a2",
+            rng=rng,
+            settings={},
+        )
+        nums = [int(x) for x in re.findall(r"\d+", p_txt)]
+        if ctx_id.startswith("two_const_3group_min_"):
+            seen_subs.add("3group_min")
+            r, n1, n2, n3 = nums[0], nums[1], nums[2], nums[3]
+            pool = [("A", i) for i in range(n1)] + [("B", i) for i in range(n2)] + [("C", i) for i in range(n3)]
+            brute = sum(
+                1
+                for comb in itertools.combinations(pool, r)
+                if sum(1 for g, _ in comb if g == "A") >= 2
+                and sum(1 for g, _ in comb if g == "B") >= 2
+                and sum(1 for g, _ in comb if g == "C") >= 1
+            )
+            assert ans_int == brute, (p_txt, ans_int, brute)
+        elif ctx_id.startswith("two_const_rival_"):
+            seen_subs.add("rival")
+            r, n1, n2, k = nums
+            pool = [("A", i) for i in range(n1)] + [("B", i) for i in range(n2)]
+            brute = sum(
+                1
+                for comb in itertools.combinations(pool, r)
+                if sum(1 for g, _ in comb if g == "B") >= k
+                and not (("A", 0) in comb and ("A", 1) in comb)
+            )
+            assert ans_int == brute, (p_txt, ans_int, brute)
+        else:
+            seen_subs.add("inc_exc")
+            r, n1, n2, k = nums
+            pool = [("A", i) for i in range(n1)] + [("B", i) for i in range(n2)]
+            brute = sum(
+                1
+                for comb in itertools.combinations(pool, r)
+                if ("A", 0) in comb and ("B", 0) not in comb and sum(1 for g, _ in comb if g == "B") >= k
+            )
+            assert ans_int == brute, (p_txt, ans_int, brute)
+    assert seen_subs == {"3group_min", "rival", "inc_exc"}
+

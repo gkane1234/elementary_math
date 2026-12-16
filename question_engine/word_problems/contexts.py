@@ -345,7 +345,7 @@ THREE_GROUP_CONTEXTS: tuple[ThreeGroupContext, ...] = (
     ThreeGroupContext("orchestra_sections", "chamber ensemble", "violinist", "violinists", "cellist", "cellists", "flutist", "flutists", "selected"),
     ThreeGroupContext("library_genres", "book bundle", "mystery", "mysteries", "biography", "biographies", "science book", "science books", "picked"),
     ThreeGroupContext("conference_tracks", "review board", "architect", "architects", "analyst", "analysts", "designer", "designers", "chosen"),
-    ThreeGroupContext("garden_plants", "bouquet", "rose", "roses", "tulip", "tulips", "lily", "lilies", "selected"),
+    ThreeGroupContext("garden_plants", "bouquet", "rose variety", "rose varieties", "tulip variety", "tulip varieties", "lily variety", "lily varieties", "selected"),
 )
 
 NAMED_SELECTION_CONTEXTS: tuple[NamedSelectionContext, ...] = (

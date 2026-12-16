@@ -2506,7 +2506,7 @@ class CombinationsFramework(StatisticsFramework):
         if form_id == "comb_wp_must_include_exclude":
             ctx = pick_context(NAMED_SELECTION_CONTEXTS, rng, settings=settings, pool_key="comb_named")
             n = rng.randint(max(7, n_lo + 2), min(14, n_hi + 2))
-            r = rng.randint(3, 5)
+            r = rng.randint(3, min(5, n - 3))
             names = list(ctx.names)
             rng.shuffle(names)
             p1, p2, p3 = names[0], names[1], names[2]
@@ -2531,7 +2531,7 @@ class CombinationsFramework(StatisticsFramework):
                 if mode_c == "include_one":
                     sentence = (
                         f"From {n} {ctx.member_plural} (including {p1}), {group_a_lo} of {r} is {ctx.verb_choose}. "
-                        f"How many {ctx.group_noun}s must include {p1}?"
+                        f"How many {ctx.group_noun}s include {p1}?"
                     )
                     ans = math.comb(n - 1, r - 1)
                 elif mode_c == "include_two":
@@ -2874,19 +2874,24 @@ class CombinationsFramework(StatisticsFramework):
             ctx_n = pick_context(NAMED_SELECTION_CONTEXTS, rng, settings=settings, pool_key="comb_named")
             sub = rng.choice(["double_min", "never_together_and_min", "include_exclude_and_min"])
             if sub == "double_min":
-                r = rng.choice([5, 6])
-                n1 = rng.randint(5, 8)
-                n2 = rng.randint(5, 8)
+                ctx3 = pick_context(THREE_GROUP_CONTEXTS, rng, settings=settings, pool_key="comb_three_group")
+                r = rng.choice([6, 7])
+                n1 = rng.randint(4, 6)
+                n2 = rng.randint(4, 6)
+                n3 = rng.randint(3, 5)
                 sentence = (
-                    f"A {ctx_g.group_noun} of {r} is {ctx_g.verb_choose} from {n1} {ctx_g.a_plural} and {n2} {ctx_g.b_plural}. "
-                    f"How many {ctx_g.group_noun}s include at least 2 {ctx_g.a_plural} and at least 2 {ctx_g.b_plural}?"
+                    f"{_indef_article_word(ctx3.group_noun, capitalize=True)} of {r} is {ctx3.verb_choose} from "
+                    f"{n1} {ctx3.a_plural}, {n2} {ctx3.b_plural}, and {n3} {ctx3.c_plural}. "
+                    f"How many {ctx3.group_noun}s include at least 2 {ctx3.a_plural}, at least 2 {ctx3.b_plural}, "
+                    f"and at least 1 {ctx3.c_singular}?"
                 )
                 ans = sum(
-                    math.comb(n1, j) * math.comb(n2, r - j)
-                    for j in range(2, min(n1, r - 2) + 1)
-                    if 2 <= r - j <= n2
+                    math.comb(n1, i) * math.comb(n2, j) * math.comb(n3, r - i - j)
+                    for i in range(2, min(n1, r - 3) + 1)
+                    for j in range(2, min(n2, r - i - 1) + 1)
+                    if 1 <= r - i - j <= n3
                 )
-                return rf"\text{{{sentence}}}", sentence, ans, f"two_const_double_min_{ctx_g.context_id}"
+                return rf"\text{{{sentence}}}", sentence, ans, f"two_const_3group_min_{ctx3.context_id}"
             if sub == "never_together_and_min":
                 p1, p2 = rng.sample(list(ctx_n.names), 2)
                 r = rng.choice([4, 5])
@@ -2911,7 +2916,7 @@ class CombinationsFramework(StatisticsFramework):
             k = 2
             sentence = (
                 f"A {ctx_g.group_noun} of {r} is {ctx_g.verb_choose} from {n1} {ctx_g.a_plural} (including {p1}) "
-                f"and {n2} {ctx_g.b_plural} (including {p2}). How many {ctx_g.group_noun}s must include {p1}, "
+                f"and {n2} {ctx_g.b_plural} (including {p2}). How many {ctx_g.group_noun}s include {p1}, "
                 f"exclude {p2}, and include at least {k} {ctx_g.b_plural}?"
             )
             ans = sum(
@@ -2987,8 +2992,8 @@ class CombinationsFramework(StatisticsFramework):
             c = rng.randint(2, 5)
             n = a + b + c
             sentence = (
-                f"There are {n} points in a plane, including two parallel lines containing {a} points and {b} points respectively, "
-                f"and {c} additional points with no other three points collinear. "
+                f"There are {n} points in a plane: {a} lie on one line, {b} lie on a second parallel line, "
+                f"and {c} additional points lie off both lines, with no other three points collinear. "
                 f"How many different triangles can be formed using three of these points as vertices?"
             )
             ans = math.comb(n, 3) - math.comb(a, 3) - math.comb(b, 3)

@@ -3486,7 +3486,7 @@ def effort_stats_perm_comb(prompt: str, answer: str = "") -> tuple[float, dict]:
 
     has_3_paren_groups = bool(
         re.search(
-            r"(?:divided|split|assigned|placed)\s+into\s+.+?\(\d+\s+[^)]+\).+?\(\d+\s+[^)]+\).+?\(\d+\s+[^)]+\)",
+            r"(?:divided|split|assigned|placed)\s+(?:into|to)\s+.+?\(\d+\s+[^)]+\).+?\(\d+\s+[^)]+\).+?\(\d+\s+[^)]+\)",
             pl,
         )
     )
@@ -3506,7 +3506,7 @@ def effort_stats_perm_comb(prompt: str, answer: str = "") -> tuple[float, dict]:
         "share no sides" in pl
         or "sharing no sides" in pl
         or "three parallel lines" in pl
-        or ("two parallel lines" in pl and "additional points" in pl)
+        or (("second parallel line" in pl or "two parallel lines" in pl) and "additional points" in pl)
     ):
         feats["mode"] = "comb_geo_multi_constraint"
         e = 23.4
@@ -3515,9 +3515,9 @@ def effort_stats_perm_comb(prompt: str, answer: str = "") -> tuple[float, dict]:
         return round(min(e, 25.0), 1), feats
 
     if (
-        ("at least 2" in pl and "and at least 2" in pl)
+        pl.count("at least 2") >= 2
         or (("will not serve together" in pl or "cannot both be" in pl or "do not include both" in pl) and "at least" in pl)
-        or ("must include" in pl and "exclude" in pl and "at least" in pl)
+        or ("include " in pl and "exclude" in pl and "at least" in pl)
     ):
         feats["mode"] = "comb_two_constraint"
         e = 23.4
@@ -3580,7 +3580,14 @@ def effort_stats_perm_comb(prompt: str, answer: str = "") -> tuple[float, dict]:
             e += min(1.5, 0.25 * max(0, max(word_nums) - 3))
         return round(min(e, 25.0), 1), feats
 
-    if "must include" in pl or "include both" in pl or "exclude" in pl or "do not include" in pl or "neither" in pl:
+    if (
+        "must include" in pl
+        or "include both" in pl
+        or "exclude" in pl
+        or "do not include" in pl
+        or "neither" in pl
+        or re.search(r"\binclude [a-z]+\?", pl)
+    ):
         feats["mode"] = "comb_constraint"
         both = ("exclude" in pl or "do not include" in pl) and "include" in pl
         e = 11.2 + (1.8 if both else 0.0)

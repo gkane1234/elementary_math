@@ -2079,12 +2079,16 @@ GENERATOR_DIFFICULTY_PRESETS: dict[str, TierPresets] = {
             "radicand_max": 200,
             "require_simplifiable": True,
             "radical_index": 2,
+            "allow_variable_powers": True,
+            "allow_quotient_property": True,
         },
         "hard": {
             "radicand_min": 100,
             "radicand_max": 400,
             "require_simplifiable": True,
             "radical_index": 2,
+            "allow_variable_powers": True,
+            "allow_quotient_property": True,
         },
     },
     # Complex fractions:
@@ -2387,12 +2391,14 @@ GENERATOR_DIFFICULTY_PRESETS["geo_review_simplifying_square_roots"] = {
         "radicand_max": 120,
         "require_simplifiable": True,
         "radical_index": 2,
+        "allow_quotient_property": True,
     },
     "hard": {
         "radicand_min": 48,
-        "radicand_max": 200,
+        "radicand_max": 245,
         "require_simplifiable": True,
         "radical_index": 2,
+        "allow_quotient_property": True,
     },
 }
 
@@ -2409,19 +2415,22 @@ _A2_RAD_SIMP = {
         "radicand_min": 18,
         "radicand_max": 120,
         "require_simplifiable": True,
-        "radical_index": 2,
+        "allow_higher_roots": True,
     },
     "medium": {
-        "radicand_min": 50,
+        "radicand_min": 36,
         "radicand_max": 250,
         "require_simplifiable": True,
-        "radical_index": 2,
+        "allow_higher_roots": True,
+        "allow_variable_powers": True,
     },
     "hard": {
-        "radicand_min": 120,
+        "radicand_min": 64,
         "radicand_max": 500,
         "require_simplifiable": True,
-        "radical_index": 2,
+        "allow_higher_roots": True,
+        "allow_variable_powers": True,
+        "allow_quotient_property": True,
     },
 }
 GENERATOR_DIFFICULTY_PRESETS[

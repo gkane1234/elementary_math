@@ -25,7 +25,9 @@ def _wrap_hand_written(canonical_id: str) -> Callable[[str, dict], list[Question
             import question_engine.types  # noqa: F401
 
         question_type = QUESTION_TYPES[canonical_id]
-        questions = question_type.generate(settings)
+        local_settings = dict(settings)
+        local_settings["_topic"] = topic
+        questions = question_type.generate(local_settings)
         for question in questions:
             question.topic = topic
         return questions

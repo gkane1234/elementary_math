@@ -228,7 +228,7 @@ LAW_OF_SINES_FORMS: tuple[FormSpec, ...] = (
         d_cost=11.0,
         d_spread=5.0,
         d_min=4.0,
-        d_max=18.5,
+        d_max=17.5,
         base_weight=1.05,
         axis="composition",
         skill_relation="recent_coreq",
@@ -236,11 +236,11 @@ LAW_OF_SINES_FORMS: tuple[FormSpec, ...] = (
     ),
     FormSpec(
         form_id="los_ssa_ambiguous_case",
-        d_cost=15.5,
-        d_spread=5.5,
+        d_cost=15.0,
+        d_spread=5.0,
         d_min=7.5,
-        d_max=None,
-        base_weight=1.2,
+        d_max=21.5,
+        base_weight=1.15,
         axis="core",
         skill_relation="recent_coreq",
         required_skills=frozenset({"law_of_sines", "ambiguous_ssa"}),
@@ -251,14 +251,14 @@ LAW_OF_SINES_FORMS: tuple[FormSpec, ...] = (
         d_spread=5.5,
         d_min=9.0,
         d_max=None,
-        base_weight=1.15,
+        base_weight=1.1,
         axis="core",
         skill_relation="core",
         required_skills=frozenset({"law_of_sines", "angle_sum"}),
     ),
     FormSpec(
         form_id="los_bearing_or_hillside_word",
-        d_cost=19.5,
+        d_cost=20.0,
         d_spread=5.5,
         d_min=10.5,
         d_max=None,
@@ -269,22 +269,22 @@ LAW_OF_SINES_FORMS: tuple[FormSpec, ...] = (
     ),
     FormSpec(
         form_id="los_exact_obtuse_15deg",
-        d_cost=19.5,
+        d_cost=20.0,
         d_spread=5.5,
         d_min=11.0,
         d_max=None,
-        base_weight=1.0,
+        base_weight=1.05,
         axis="material",
         skill_relation="recent_coreq",
         required_skills=frozenset({"law_of_sines", "special_angles", "radicals", "sum_diff_identities"}),
     ),
     FormSpec(
         form_id="los_double_elevation_word",
-        d_cost=21.5,
+        d_cost=22.5,
         d_spread=5.5,
         d_min=12.0,
         d_max=None,
-        base_weight=1.15,
+        base_weight=1.3,
         axis="composition",
         skill_relation="recent_coreq",
         required_skills=frozenset({"law_of_sines", "right_triangle_elevation", "word_problems"}),
@@ -353,7 +353,7 @@ AREA_AND_LAWS_FORMS: tuple[FormSpec, ...] = (
         d_cost=11.5,
         d_spread=5.0,
         d_min=4.0,
-        d_max=18.5,
+        d_max=17.5,
         base_weight=1.1,
         axis="composition",
         skill_relation="recent_coreq",
@@ -364,19 +364,19 @@ AREA_AND_LAWS_FORMS: tuple[FormSpec, ...] = (
         d_cost=14.5,
         d_spread=5.5,
         d_min=6.0,
-        d_max=None,
-        base_weight=1.15,
+        d_max=21.5,
+        base_weight=1.1,
         axis="core",
         skill_relation="recent_coreq",
         required_skills=frozenset({"triangle_area_sas", "law_of_cosines", "pc_mixed_laws"}),
     ),
     FormSpec(
         form_id="area_ssa_or_cosine_ratio",
-        d_cost=17.5,
-        d_spread=5.5,
+        d_cost=16.5,
+        d_spread=5.0,
         d_min=8.5,
-        d_max=None,
-        base_weight=1.1,
+        d_max=21.5,
+        base_weight=1.05,
         axis="core",
         skill_relation="recent_coreq",
         required_skills=frozenset({"triangle_area_sas", "law_of_sines", "law_of_cosines"}),
@@ -394,22 +394,22 @@ AREA_AND_LAWS_FORMS: tuple[FormSpec, ...] = (
     ),
     FormSpec(
         form_id="area_two_step_perimeter_or_composite",
-        d_cost=20.5,
+        d_cost=21.0,
         d_spread=5.5,
         d_min=12.0,
         d_max=None,
-        base_weight=1.15,
+        base_weight=1.2,
         axis="core",
         skill_relation="recent_coreq",
         required_skills=frozenset({"triangle_area_sas", "law_of_sines", "heron_area"}),
     ),
     FormSpec(
         form_id="area_navigation_word",
-        d_cost=21.5,
+        d_cost=22.5,
         d_spread=5.5,
         d_min=12.0,
         d_max=None,
-        base_weight=1.1,
+        base_weight=1.3,
         axis="composition",
         skill_relation="recent_coreq",
         required_skills=frozenset({"triangle_area_sas", "word_problems"}),
@@ -689,7 +689,12 @@ def _build_los_word_applied_sighting(
     d: float,
     settings: dict[str, Any],
 ) -> tuple[str, str, str, dict[str, Any]]:
-    variant = rng.choice((1, 2)) if d >= 13.0 else rng.randrange(3)
+    if d < 10.0:
+        variant = rng.randrange(2)
+    elif d < 13.0:
+        variant = rng.randrange(3)
+    else:
+        variant = rng.choice((1, 2))
     if variant == 0:
         # Two stations baseline ASA -> distance to target
         ctx = pick_context(_SIGHTING_CONTEXTS, rng, settings=settings, pool_key="los_sighting")
@@ -1004,6 +1009,28 @@ def _build_los_exact_obtuse_15deg(
     return latex, text, ans, {"case": "ASA_exact_15deg", "angles": [ang1, ang2, ang3], "exact": True, "verified_cas": True}
 
 
+@dataclass(frozen=True)
+class BearingSightingContext:
+    """Decoupled context for bearing-based Law of Sines navigation/surveying."""
+
+    context_id: str
+    station_a: str
+    station_b: str
+    target_indef: str
+    target_def: str
+    unit: str
+    leg_min: int
+    leg_max: int
+
+
+_BEARING_SIGHTING_CASES: tuple[BearingSightingContext, ...] = (
+    BearingSightingContext("lookout_towers", "Lookout Tower A", "Lookout Tower B", "a wildfire", "the wildfire", "km", 10, 35),
+    BearingSightingContext("lighthouses", "Lighthouse A", "Lighthouse B", "a cargo ship", "the cargo ship", "km", 12, 42),
+    BearingSightingContext("harbor_buoys", "Harbor Buoy X", "Harbor Buoy Y", "a sailboat", "the sailboat", "km", 4, 14),
+    BearingSightingContext("radar_stations", "Radar Station P", "Radar Station Q", "an aircraft", "the aircraft", "km", 15, 48),
+)
+
+
 def _build_los_bearing_or_hillside_word(
     rng: random.Random,
     settings: dict[str, Any],
@@ -1013,10 +1040,10 @@ def _build_los_bearing_or_hillside_word(
     - Hillside tower height (hill incline + angle of elevation from horizontal)
     """
     if rng.random() < 0.5:
-        ctx = pick_context(_SIGHTING_CONTEXTS[:2] + _SIGHTING_CONTEXTS[5:], rng, settings=settings, pool_key="los_bearing")
+        bctx = pick_context(_BEARING_SIGHTING_CASES, rng, settings=settings, pool_key="los_bearing")
         due_north = rng.random() < 0.5
         for _ in range(40):
-            leg = rng.randint(10, 48)
+            leg = rng.randint(bctx.leg_min, bctx.leg_max)
             alpha = rng.randint(18, 66)
             beta = rng.randint(18, 66)
             if due_north:
@@ -1042,35 +1069,39 @@ def _build_los_bearing_or_hillside_word(
                 continue
             ask_from_b = rng.random() < 0.5
             opp_ang = ang_a if ask_from_b else ang_b
-            station_asked = ctx.station_b if ask_from_b else ctx.station_a
+            station_asked = bctx.station_b if ask_from_b else bctx.station_a
             dist = leg * math.sin(math.radians(opp_ang)) / math.sin(math.radians(ang_c))
             if _away_from_rounding_tie(dist, 1):
                 break
         else:
-            leg, ang_a, ang_b, ang_c = 24, 34, 48, 98
+            leg, ang_a, ang_b, ang_c = (bctx.leg_min + bctx.leg_max) // 2, 34, 48, 98
             b1_tex, b1_txt = _format_quadrant_bearing(34)
             b2_tex, b2_txt = _format_quadrant_bearing(180 - 48)
             dir_phrase = "due north"
-            station_asked = ctx.station_b
+            station_asked = bctx.station_b
             dist = leg * math.sin(math.radians(ang_a)) / math.sin(math.radians(ang_c))
 
-        unit = "km"
         latex = (
-            f"\\text{{From }} \\text{{{ctx.station_a}}}\\text{{, a surveyor travels }} {leg}\\text{{ {unit} {dir_phrase} to }} "
-            f"\\text{{{ctx.station_b}}}\\text{{. {ctx.target_def.capitalize()} has a bearing of }} {b1_tex} \\text{{ from }} "
-            f"\\text{{{ctx.station_a}}} \\text{{ and }} {b2_tex} \\text{{ from }} \\text{{{ctx.station_b}}}\\text{{. "
-            f"Find the distance from }} \\text{{{station_asked}}} \\text{{ to {ctx.target_def} to the nearest tenth of a kilometer.}}"
+            f"\\text{{{bctx.station_b} is }} {leg}\\text{{ {bctx.unit} {dir_phrase} of {bctx.station_a}. {bctx.target_indef.capitalize()} has a bearing of }} "
+            f"{b1_tex} \\text{{ from {bctx.station_a} and }} {b2_tex} \\text{{ from {bctx.station_b}. "
+            f"Find the distance from {station_asked} to {bctx.target_def} to the nearest tenth of a kilometer.}}"
         )
         text = (
-            f"From {ctx.station_a}, a surveyor travels {leg} {unit} {dir_phrase} to {ctx.station_b}. "
-            f"{ctx.target_def.capitalize()} has a bearing of {b1_txt} from {ctx.station_a} and {b2_txt} from {ctx.station_b}. "
-            f"Find the distance from {station_asked} to {ctx.target_def} to the nearest tenth of a kilometer."
+            f"{bctx.station_b} is {leg} {bctx.unit} {dir_phrase} of {bctx.station_a}. {bctx.target_indef.capitalize()} has a bearing of {b1_txt} "
+            f"from {bctx.station_a} and {b2_txt} from {bctx.station_b}. Find the distance from {station_asked} to {bctx.target_def} "
+            f"to the nearest tenth of a kilometer."
         )
-        ans = f"{_round_str(dist, 1)}\\text{{ {unit}}}"
-        return latex, text, ans, {"case": "word_bearing_los", "context_id": ctx.context_id}
+        ans = f"{_round_str(dist, 1)}\\text{{ {bctx.unit}}}"
+        return latex, text, ans, {"case": "word_bearing_los", "context_id": bctx.context_id}
 
-    # Hillside tower problem: hill inclined theta above horizontal, observer d down hill, elevation phi from horizontal
-    ctx_e = pick_context(_ELEVATION_CONTEXTS[:4], rng, settings=settings, pool_key="los_hillside")
+    # Hillside tower/tree problem: only structures/trees that stand atop a hill
+    hillside_pool = (
+        _ELEVATION_CONTEXTS[0],
+        _ELEVATION_CONTEXTS[2],
+        _ELEVATION_CONTEXTS[4],
+        _ELEVATION_CONTEXTS[5],
+    )
+    ctx_e = pick_context(hillside_pool, rng, settings=settings, pool_key="los_hillside")
     for _ in range(40):
         theta = rng.randint(10, 24)
         phi = rng.randint(theta + 14, 66)
@@ -1505,7 +1536,7 @@ def _build_area_ssa_or_cosine_ratio(
     allow_obtuse: bool,
 ) -> tuple[str, str, str, dict[str, Any]]:
     V1, V2, V3, s1, s2, s3 = _pick_triangle_labels(rng)
-    mode_pick = rng.randrange(3)
+    mode_pick = rng.randrange(2) if d >= 18.0 else rng.randrange(3)
 
     if mode_pick == 0:
         # SSA (unique: a >= b + 2) -> Law of Sines -> angle sum -> Area

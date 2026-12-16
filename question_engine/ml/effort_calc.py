@@ -353,6 +353,11 @@ def effort_law_of_sines_cosines_pc(prompt: str, answer: str = "") -> tuple[float
     p = prompt.lower()
     ans = answer or ""
     feats: dict[str, Any] = {}
+    deg_angles = [
+        float(x)
+        for x in re.findall(r"(\d+(?:\.\d+)?)\s*(?:\^\\circ|\^\{\\circ\}|°)", prompt)
+    ]
+
     if "cosine" in p or "cosines" in p:
         feats["law"] = "cosines"
         e = 8.5
@@ -368,21 +373,19 @@ def effort_law_of_sines_cosines_pc(prompt: str, answer: str = "") -> tuple[float
             e += 7.0
             feats["composite"] = True
         elif "parallelogram" in p:
-            e += 5.5
+            e += 5.0
             feats["composite"] = True
-        elif "perimeter" in p and (prompt.count(r"^\circ") >= 2 or prompt.count("°") >= 2):
-            e += 4.5
+        elif "perimeter" in p and len(deg_angles) >= 2:
+            e += 5.5
             feats["perimeter_angles_area"] = True
-        elif "heron" in p or ("sides" in p and r"^\circ" not in prompt and "°" not in p):
+        elif "heron" in p or ("sides" in p and not deg_angles):
             e += 2.0
             feats["heron"] = True
         elif "perimeter" in p:
             e += 3.5
             feats["heron_perimeter"] = True
 
-        if "law of sines" in p or ("adjacent interior angles" in p) or (
-            prompt.count(r"^\circ") >= 2 or prompt.count("°") >= 2
-        ):
+        if "law of sines" in p or "adjacent interior angles" in p or len(deg_angles) >= 2:
             e += 2.5
             feats["multi_law"] = True
 
@@ -399,7 +402,7 @@ def effort_law_of_sines_cosines_pc(prompt: str, answer: str = "") -> tuple[float
                 feats["ssa_area"] = True
 
         if "bearing" in p and ("leave" in p or "leaves" in p):
-            e += 7.5
+            e += 8.5
             feats["word_problem"] = True
             feats["navigation"] = True
         elif any(
@@ -418,12 +421,25 @@ def effort_law_of_sines_cosines_pc(prompt: str, answer: str = "") -> tuple[float
     else:
         feats["law"] = "sines"
         e = 4.5
-        if "included side" in p or "determine the length" in p:
+        ang_given = re.findall(r"(?:m\\angle\s*|m∠)([A-Z])", prompt)
+        side_given = re.findall(r"(?<![A-Za-z])([a-z])\s*=\s*\d+", prompt)
+        has_third_angle = (
+            "included side" in p
+            or "determine the length" in p
+            or (
+                len(ang_given) == 2
+                and len(side_given) == 1
+                and side_given[0].lower() not in {a.lower() for a in ang_given}
+                and "perimeter" not in p
+                and "altitude" not in p
+            )
+        )
+        if has_third_angle:
             e += 1.5
             feats["third_angle"] = True
         if (
             re.search(
-                r"(?:find|determine)\s+(?:the\s+(?:measure\s+of\s+)?)?(?:m\\angle|m∠|\\angle|angle)\s*[a-z]",
+                r"(?:find|determine)(?:[\s}$]|\\text\{)*(?:the\s+(?:measure\s+of\s+)?)?(?:m\\angle|m∠|\\angle|angle)\s*[a-z]",
                 p,
             )
             and "ambiguous" not in p
@@ -438,15 +454,15 @@ def effort_law_of_sines_cosines_pc(prompt: str, answer: str = "") -> tuple[float
                 if "lengths of side" in p:
                     e += 1.5
         if "perimeter" in p or "altitude" in p or "perpendicular distance" in p:
-            e += 5.0
+            e += 5.5
             feats["multi_step"] = True
         if "angle of elevation" in p and "increases" in p:
-            e += 7.5
+            e += 9.5
             feats["double_elevation"] = True
         elif ("bearing" in p and ("due north" in p or "due east" in p)) or (
             "inclined" in p and "hill" in p
         ):
-            e += 6.5
+            e += 8.0
             feats["applied_multi_step"] = True
         elif any(
             kw in p
@@ -470,11 +486,14 @@ def effort_law_of_sines_cosines_pc(prompt: str, answer: str = "") -> tuple[float
         feats["exact"] = True
         if "simplest radical" in p or ans.count(r"\sqrt") >= 2:
             e += 2.5
+        if any(a in (15.0, 75.0, 105.0, 165.0) for a in deg_angles):
+            e += 4.0
+            feats["sum_diff_exact"] = True
 
-    nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", prompt)]
+    prompt_no_deg = re.sub(r"\d+(?:\.\d+)?\s*(?:\^\\circ|\^\{\\circ\}|°)", "", prompt)
+    nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", prompt_no_deg)]
     feats["n_given"] = len(nums)
-    angles = [n for n in nums if 10 <= n <= 170]
-    if any(a > 90 for a in angles) or "obtuse" in p:
+    if any(a > 90.0 for a in deg_angles) or "obtuse" in p:
         e += 1.0
         feats["obtuse"] = True
     e += 0.35 * max(0, len(nums) - 3)

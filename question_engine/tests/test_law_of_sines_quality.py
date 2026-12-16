@@ -327,8 +327,39 @@ def test_quadrilaterals_are_strictly_convex() -> None:
     assert quad_hits >= 20
 
 
-def test_effort_heuristics_and_20seed_monotonic_progression() -> None:
-    """Verify solve_angle false-positive fix, perpendicular distance credit, and monotonic mean effort."""
+def test_hillside_and_bearing_wording_and_d_gating() -> None:
+    """Verify hillside excludes cliffs/canyons, bearings introduce target cleanly, and low/high D bounds hold."""
+    hillside_hits = 0
+    bearing_los_hits = 0
+    for tid in LOS_ONLY_TOPICS:
+        for d in (4.5, 6.0, 8.5):
+            for seed in range(900, 945):
+                q = _gen_one(tid, d, seed)
+                assert (q.metadata or {}).get("case") != "word_perpendicular_width"
+
+        for d in (15.0, 21.0, 24.5):
+            for seed in range(900, 950):
+                q = _gen_one(tid, d, seed)
+                meta = q.metadata or {}
+                txt = q.prompt_text or ""
+                if meta.get("case") == "word_hillside_elevation":
+                    hillside_hits += 1
+                    assert "cliff" not in txt.lower() and "canyon" not in txt.lower()
+                elif meta.get("case") == "word_bearing_los":
+                    bearing_los_hits += 1
+                    assert "surveyor travels" not in txt.lower()
+                    assert not re.search(r"\.\s+The (?:wildfire|cargo ship|sailboat|aircraft)\b", txt)
+    assert hillside_hits >= 5 and bearing_los_hits >= 5
+
+    for tid in AREA_LAWS_TOPICS:
+        for d in (18.5, 21.5, 24.5):
+            for seed in range(900, 945):
+                q = _gen_one(tid, d, seed)
+                assert (q.metadata or {}).get("case") != "area_parallelogram_heron"
+
+
+def test_effort_heuristics_and_40seed_monotonic_progression() -> None:
+    """Verify solve_angle on real SSA_unique_angle, obtuse guard, ASA_exact_15deg, and 40-seed monotonic effort."""
     from question_engine.ml.effort import effort_law_of_sines_cosines
     from question_engine.ml.effort_calc import effort_law_of_sines_cosines_pc
 
@@ -339,6 +370,27 @@ def test_effort_heuristics_and_20seed_monotonic_progression() -> None:
     assert not fa2.get("solve_angle")
     assert not fpc.get("solve_angle")
 
+    # Real generated SSA_unique_angle prompt_latex AND prompt_text MUST set solve_angle=True
+    ssa_q = None
+    for seed in range(200, 260):
+        cand = _gen_one("a2_trigonometry_the_law_of_sines", 9.0, seed)
+        if (cand.metadata or {}).get("case") == "SSA_unique_angle":
+            ssa_q = cand
+            break
+    assert ssa_q is not None
+    for text_variant in (ssa_q.prompt_latex or "", ssa_q.prompt_text or ""):
+        _, fa_ssa = effort_law_of_sines_cosines(text_variant, ssa_q.answer_latex or "")
+        _, fpc_ssa = effort_law_of_sines_cosines_pc(text_variant, ssa_q.answer_latex or "")
+        assert fa_ssa.get("solve_angle") is True, text_variant
+        assert fpc_ssa.get("solve_angle") is True, text_variant
+
+    # Distances like 115 m / 138 m must NOT trigger obtuse=True
+    dist_p = r"\text{Two markers are } 115\text{ m apart with sightlines } 42^\circ \text{ and } 58^\circ\text{, distance } 138\text{ m.}"
+    _, f_a2_dist = effort_law_of_sines_cosines(dist_p, "85.2")
+    _, f_pc_dist = effort_law_of_sines_cosines_pc(dist_p, "85.2")
+    assert not f_a2_dist.get("obtuse")
+    assert not f_pc_dist.get("obtuse")
+
     # Perpendicular distance must get multi_step credit
     perp_p = r"\text{From two buoys placed 100 m apart, sightlines form angles of } 45^\circ \text{ and } 60^\circ\text{. Find the perpendicular distance to the baseline.}"
     ep, fp = effort_law_of_sines_cosines(perp_p, "63.4")
@@ -346,24 +398,35 @@ def test_effort_heuristics_and_20seed_monotonic_progression() -> None:
     assert fp.get("multi_step") is True and fppc.get("multi_step") is True
     assert ep >= 9.0 and epc >= 9.0
 
-    # 20-seed monotonic effort check across D ladder for all 4 topics
-    d_ladder = (0, 2, 5, 8, 12, 16, 20, 25)
+    # ASA_exact_15deg in PC must credit third_angle + sum_diff_exact and score >= 12.0
+    exact15_q = None
+    for seed in range(600, 670):
+        cand = _gen_one("pc_law_of_sines", 21.0, seed)
+        if (cand.metadata or {}).get("case") == "ASA_exact_15deg":
+            exact15_q = cand
+            break
+    assert exact15_q is not None
+    e15, f15 = effort_law_of_sines_cosines_pc(exact15_q.prompt_latex or "", exact15_q.answer_latex or "")
+    assert f15.get("third_angle") is True and f15.get("sum_diff_exact") is True
+    assert e15 >= 12.0
+
+    # 40-seed monotonic effort check across D ladder for all 4 topics
+    d_ladder = (0, 5, 10, 14, 18, 20, 22, 25)
     for tid in ALL_LAW_OF_SINES_TOPICS:
         means: list[float] = []
         for d in d_ladder:
             vals: list[float] = []
-            for seed in range(800, 822):
+            for seed in range(1000, 1040):
                 q = _gen_one(tid, float(d), seed)
                 e, _ = score_effort(tid, q.prompt_latex or "", q.answer_latex or "")
                 assert e is not None
                 vals.append(e)
             means.append(sum(vals) / len(vals))
-        # Allow at most tiny 0.25 sampling noise between adjacent points, strict overall climb
         for prev, curr in zip(means, means[1:]):
-            assert curr >= prev - 0.25, f"{tid} effort inversion across {d_ladder}: {means}"
-        assert means[4] > means[0] + 2.0, f"{tid} weak low->mid climb: {means}"
-        assert means[6] > means[4] + 1.0, f"{tid} weak mid->high climb: {means}"
-        assert means[7] >= means[6] - 0.15, f"{tid} D=20->25 drop: {means}"
+            assert curr >= prev - 0.15, f"{tid} effort inversion across {d_ladder}: {means}"
+        assert means[2] > means[0] + 2.0, f"{tid} weak D=0->10 climb: {means}"
+        assert means[4] > means[2] + 3.0, f"{tid} weak D=10->18 climb: {means}"
+        assert means[7] >= means[4], f"{tid} D=18->25 drop: {means}"
 
 
 @pytest.mark.parametrize("type_id", ALL_LAW_OF_SINES_TOPICS)

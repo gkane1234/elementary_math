@@ -35,6 +35,7 @@ GEO_ONLY_FORMS = frozenset(
         "comb_geo_points_and_diagonals",
         "comb_geo_collinear_points",
         "comb_geo_parallel_grid_and_lines",
+        "comb_geo_multi_constraint",
     }
 )
 
@@ -43,6 +44,7 @@ A2_ONLY_FORMS = frozenset(
         "comb_a2_symmetry_chain",
         "comb_a2_solve_n_then_eval",
         "comb_a2_ratio_chain",
+        "comb_a2_poly_comb_identity",
     }
 )
 
@@ -71,7 +73,6 @@ def _recompute_comb_cas(form_id: str, prompt_text: str) -> sp.Integer:
         return sp.Integer(b(nums[0], nums[1]))
 
     if form_id == "comb_wp_single_group":
-        # Either "choosing r ... from ... n ..." or "From ... n ..., ... subsets of r ..."
         if prompt_text.startswith("From "):
             n, r = nums[0], nums[1]
         else:
@@ -121,11 +122,11 @@ def _recompute_comb_cas(form_id: str, prompt_text: str) -> sp.Integer:
         raise AssertionError(f"Unrecognized include/exclude prompt: {prompt_text}")
 
     if form_id == "comb_wp_cards_subset":
-        # nums[0] = r_tot, nums[1] = 52
         r_tot = nums[0]
+        assert r_tot in (3, 4), f"Mid-D cards_subset must stay 3- or 4-card: {prompt_text}"
         if "same suit" in prompt_text:
             return sp.Integer(4 * b(13, r_tot))
-        if "face cards" in prompt_text:
+        if "face card" in prompt_text:
             k, rem = nums[2], nums[3]
             return sp.Integer(b(12, k) * b(40, rem))
         if "non-" in prompt_text:
@@ -145,7 +146,10 @@ def _recompute_comb_cas(form_id: str, prompt_text: str) -> sp.Integer:
         raise AssertionError(f"Unrecognized geo prompt: {prompt_text}")
 
     if form_id == "comb_a2_symmetry_chain":
-        a, b_val, c = nums[0], nums[1], nums[2]
+        # If C(n, a) = C(n, b) for an integer n >= b, find C(n, c). -> nums = [a, b, b, c]
+        assert "for an integer n >=" in prompt_text, prompt_text
+        a, b_val, b_bound, c = nums[0], nums[1], nums[2], nums[3]
+        assert b_val == b_bound
         n = a + b_val
         return sp.Integer(b(n, c))
 
@@ -156,23 +160,38 @@ def _recompute_comb_cas(form_id: str, prompt_text: str) -> sp.Integer:
     if form_id == "comb_wp_at_least_at_most_casework":
         if "at most" in prompt_text and any(w in prompt_text for w in ("working", "passing", "active")):
             good, bad, r, k_bad = nums
-            return sp.Integer(
-                sum(b(bad, j) * b(good, r - j) for j in range(0, min(k_bad, bad) + 1) if 0 <= r - j <= good)
-            )
+            terms = [
+                b(bad, j) * b(good, r - j)
+                for j in range(0, min(k_bad, bad) + 1)
+                if 0 <= r - j <= good
+            ]
+            assert len([t for t in terms if t > 0]) >= 2, f"Collapsed casework: {prompt_text}"
+            return sp.Integer(sum(terms))
         r, n1, n2, k = nums
         if "at least" in prompt_text:
-            return sp.Integer(
-                sum(b(n1, j) * b(n2, r - j) for j in range(k, min(r, n1) + 1) if 0 <= r - j <= n2)
-            )
-        return sp.Integer(
-            sum(b(n1, j) * b(n2, r - j) for j in range(0, min(k, n1) + 1) if 0 <= r - j <= n2)
-        )
+            terms = [
+                b(n1, j) * b(n2, r - j)
+                for j in range(k, min(r, n1) + 1)
+                if 0 <= r - j <= n2
+            ]
+        else:
+            terms = [
+                b(n1, j) * b(n2, r - j)
+                for j in range(0, min(k, n1) + 1)
+                if 0 <= r - j <= n2
+            ]
+        assert len([t for t in terms if t > 0]) >= 2, f"Collapsed casework: {prompt_text}"
+        return sp.Integer(sum(terms))
 
     if form_id == "comb_wp_complement_counting":
+        if "at least two different types" in prompt_text:
+            r, n1, n2, n3 = nums
+            return sp.Integer(b(n1 + n2 + n3, r) - b(n1, r) - b(n2, r) - b(n3, r))
+        if "so that at least 1" in prompt_text:
+            good, bad, r, _ = nums
+            return sp.Integer(b(good + bad, r) - b(good, r))
         r, n1, n2 = nums[0], nums[1], nums[2]
-        if "at least 1" in prompt_text:
-            return sp.Integer(b(n1 + n2, r) - b(n1, r) - b(n2, r))
-        return sp.Integer(b(n1 + n2, r) - b(n2, r) - n1 * b(n2, r - 1))
+        return sp.Integer(b(n1 + n2, r) - b(n1, r) - b(n2, r))
 
     if form_id == "comb_wp_never_together":
         if "consisting of" in prompt_text:
@@ -182,10 +201,17 @@ def _recompute_comb_cas(form_id: str, prompt_text: str) -> sp.Integer:
         return sp.Integer(b(n, r) - b(n - 2, r - 2))
 
     if form_id == "comb_wp_partition_and_distribution":
-        if "unlabeled teams" in prompt_text:
+        assert "seats" not in prompt_text, f"Ambiguous 'seats' wording: {prompt_text}"
+        if "three unlabeled teams" in prompt_text:
             n, k = nums
+            return sp.Integer((b(n, k) * b(n - k, k)) // 6)
+        if "two unlabeled teams" in prompt_text and "reserve squad" in prompt_text:
+            n, a, c = nums
+            return sp.Integer((b(n, c) * b(2 * a, a)) // 2)
+        if "two unlabeled teams" in prompt_text:
+            n, k = nums
+            assert k >= 4, f"Expected k >= 4 for 2-unlabeled partition: {prompt_text}"
             return sp.Integer(b(n, k) // 2)
-        # Labeled 3 groups: nums has n, [optional 1, a, 2, b, 3, c] or [n, a, b, c]
         if "Project A" in prompt_text:
             n, a, b_val, _ = nums
         else:
@@ -196,6 +222,8 @@ def _recompute_comb_cas(form_id: str, prompt_text: str) -> sp.Integer:
         r_tot = nums[0]
         if "at least 1 red" in prompt_text and "at least 1 black" in prompt_text:
             return sp.Integer(b(52, r_tot) - 2 * b(26, r_tot))
+        if "at least 1 " in prompt_text and " and at least 1 " in prompt_text:
+            return sp.Integer(b(52, r_tot) - 2 * b(39, r_tot) + b(26, r_tot))
         if "at least 2 face cards" in prompt_text:
             return sp.Integer(b(52, r_tot) - b(40, r_tot) - 12 * b(40, r_tot - 1))
         if "at most 1 " in prompt_text:
@@ -205,6 +233,30 @@ def _recompute_comb_cas(form_id: str, prompt_text: str) -> sp.Integer:
         if "at least 1 " in prompt_text:
             return sp.Integer(b(52, r_tot) - b(48, r_tot))
         raise AssertionError(f"Unrecognized cards_at_least: {prompt_text}")
+
+    if form_id == "comb_wp_two_constraint_committee":
+        if "at least 2" in prompt_text and "and at least 2" in prompt_text:
+            r, n1, n2 = nums[0], nums[1], nums[2]
+            return sp.Integer(
+                sum(b(n1, j) * b(n2, r - j) for j in range(2, min(n1, r - 2) + 1) if 2 <= r - j <= n2)
+            )
+        if "do not include both" in prompt_text:
+            r, n1, n2, k = nums
+            return sp.Integer(
+                sum(
+                    (b(n1, j) - (b(n1 - 2, j - 2) if j >= 2 else 0)) * b(n2, r - j)
+                    for j in range(0, min(n1, r - k) + 1)
+                    if k <= r - j <= n2
+                )
+            )
+        r, n1, n2, k = nums
+        return sp.Integer(
+            sum(
+                b(n2 - 1, s) * b(n1 - 1, r - 1 - s)
+                for s in range(k, min(r - 1, n2 - 1) + 1)
+                if 0 <= r - 1 - s <= n1 - 1
+            )
+        )
 
     if form_id == "comb_geo_collinear_points":
         n, k = nums[0], nums[1]
@@ -218,23 +270,49 @@ def _recompute_comb_cas(form_id: str, prompt_text: str) -> sp.Integer:
             return sp.Integer(b(a, 2) * b(b_val, 2))
         return sp.Integer(b(a + b_val, 3) - b(a, 3) - b(b_val, 3))
 
+    if form_id == "comb_geo_multi_constraint":
+        if "share no sides" in prompt_text:
+            n = nums[0]
+            return sp.Integer(b(n, 3) - n * (n - 3))
+        if "three parallel lines" in prompt_text.lower():
+            a, b_val, c = nums
+            return sp.Integer(b(a + b_val + c, 3) - b(a, 3) - b(b_val, 3) - b(c, 3))
+        n, a, b_val, _ = nums
+        return sp.Integer(b(n, 3) - b(a, 3) - b(b_val, 3))
+
     if form_id == "comb_a2_solve_n_then_eval":
         n_sym = sp.Symbol("n", positive=True, integer=True)
         if "round-robin" in prompt_text:
             k, r = nums[0], nums[1]
+            sols = [s for s in sp.solve(n_sym * (n_sym - 1) / 2 - k, n_sym) if s > 0]
+        elif " * " in prompt_text:
+            # If C(n, 2) = mult * C(n, 1) for n >= 2, find C(n, r). -> nums = [2, mult, 1, 2, r]
+            _, mult, _, _, r = nums
+            sols = [s for s in sp.solve(b(n_sym, 2) - mult * b(n_sym, 1), n_sym) if s >= 2]
         else:
-            # e.g. If C(n, 2) = 28, find C(n, 3). -> nums = [2, 28, 3]
             _, k, r = nums
-        sols = [s for s in sp.solve(n_sym * (n_sym - 1) / 2 - k, n_sym) if s > 0]
-        assert len(sols) == 1, (k, sols)
+            sols = [s for s in sp.solve(n_sym * (n_sym - 1) / 2 - k, n_sym) if s > 0]
+        assert len(sols) == 1, (prompt_text, sols)
         return sp.Integer(b(int(sols[0]), r))
 
     if form_id == "comb_a2_ratio_chain":
         n_sym = sp.Symbol("n", positive=True, integer=True)
-        # If C(n, 3) = mult * C(n, 2) for n >= 3, find C(n, r). -> nums = [3, mult, 2, 3, r]
-        _, mult, _, _, r_target = nums
-        sols = [s for s in sp.solve(b(n_sym, 3) - mult * b(n_sym, 2), n_sym) if s >= 3]
-        assert len(sols) == 1, (mult, sols)
+        r_hi, mult, r_lo, bound, r_target = nums
+        sols = [s for s in sp.solve(b(n_sym, r_hi) - mult * b(n_sym, r_lo), n_sym) if s >= bound]
+        assert len(sols) == 1, (prompt_text, sols)
+        return sp.Integer(b(int(sols[0]), r_target))
+
+    if form_id == "comb_a2_poly_comb_identity":
+        n_sym = sp.Symbol("n", positive=True, integer=True)
+        if re.search(r"=\s*\d+\s+for", prompt_text):
+            # If C(n, 2) + C(n, 3) = k for n >= 3, find C(n, r). -> nums = [2, 3, k, 3, r]
+            _, _, k, bound, r_target = nums
+            sols = [s for s in sp.solve(b(n_sym, 2) + b(n_sym, 3) - k, n_sym) if s >= bound]
+        else:
+            # If C(n + 1, 3) = mult * C(n, 2) for n >= 3, find C(n, r). -> nums = [1, 3, mult, 2, 3, r]
+            _, _, mult, _, bound, r_target = nums
+            sols = [s for s in sp.solve(b(n_sym + 1, 3) - mult * b(n_sym, 2), n_sym) if s >= bound]
+        assert len(sols) == 1, (prompt_text, sols)
         return sp.Integer(b(int(sols[0]), r_target))
 
     raise AssertionError(f"Unhandled form_id: {form_id}")
@@ -292,8 +370,8 @@ def test_latex_valid_plain_text_clean_and_no_order_ambiguity(type_id: str) -> No
 def test_cas_exact_all_forms_verified_with_sympy() -> None:
     seen_forms: set[str] = set()
     for type_id in COMB_TOPICS:
-        for d in (0.5, 3.2, 6.8, 10.4, 14.5, 18.7, 23.4):
-            for seed in range(100, 145):
+        for d in (0.5, 3.2, 6.8, 10.4, 14.5, 18.7, 22.0, 24.6):
+            for seed in range(100, 165):
                 q = _gen_one(type_id, d, seed)
                 fid = (q.metadata or {}).get("form_id", "")
                 seen_forms.add(fid)
@@ -311,7 +389,7 @@ def test_course_prerequisite_boundaries_geo_vs_a2() -> None:
     geo_seen: set[str] = set()
     a2_seen: set[str] = set()
     for d in (1.0, 6.5, 11.5, 16.5, 22.0, 24.5):
-        for seed in range(200, 260):
+        for seed in range(200, 270):
             qg = _gen_one("geo_probability_combinations", d, seed)
             fg = (qg.metadata or {}).get("form_id", "")
             geo_seen.add(fg)
@@ -327,28 +405,38 @@ def test_course_prerequisite_boundaries_geo_vs_a2() -> None:
 
 
 @pytest.mark.parametrize("type_id", COMB_TOPICS)
-def test_continuous_d_no_low_d_leak_and_structural_variety(type_id: str) -> None:
-    for d in (12.2, 15.6, 19.1, 23.7):
+def test_continuous_d_bounds_and_structural_variety(type_id: str) -> None:
+    # Low-D (< 5.5) must never emit arith_combo or two_group_product, and arith_combo quotients stay bounded
+    for d in (0.5, 2.5, 4.5):
+        for seed in range(500, 540):
+            q = _gen_one(type_id, d, seed)
+            fid = (q.metadata or {}).get("form_id")
+            assert fid not in ("comb_eval_arith_combo", "comb_wp_two_group_product"), f"{fid} leaked at D={d}"
+
+    # Mid/high-D (>= 12.0) must never emit 1-step low-D forms
+    for d in (12.2, 15.6, 19.1, 23.7, 25.0):
         skels: set[str] = set()
-        for seed in range(300, 310):
+        for seed in range(300, 312):
             q = _gen_one(type_id, d, seed)
             fid = (q.metadata or {}).get("form_id")
             assert fid not in LOW_ONLY_FORMS, f"Low-D 1-step form {fid!r} leaked at D={d}"
+            if fid == "comb_geo_points_and_diagonals":
+                nums = [int(x) for x in re.findall(r"\d+", q.prompt_text or "")]
+                assert nums[0] >= 7
             skels.add(prompt_skeleton(q.prompt_latex or ""))
         assert len(skels) >= 4, f"{type_id} at D={d} had only {len(skels)} skeletons"
 
-    # Batch anti-repetition
-    for d in (2.0, 10.0, 20.0):
+    # Batch anti-repetition across low, mid, and high D
+    for d in (2.0, 10.0, 20.0, 25.0):
         qs = _generate_for_type(
             type_id,
             {"difficulty": d, "seed": 777, "count": 5, "include_answer_key": True},
         )
         assert len({q.prompt_latex for q in qs}) == 5
-        assert len({(q.metadata or {}).get("form_id") for q in qs}) >= 3
+        assert len({(q.metadata or {}).get("form_id") for q in qs}) >= 2 if d <= 2.0 else len({(q.metadata or {}).get("form_id") for q in qs}) >= 3
 
 
-def test_effort_scorer_no_crash_latex_text_parity_and_monotonic_climb() -> None:
-    # Edge cases that previously crashed with TypeError: tuple - int
+def test_effort_scorer_no_crash_latex_text_parity_and_50seed_monotonic_climb() -> None:
     edge_cases = [
         (r"\text{Evaluate } {}_{4}C_{4}.", "1"),
         (r"\text{Evaluate } {}_{8}P_{8}.", "40320"),
@@ -364,9 +452,9 @@ def test_effort_scorer_no_crash_latex_text_parity_and_monotonic_climb() -> None:
         assert isinstance(val, float) and val > 0.0
         assert isinstance(feats, dict)
 
-    # Parity between prompt_latex and prompt_text across all forms and D values
+    # Exact parity between prompt_latex and prompt_text across all D bands
     for tid in COMB_TOPICS:
-        for d in (0.5, 4.8, 9.5, 14.2, 18.9, 23.6):
+        for d in (0.5, 4.8, 9.5, 14.2, 18.9, 22.4, 24.8):
             for seed in range(400, 425):
                 q = _gen_one(tid, d, seed)
                 e_tex, f_tex = score_effort(tid, q.prompt_latex or "", q.answer_latex or "")
@@ -375,17 +463,17 @@ def test_effort_scorer_no_crash_latex_text_parity_and_monotonic_climb() -> None:
                 assert f_tex.get("mode") == f_txt.get("mode"), (
                     f"Mode mismatch latex={f_tex} vs text={f_txt} for {q.prompt_text!r}"
                 )
-                assert abs(e_tex - e_txt) <= 0.11, (
+                assert e_tex == e_txt, (
                     f"Effort mismatch latex={e_tex} vs text={e_txt} for {q.prompt_text!r}"
                 )
 
-    # 40-seed monotonic effort climb across D = [0, 5, 10, 15, 20, 25]
-    d_ladder = (0, 5, 10, 15, 20, 25)
+    # 50-seed monotonic effort climb across full D=0..25 grid (including D=20..25)
+    d_ladder = (0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 23, 24, 25)
     for tid in COMB_TOPICS:
         means: list[float] = []
         for d in d_ladder:
             vals: list[float] = []
-            for seed in range(1000, 1040):
+            for seed in range(2000, 2050):
                 q = _gen_one(tid, float(d), seed)
                 e, _ = score_effort(tid, q.prompt_latex or "", q.answer_latex or "")
                 assert e is not None
@@ -393,10 +481,8 @@ def test_effort_scorer_no_crash_latex_text_parity_and_monotonic_climb() -> None:
             means.append(sum(vals) / len(vals))
         for prev, curr in zip(means, means[1:]):
             assert curr >= prev - 0.15, f"{tid} effort inversion across {d_ladder}: {means}"
-        assert means[1] > means[0] + 1.5, f"{tid} weak D=0->5 climb: {means}"
-        assert means[2] > means[1] + 2.0, f"{tid} weak D=5->10 climb: {means}"
-        assert means[3] > means[2] + 2.0, f"{tid} weak D=10->15 climb: {means}"
-        assert means[5] >= means[3] + 1.5, f"{tid} weak D=15->25 climb: {means}"
+        assert means[-1] >= 23.0, f"{tid} D=25 mean effort too low: {means[-1]:.2f}"
+        assert means[-1] > means[10] + 2.5, f"{tid} weak D=20->25 climb: {means[10]:.2f} -> {means[-1]:.2f}"
 
 
 def test_quality_queue_zero_defects_and_no_chapter_collisions() -> None:

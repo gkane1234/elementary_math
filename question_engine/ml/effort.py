@@ -3365,12 +3365,13 @@ def _extract_comb_pairs(text: str) -> list[tuple[str, str]]:
     # \binom{n}{r}
     for m in re.finditer(r"\\binom\{([^{}]+)\}\{([^{}]+)\}", text):
         pairs.append((m.group(1).strip(), m.group(2).strip()))
-    # C(n, r)
-    for m in re.finditer(r"\bC\(\s*([A-Za-z0-9]+)\s*,\s*([A-Za-z0-9]+)\s*\)", text):
-        pairs.append((m.group(1).strip(), m.group(2).strip()))
-    # Plain text nCr (e.g. 8C3 or nC2)
-    for m in re.finditer(r"\b(\d+|n)C(\d+)\b", text):
-        pairs.append((m.group(1).strip(), m.group(2).strip()))
+    # C(n, r) including e.g. C(n + 1, 3)
+    for m in re.finditer(r"\bC\(\s*([A-Za-z0-9+\-\s]+?)\s*,\s*([A-Za-z0-9]+)\s*\)", text):
+        pairs.append((" ".join(m.group(1).split()), m.group(2).strip()))
+    # Plain text nCr or (n + 1)C3
+    for m in re.finditer(r"(?:\(([A-Za-z0-9+\-\s]+?)\)|\b(\d+|n))C(\d+)\b", text):
+        n_s = (m.group(1) or m.group(2) or "").strip()
+        pairs.append((" ".join(n_s.split()), m.group(3).strip()))
     return pairs
 
 
@@ -3421,28 +3422,40 @@ def effort_stats_perm_comb(prompt: str, answer: str = "") -> tuple[float, dict]:
         feats["mode"] = "comb_a2_solve_n"
         r_ask = nums[-1] if nums else 3
         feats["r"] = r_ask
-        e = 18.5 + 0.4 * max(0, r_ask - 3)
+        e = 17.8 + 0.4 * max(0, r_ask - 3)
         return round(min(e, 25.0), 1), feats
 
     if comb_pairs and "if " in pl and "find " in pl:
-        if ("for n >= 3" in pl or "for n \\ge 3" in (prompt or "").lower() or "for n ≥ 3" in pl) or len(comb_pairs) >= 3 and re.search(r"=\s*\d+\s*(?:\\cdot|\*)", prompt or ""):
-            feats["mode"] = "comb_a2_ratio_chain"
-            r_ask = int(comb_pairs[-1][1]) if comb_pairs[-1][1].isdigit() else 4
+        r_ask = int(comb_pairs[-1][1]) if comb_pairs[-1][1].isdigit() else 4
+        # Polynomial/Pascal identity: C(n,2) + C(n,3) = k or C(n+1,3) = m * C(n,2)
+        if (len(comb_pairs) == 3 and " + " in pl and "=" in pl) or any("+" in p[0] for p in comb_pairs):
+            feats["mode"] = "comb_a2_poly_identity"
             feats["r"] = r_ask
-            e = 21.8 + 0.4 * max(0, r_ask - 3)
+            e = 23.6 + 0.4 * max(0, r_ask - 3)
+            return round(min(e, 25.0), 1), feats
+        if len(comb_pairs) >= 3 and re.search(r"=\s*\d+\s*(?:\\cdot|\*)", prompt or ""):
+            r_hi = int(comb_pairs[0][1]) if comb_pairs[0][1].isdigit() else 3
+            if r_hi <= 2:
+                feats["mode"] = "comb_a2_solve_n"
+                feats["r"] = r_ask
+                e = 17.5 + 0.4 * max(0, r_ask - 3)
+                return round(min(e, 25.0), 1), feats
+            feats["mode"] = "comb_a2_ratio_chain"
+            feats["r"] = r_ask
+            base = 23.1 if r_hi >= 4 else 22.3
+            e = base + 0.4 * max(0, r_ask - 3)
             return round(min(e, 25.0), 1), feats
         if len(comb_pairs) >= 3 and "=" in pl:
             feats["mode"] = "comb_a2_symmetry_chain"
             vals = [int(p[1]) for p in comb_pairs if p[1].isdigit()]
             n_est = (vals[0] + vals[1]) if len(vals) >= 2 else 8
             feats["n"] = n_est
-            e = 12.5 + 0.25 * max(0, n_est - 6)
+            e = 12.2 + 0.25 * max(0, n_est - 6)
             return round(min(e, 25.0), 1), feats
         if len(comb_pairs) == 2 and "=" in pl:
             feats["mode"] = "comb_a2_solve_n"
-            r_ask = int(comb_pairs[-1][1]) if comb_pairs[-1][1].isdigit() else 3
             feats["r"] = r_ask
-            e = 18.2 + 0.4 * max(0, r_ask - 3)
+            e = 17.8 + 0.4 * max(0, r_ask - 3)
             return round(min(e, 25.0), 1), feats
 
     # 3. Symbolic multi-term combination expressions (product, sum, diff, quotient)
@@ -3461,53 +3474,94 @@ def effort_stats_perm_comb(prompt: str, answer: str = "") -> tuple[float, dict]:
     # 4. Word-problem combination structures (most specific / highest-complexity first)
     if "52-card deck" in pl and ("at least" in pl or "at most" in pl):
         feats["mode"] = "comb_cards_at_least"
-        e = 21.5
-        if "at least 2" in pl or ("at least 1 red" in pl and "at least 1 black" in pl):
-            e += 1.0
+        if "at least 1 " in pl and " and at least 1 " in pl:
+            e = 23.5
+        elif "at least 2" in pl:
+            e = 23.2
+        else:
+            e = 22.4
         if "5-card" in pl:
             e += 0.5
         return round(min(e, 25.0), 1), feats
 
-    if "unlabeled teams" in pl or ("divided into" in pl and "project c" in pl) or ("assigned to" in pl and "van 3" in pl) or ("placed into" in pl and "lab group 3" in pl):
+    has_3_paren_groups = bool(
+        re.search(
+            r"(?:divided|split|assigned|placed)\s+into\s+.+?\(\d+\s+[^)]+\).+?\(\d+\s+[^)]+\).+?\(\d+\s+[^)]+\)",
+            pl,
+        )
+    )
+    if "unlabeled teams" in pl or has_3_paren_groups:
         feats["mode"] = "comb_partition"
-        e = 22.2 if "unlabeled teams" in pl else 21.2
+        if "three unlabeled teams" in pl:
+            e = 23.8 + (0.5 if max(word_nums, default=9) >= 12 else 0.0)
+        elif "two unlabeled teams" in pl and "reserve squad" in pl:
+            e = 23.6 + min(0.8, 0.1 * max(0, max(word_nums, default=8) - 8))
+        elif "two unlabeled teams" in pl:
+            e = 22.4 + min(1.2, 0.15 * max(0, max(word_nums, default=8) - 8))
+        else:
+            e = 22.0 + min(1.4, 0.15 * max(0, max(word_nums, default=8) - 8))
+        return round(min(e, 25.0), 1), feats
+
+    if (
+        "share no sides" in pl
+        or "sharing no sides" in pl
+        or "three parallel lines" in pl
+        or ("two parallel lines" in pl and "additional points" in pl)
+    ):
+        feats["mode"] = "comb_geo_multi_constraint"
+        e = 23.4
         if word_nums:
-            e += min(1.2, 0.12 * max(0, max(word_nums) - 6))
+            e += min(1.2, 0.15 * max(0, max(word_nums) - 5))
+        return round(min(e, 25.0), 1), feats
+
+    if (
+        ("at least 2" in pl and "and at least 2" in pl)
+        or (("will not serve together" in pl or "cannot both be" in pl or "do not include both" in pl) and "at least" in pl)
+        or ("must include" in pl and "exclude" in pl and "at least" in pl)
+    ):
+        feats["mode"] = "comb_two_constraint"
+        e = 23.4
+        if word_nums:
+            e += min(1.2, 0.15 * max(0, max(word_nums) - 5))
         return round(min(e, 25.0), 1), feats
 
     if "parallel lines" in pl and ("parallelograms" in pl or "marked points" in pl):
         feats["mode"] = "comb_geo_parallel"
-        e = 21.4 + (0.6 if "marked points" in pl else 0.2)
+        e = 17.5 + (0.6 if "marked points" in pl else 0.2)
         if word_nums:
             e += min(1.2, 0.15 * max(0, max(word_nums) - 4))
         return round(min(e, 25.0), 1), feats
 
     if "will not serve together" in pl or "cannot both be" in pl:
         feats["mode"] = "comb_never_together"
-        e = 19.2 + (1.8 if "consisting of" in pl else 0.0)
+        e = 19.0 + (1.6 if "consisting of" in pl else 0.0)
         if word_nums:
-            e += min(1.5, 0.12 * max(0, max(word_nums) - 7))
+            e += min(1.4, 0.12 * max(0, max(word_nums) - 7))
         return round(min(e, 25.0), 1), feats
 
-    if "at least 1 " in pl and " and at least 1 " in pl:
+    if (
+        "at least two different types" in pl
+        or ("at least 1 " in pl and " and at least 1 " in pl)
+        or "so that at least 1 " in pl
+    ):
         feats["mode"] = "comb_complement"
-        e = 18.8
+        e = 18.0 if "so that at least 1 " in pl else 18.4
         if word_nums:
-            e += min(1.5, 0.15 * max(0, max(word_nums) - 5))
+            e += min(1.4, 0.15 * max(0, max(word_nums) - 5))
         return round(min(e, 25.0), 1), feats
 
     if "at least" in pl or "at most" in pl:
         feats["mode"] = "comb_casework"
-        e = 16.8
+        e = 16.4
         if "at least 2" in pl or "at most 2" in pl:
             e += 1.0
         if word_nums:
-            e += min(1.8, 0.15 * max(0, max(word_nums) - 5))
+            e += min(1.5, 0.15 * max(0, max(word_nums) - 5))
         return round(min(e, 25.0), 1), feats
 
     if "collinear" in pl:
         feats["mode"] = "comb_geo_collinear"
-        e = 16.5 + (0.8 if "triangles" in pl else 0.0)
+        e = 16.2 + (0.8 if "triangles" in pl else 0.0)
         if word_nums:
             e += min(1.5, 0.15 * max(0, max(word_nums) - 7))
         return round(min(e, 25.0), 1), feats

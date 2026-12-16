@@ -143,9 +143,9 @@
         "pc_law_of_sines"
       ],
       "verification_mode": "cas_exact",
-      "status": "needs_migration",
-      "uses_sympy_in_source": false,
-      "notes": ""
+      "status": "cas_verified",
+      "uses_sympy_in_source": true,
+      "notes": "Exact special-angle Law of Sines, exact SAS area, Heron's formula, and exact cosine-ratio area use SymPy in question_engine/generators/law_of_sines.py and are CAS-verified in test_law_of_sines_quality.py."
     },
     {
       "generator": "log_change_of_base",

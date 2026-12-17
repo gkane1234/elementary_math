@@ -39,11 +39,13 @@ class QuestionFramework(ABC):
         # Expose catalog leaf id and per-batch anti-repetition trackers on a copy
         # of settings so shared frameworks can vary forms/contexts across a sheet
         # without mutating caller settings.
+        used_forms = settings.get("_batch_used_forms")
+        used_contexts = settings.get("_batch_used_contexts")
         settings = {
             **settings,
             "_topic_id": topic_id,
-            "_batch_used_forms": {},
-            "_batch_used_contexts": {},
+            "_batch_used_forms": used_forms if isinstance(used_forms, dict) else {},
+            "_batch_used_contexts": used_contexts if isinstance(used_contexts, dict) else {},
         }
         count = int(settings.get("count", 10))
         include_answer_key = bool(settings.get("include_answer_key", False))

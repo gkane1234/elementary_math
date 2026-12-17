@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from question_engine.frameworks.number import (
@@ -3355,36 +3355,81 @@ def effort_stats_probability(prompt: str, answer: str = "") -> tuple[float, dict
 
 def effort_stats_perm_comb(prompt: str, answer: str = "") -> tuple[float, dict]:
     """Permutations / combinations evaluate or word contexts."""
-    _ = answer
-    pl = prompt.lower()
+    pl = (prompt or "").lower()
     feats: dict[str, Any] = {}
     e = 5.0
-    if "lined up" in pl or "arranged" in pl or "order" in pl:
+    has_group_split = bool(
+        re.search(r"(?:split|divided|assigned|placed)\s+(?:into|to)\s+", pl)
+        or "unlabeled" in pl
+        or "reserve squad" in pl
+    )
+    has_two_constraints = (
+        ("at least" in pl and "at most" in pl)
+        or ("include" in pl and "exclude" in pl and "at least" in pl)
+        or ("cannot both" in pl and "at least" in pl)
+    )
+    has_geo_counting = any(
+        k in pl
+        for k in (
+            "diagonal",
+            "collinear",
+            "parallel",
+            "polygon",
+            "decagon",
+            "octagon",
+            "hexagon",
+            "nonagon",
+            "chord",
+            "triangle",
+        )
+    )
+    has_alg_solve = bool(
+        re.search(r"(?:find|determine)\s+.*?(?:c\(|\\binom|\{_\{\s*n\s*\}\}\s*c)", pl)
+        or ("for n" in pl or "for an integer n" in pl)
+    )
+    if has_two_constraints:
+        feats["mode"] = "comb_two_constraint"
+        e = 18.0
+    elif has_group_split:
+        feats["mode"] = "comb_partition"
+        e = 16.5 if "unlabeled" in pl else 14.5
+    elif has_geo_counting and ("triangle" in pl or "diagonal" in pl or "collinear" in pl or "parallelogram" in pl):
+        feats["mode"] = "comb_geometry"
+        e = 14.5 if ("collinear" in pl or "parallel" in pl or "no sides" in pl) else 10.0
+    elif has_alg_solve:
+        feats["mode"] = "comb_algebraic"
+        e = 15.5
+    elif "at least" in pl or "at most" in pl or "neither" in pl or "cannot both" in pl:
+        feats["mode"] = "comb_constraint"
+        e = 12.5
+    elif "lined up" in pl or "arranged" in pl or "order" in pl:
         feats["mode"] = "perm_word"
         e = 6.5
-    elif "chosen" in pl or "committee" in pl or "select" in pl:
+    elif "chosen" in pl or "committee" in pl or "select" in pl or "pick" in pl or "form" in pl:
         feats["mode"] = "comb_word"
         e = 6.0
     elif "P_" in prompt or r"P_{" in prompt or "permutation" in pl:
         feats["mode"] = "perm"
         e = 5.5
-    elif "C_" in prompt or r"C_{" in prompt or "combination" in pl:
+    elif "C_" in prompt or r"C_{" in prompt or "combination" in pl or r"\binom" in prompt or "c(" in pl:
         feats["mode"] = "comb"
         e = 5.0
     else:
         feats["mode"] = "mixed"
         e = 6.0
-    nums = [int(x) for x in re.findall(r"\d+", prompt)]
+    nums = [int(x) for x in re.findall(r"\d+", prompt or "")]
     if len(nums) >= 2:
-        n, r = max(nums), min(nums)
-        # Prefer n > r when both look like nPr args.
         candidates = sorted(nums, reverse=True)
-        n, r = candidates[0], candidates[1] if candidates[1] < candidates[0] else (
-            candidates[0],
-            min(candidates[1], 5),
+        n, r = (
+            (candidates[0], candidates[1])
+            if candidates[1] < candidates[0]
+            else (candidates[0], max(1, min(candidates[0] - 1, 3)))
         )
         feats["n"], feats["r"] = n, r
         e += 0.35 * max(0, n - 6) + 0.5 * max(0, r - 2)
+    ans_nums = [abs(int(x)) for x in re.findall(r"-?\d+", str(answer or ""))]
+    if ans_nums and max(ans_nums) >= 1000:
+        e += 0.5
     return round(min(e, 25.0), 1), feats
 
 
@@ -3899,13 +3944,40 @@ def score_effort(
     type_id: str,
     prompt: str,
     answer: str = "",
+    metadata: Mapping[str, Any] | None = None,
 ) -> tuple[float | None, dict[str, Any]]:
     """Score effort for a generated question.
 
     Returns ``(None, {})`` when no scorer is registered for ``type_id``.
     """
+    if (
+        isinstance(metadata, Mapping)
+        and "compositional_effort" in metadata
+        and "form_id" in metadata
+        and "cost_pad" not in metadata
+    ):
+        from question_engine.frameworks.form_selector import compute_math_friction
+
+        friction, f_feats = compute_math_friction(prompt or "", answer or "")
+        base = max(0.0, min(25.0, float(metadata.get("form_d_cost", 0.0))))
+        mod_cost = max(0.0, min(8.0, float(metadata.get("modifier_cost", 0.0))))
+        mat_d = max(0.0, float(metadata.get("material_d", 0.0)))
+        mat_bonus = min(2.0, 0.08 * mat_d)
+        effort_val = round(max(0.5, min(25.0, base + mod_cost + 0.65 * friction + mat_bonus)), 2)
+        feats: dict[str, Any] = {
+            "mode": str(metadata.get("sub_form") or metadata["form_id"]),
+            "form_id": str(metadata["form_id"]),
+            "form_d_cost": round(base, 3),
+            "modifier_cost": round(mod_cost, 3),
+            "math_friction": friction,
+            "compositional_scored": True,
+            **f_feats,
+        }
+        return effort_val, feats
+
     scorer = EFFORT_SCORERS.get(type_id)
     if scorer is None:
         return None, {}
     effort, feats = scorer(prompt or "", answer or "")
     return float(effort), dict(feats or {})
+

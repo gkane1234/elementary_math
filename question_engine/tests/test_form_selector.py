@@ -184,6 +184,63 @@ class TestFormSelector(unittest.TestCase):
         self.assertEqual(len(set(picked_ids)), len(CONTAINER_DRAW_CONTEXTS))
         self.assertGreaterEqual(len(BINARY_TRIAL_CONTEXTS), 5)
 
+    def test_compositional_difficulty_metadata_and_effort_hook(self) -> None:
+        from question_engine.frameworks.form_selector import (
+            build_form_metadata,
+            compute_compositional_difficulty,
+            compute_math_friction,
+        )
+        from question_engine.ml.effort import effort_stats_perm_comb, score_effort
+
+        # Equal integer arguments previously triggered tuple - int TypeError
+        eff_eq, feats_eq = effort_stats_perm_comb(r"\text{Evaluate } {}_{6}C_{6}.", "1")
+        self.assertGreater(eff_eq, 0.0)
+        self.assertEqual(feats_eq["n"], 6)
+
+        f_low, _ = compute_math_friction(r"C(5, 2)", "10")
+        f_high, _ = compute_math_friction(
+            r"\text{A panel of } 6 \text{ is selected from } 12 \text{ juniors and } 14 \text{ seniors.}",
+            "12345",
+        )
+        self.assertLess(f_low, f_high)
+        self.assertLessEqual(f_high, 4.0)
+
+        form = FormSpec("panel_constraints", d_cost=14.0, d_spread=4.0)
+        mod = ModifierSpec("include_exclude", d_cost=4.0, skill_relation="recent_coreq")  # eff=3.0
+        split = split_difficulty_budget(18.0, rng=random.Random(5))
+        meta = build_form_metadata(
+            form,
+            split,
+            modifiers=(mod,),
+            sub_form="panel_two_group",
+            context_id="advisory_panel",
+            prompt_latex=r"\text{How many teams of 4 include Maya?}",
+            answer_latex="120",
+        )
+        self.assertEqual(meta["form_id"], "panel_constraints")
+        self.assertEqual(meta["sub_form"], "panel_two_group")
+        self.assertEqual(meta["context_id"], "advisory_panel")
+        self.assertEqual(meta["modifiers"], ["include_exclude"])
+
+        # score_effort recomputes deterministically from prompt/answer friction rather than trusting arbitrary compositional_effort
+        spoofed_meta = {**meta, "compositional_effort": 99.0}
+        scored, s_feats = score_effort(
+            "a2_probability_and_statistics_combinations",
+            r"\text{How many teams of 4 include Maya?}",
+            "120",
+            metadata=spoofed_meta,
+        )
+        expected, _ = compute_compositional_difficulty(
+            form,
+            (mod,),
+            material_d=split.material_d,
+            prompt_latex=r"\text{How many teams of 4 include Maya?}",
+            answer_latex="120",
+        )
+        self.assertEqual(scored, expected)
+        self.assertTrue(s_feats["compositional_scored"])
+
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 import hashlib
 import math
 import random
+import re
 from typing import Any, Literal
 
 from question_engine.frameworks.difficulty_budget import (
@@ -517,3 +518,143 @@ def select_modifiers(
             break
 
     return chosen
+
+
+_LATEX_CMD_RE = re.compile(r"\\[A-Za-z]+")
+_INT_TOKEN_RE = re.compile(r"-?\d+")
+_ALPHA_WORD_RE = re.compile(r"[A-Za-z]{2,}")
+_MULTI_OP_RE = re.compile(r"(?:\+|\-|\\cdot|\\times|\\div)")
+
+
+def compute_math_friction(
+    prompt_latex: str = "",
+    answer_latex: str = "",
+) -> tuple[float, dict[str, Any]]:
+    """Compute universal, deterministic mathematical friction in ``[0.0, 4.0]``.
+
+    Purely derived from rendered prompt/answer tokens (integer magnitudes,
+    operand count, fractions, radicals, negatives, operator count, and prose
+    reading load) without any per-topic English keyword hacking.
+    """
+    p = str(prompt_latex or "")
+    a = str(answer_latex or "")
+    combined = f"{p} {a}"
+
+    raw_nums = [int(x) for x in _INT_TOKEN_RE.findall(combined)]
+    abs_nums = [abs(n) for n in raw_nums]
+    max_abs = max(abs_nums) if abs_nums else 0
+    num_count = len(raw_nums)
+    distinct_nums = len(set(abs_nums))
+
+    has_frac = (r"\frac" in combined) or ("/" in combined)
+    has_radical = r"\sqrt" in combined
+    has_negative = any(n < 0 for n in raw_nums)
+    op_count = len(_MULTI_OP_RE.findall(combined))
+
+    stripped_prose = _LATEX_CMD_RE.sub(" ", p)
+    word_count = len(_ALPHA_WORD_RE.findall(stripped_prose))
+    is_prose = (r"\text" in p) or word_count >= 5
+
+    friction = 0.0
+    if max_abs >= 10:
+        friction += 0.25
+    if max_abs >= 25:
+        friction += 0.35
+    if max_abs >= 100:
+        friction += 0.45
+    if max_abs >= 1000:
+        friction += 0.45
+    if max_abs >= 10000:
+        friction += 0.30
+
+    if num_count >= 4:
+        friction += 0.30
+    if distinct_nums >= 4:
+        friction += 0.25
+    if num_count >= 7:
+        friction += 0.25
+
+    if has_frac:
+        friction += 0.45
+    if has_radical:
+        friction += 0.45
+    if has_negative:
+        friction += 0.25
+    if op_count >= 2:
+        friction += 0.35
+    if is_prose:
+        friction += 0.35 if word_count >= 12 else 0.20
+
+    clamped = round(min(4.0, friction), 2)
+    feats: dict[str, Any] = {
+        "max_abs": max_abs,
+        "num_count": num_count,
+        "has_frac": has_frac,
+        "has_radical": has_radical,
+        "has_negative": has_negative,
+        "op_count": op_count,
+        "word_count": word_count,
+        "is_prose": is_prose,
+    }
+    return clamped, feats
+
+
+def compute_compositional_difficulty(
+    form: FormSpec,
+    modifiers: Sequence[ModifierSpec] = (),
+    *,
+    material_d: float = 0.0,
+    prompt_latex: str = "",
+    answer_latex: str = "",
+) -> tuple[float, dict[str, Any]]:
+    """Compute LLTM-style compositional difficulty from structural knobs + friction."""
+    base = float(form.effective_cost)
+    mod_cost = sum(float(m.effective_cost) for m in modifiers)
+    friction, f_feats = compute_math_friction(prompt_latex, answer_latex)
+    mat_bonus = min(2.0, 0.08 * max(0.0, float(material_d)))
+    total = round(max(0.5, min(25.0, base + mod_cost + 0.65 * friction + mat_bonus)), 2)
+    return total, {
+        "form_id": form.form_id,
+        "form_d_cost": round(base, 3),
+        "modifier_cost": round(mod_cost, 3),
+        "math_friction": friction,
+        **f_feats,
+    }
+
+
+def build_form_metadata(
+    form: FormSpec,
+    split: DifficultySplit,
+    *,
+    modifiers: Sequence[ModifierSpec] = (),
+    sub_form: str = "",
+    context_id: str = "",
+    prompt_latex: str = "",
+    answer_latex: str = "",
+    extra: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build standardized ``Question.metadata`` for compositional form generators."""
+    comp_effort, feats = compute_compositional_difficulty(
+        form,
+        modifiers,
+        material_d=split.material_d,
+        prompt_latex=prompt_latex,
+        answer_latex=answer_latex,
+    )
+    meta: dict[str, Any] = {
+        "form_id": form.form_id,
+        "sub_form": sub_form or form.form_id,
+        "context_id": context_id,
+        "modifiers": [m.modifier_id for m in modifiers],
+        "form_d_cost": round(form.effective_cost, 3),
+        "modifier_cost": feats["modifier_cost"],
+        "compositional_effort": comp_effort,
+        "math_friction": feats["math_friction"],
+        **split.to_metadata(),
+    }
+    if extra:
+        for k, v in extra.items():
+            if k not in meta:
+                meta[k] = v
+    return meta
+

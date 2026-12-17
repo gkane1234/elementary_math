@@ -191,15 +191,19 @@ def _recompute_comb_cas(form_id: str, sub_form: str, prompt_text: str) -> sp.Int
             return sp.Integer(b(n1 + n2, r) - b(n1, r) - b(n2, r))
         if sub_form == "cards_complement":
             r_tot = nums[0]
-            if "at most 1 face card" in prompt_text:
-                return sp.Integer(b(40, r_tot) + 12 * b(40, r_tot - 1))
+            if "honor card" in prompt_text:
+                c_sz = 20
+            elif "face card" in prompt_text:
+                c_sz = 12
+            elif any(s in prompt_text for s in ("heart", "diamond", "club", "spade")):
+                c_sz = 13
+            else:
+                c_sz = 4
             if "at most 1 " in prompt_text:
-                return sp.Integer(b(39, r_tot) + 13 * b(39, r_tot - 1))
+                return sp.Integer(b(52 - c_sz, r_tot) + c_sz * b(52 - c_sz, r_tot - 1))
             if "at least 2 " in prompt_text:
-                return sp.Integer(b(52, r_tot) - b(48, r_tot) - 4 * b(48, r_tot - 1))
-            if any(s in prompt_text for s in ("heart", "diamond", "club", "spade")):
-                return sp.Integer(b(52, r_tot) - b(39, r_tot))
-            return sp.Integer(b(52, r_tot) - b(48, r_tot))
+                return sp.Integer(b(52, r_tot) - b(52 - c_sz, r_tot) - c_sz * b(52 - c_sz, r_tot - 1))
+            return sp.Integer(b(52, r_tot) - b(52 - c_sz, r_tot))
         raise AssertionError(f"Unknown casework/comp sub_form {sub_form!r}: {prompt_text}")
 
     if form_id == "comb_partition_groups":
@@ -247,20 +251,26 @@ def _recompute_comb_cas(form_id: str, sub_form: str, prompt_text: str) -> sp.Int
                 )
             )
         if sub_form == "multi_const_cards_ie":
+            r_tot = nums[0]
             suits = ("heart", "diamond", "club", "spade")
             ranks = ("ace", "king", "queen", "jack")
             suit_hits = sum(1 for w in suits if f" 1 {w}" in prompt_text)
             rank_hits = sum(1 for w in ranks if f" 1 {w}" in prompt_text)
             if "red card" in prompt_text:
-                return sp.Integer(b(52, 5) - 2 * b(26, 5))
+                c_min = nums[2]
+                if c_min == 1:
+                    return sp.Integer(b(52, r_tot) - 2 * b(26, r_tot))
+                return sp.Integer(b(52, r_tot) - 2 * (b(26, r_tot) + 26 * b(26, r_tot - 1)))
             if suit_hits == 2:
-                return sp.Integer(b(52, 5) - 2 * b(39, 5) + b(26, 5))
+                return sp.Integer(b(52, r_tot) - 2 * b(39, r_tot) + b(26, r_tot))
             if suit_hits == 1 and "face card" in prompt_text:
-                return sp.Integer(b(52, 5) - b(39, 5) - b(40, 5) + b(30, 5))
+                return sp.Integer(b(52, r_tot) - b(39, r_tot) - b(40, r_tot) + b(30, r_tot))
+            if suit_hits == 1 and "even-numbered card" in prompt_text:
+                return sp.Integer(b(52, r_tot) - b(39, r_tot) - b(32, r_tot) + b(24, r_tot))
             if suit_hits == 1 and rank_hits == 1:
-                return sp.Integer(b(52, 5) - b(39, 5) - b(48, 5) + b(36, 5))
+                return sp.Integer(b(52, r_tot) - b(39, r_tot) - b(48, r_tot) + b(36, r_tot))
             if rank_hits == 2:
-                return sp.Integer(b(52, 5) - 2 * b(48, 5) + b(44, 5))
+                return sp.Integer(b(52, r_tot) - 2 * b(48, r_tot) + b(44, r_tot))
             raise AssertionError(f"Unrecognized cards_ie: {prompt_text}")
         raise AssertionError(f"Unknown high_d_multi sub_form {sub_form!r}: {prompt_text}")
 
@@ -268,6 +278,15 @@ def _recompute_comb_cas(form_id: str, sub_form: str, prompt_text: str) -> sp.Int
         if sub_form == "comb_geo_ngon_no_sides":
             n = nums[0]
             return sp.Integer(b(n, 3) - n * (n - 3))
+        if sub_form == "comb_geo_ngon_one_side":
+            n = nums[0]
+            return sp.Integer(n * (n - 4))
+        if sub_form == "comb_geo_one_collinear":
+            n, k = nums[0], nums[1]
+            return sp.Integer(b(n, 3) - b(k, 3))
+        if sub_form == "comb_geo_two_parallel":
+            a, b_val = nums[0], nums[1]
+            return sp.Integer(b(a + b_val, 3) - b(a, 3) - b(b_val, 3))
         if sub_form == "comb_geo_three_parallel":
             a, b_val, c = nums
             return sp.Integer(b(a + b_val + c, 3) - b(a, 3) - b(b_val, 3) - b(c, 3))
@@ -460,7 +479,12 @@ def test_constrained_no_unused_names_and_soft_d_max_share_bounded() -> None:
             ]
             tot = sum(ws)
             assert tot > 0.0
-            assert max(ws) / tot <= 0.45, f"{course} D={d} max share={max(ws)/tot:.3f} > 0.45"
+            if d == 4:
+                assert max(ws) / tot <= 0.45, f"{course} D={d} max share={max(ws)/tot:.3f} > 0.45"
+            else:
+                active = sum(1 for w in ws if w > 0.0)
+                assert active >= 4, f"{course} D={d} only {active} active forms"
+                assert max(ws) / tot <= 0.315, f"{course} D={d} max share={max(ws)/tot:.3f} > 0.315"
 
 
 def test_every_mid_high_d_form_produces_at_least_12_distinct_pairs_in_15_draws() -> None:
@@ -520,7 +544,7 @@ def test_effort_scorer_compositional_metadata_parity_and_monotonic_climb() -> No
         means: list[float] = []
         for d in d_ladder:
             vals: list[float] = []
-            for seed in range(2000, 2080):
+            for seed in range(2000, 2240):
                 q = _gen_one(tid, float(d), seed)
                 e, _ = score_effort(tid, q.prompt_latex or "", q.answer_latex or "", metadata=q.metadata)
                 assert e is not None
@@ -530,12 +554,16 @@ def test_effort_scorer_compositional_metadata_parity_and_monotonic_climb() -> No
             assert curr >= prev - 0.15, f"{tid} effort inversion across {d_ladder}: {means}"
         assert means[-1] >= 22.0, f"{tid} D=25 mean effort too low: {means[-1]:.2f}"
         assert means[-1] > means[0] + 15.0, f"{tid} weak D=0->25 climb: {means[0]:.2f} -> {means[-1]:.2f}"
+        d20_idx = d_ladder.index(20)
+        assert means[-1] - means[d20_idx] >= 2.5, (
+            f"{tid} weak D=20->25 separation: {means[d20_idx]:.2f} -> {means[-1]:.2f}"
+        )
 
 
-def test_ci_pr_samples_strict_passes_across_21_salts() -> None:
+def test_ci_pr_samples_strict_passes_across_60_salts() -> None:
     from scripts.ci_pr_samples import audit_types_batch
 
-    salts = ["4b79a475cc5d", *(f"probe_{i}" for i in range(20))]
+    salts = ["4b79a475cc5d", *(f"probe_{i}" for i in range(30)), *(f"s_{i}" for i in range(29))]
     for salt in salts:
         results = audit_types_batch(
             list(COMB_TOPICS),

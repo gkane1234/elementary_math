@@ -83,6 +83,7 @@ async def _run_topic_quality_improver_workflow():
     allow_when_pr_open = bool(wf_args.get("allow_when_pr_open", False))
     revise_pr = int(wf_args.get("revise_pr") or 0)
     human_feedback = str(wf_args.get("human_feedback") or "").strip()
+    allow_effort_edit = bool(wf_args.get("allow_effort_edit", False))
     coder_model = str(wf_args.get("coder_model", "inherit"))
     reviewer_model = str(wf_args.get("reviewer_model", "inherit"))
 
@@ -275,13 +276,19 @@ async def _run_topic_quality_improver_workflow():
         before_defect_score=target["before_defect_score"],
     )
 
+    effort_lock_rule = (
+        ""
+        if allow_effort_edit
+        else "- NEVER edit `question_engine/ml/effort.py`, `effort_calc.py`, or `effort_geo.py`. Effort scoring is locked; deterministic verification will REJECT any commit modifying `question_engine/ml/effort*.py`.\n"
+    )
+
     # Phase 2: Isolated Coder agent
     coder_system = f"""You are the Coder for Track 2: Topic Quality Improver on elementary_math.
 
 STRICT BOUNDARIES (OVERRIDE AGENTS.md):
 - NEVER commit directly to main. Work ONLY on branch `{branch_name}` branched from `origin/main`.
 - Keep changes small, localized, and scoped to generator `{gen_key}` and its affected topics. If this requires a wholesale rewrite, make NO code changes and set requires_wholesale_rewrite=true.
-- NEVER pad difficulty metrics (`cost_pad` or fake effort metadata). Fixes must improve real generated questions.
+{effort_lock_rule}- NEVER pad difficulty metrics (`cost_pad` or fake effort metadata). Fixes must improve real generated questions.
 - NEVER push to origin and NEVER open a pull request — the orchestrator handles review, pushing, and draft PR creation.
 - NEVER delete files you did not create in this task.
 - Always run Python tests using `"{python_bin}"` (with `PYTHONPATH=.`).
@@ -335,8 +342,9 @@ When finished with a round, commit all your changes cleanly on `{branch_name}` (
             step_1_git = f"1. Run `git fetch origin main` and create/reset branch `{branch_name}` from `origin/main` (`git checkout -B {branch_name} origin/main`)."
 
     playbook_keys = list((target.get("before_defect_counts") or {}).keys())
-    if "rigid_skeletons_and_step_cutoffs" not in playbook_keys:
-        playbook_keys.append("rigid_skeletons_and_step_cutoffs")
+    for extra_key in ("rigid_skeletons_and_step_cutoffs", "compositional_radicals_vs_incidentals"):
+        if extra_key not in playbook_keys:
+            playbook_keys.append(extra_key)
     playbook_index = ri._build_fix_playbook_index(repo_root, defect_keys=playbook_keys)
     playbook_block = f"\n\n{playbook_index}" if playbook_index else ""
 
@@ -350,9 +358,14 @@ Before defect counts: {json.dumps(target['before_defect_counts'])}
 Steps:
 {step_1_git}
 2. Inspect generator `{gen_key}` and its catalog/preset wiring for the affected `type_id`s.
-3. Make a clean structural fix that eliminates the flagged defects while preserving textbook familiarity, prerequisite boundaries, and smooth difficulty progression. Avoid brittle `if d < 5/10/15/20` step cutoffs and cloned madlib templates—use `question_engine.frameworks.form_selector` (`FormSpec`, `ModifierSpec`, `split_difficulty_budget`, `select_form`, `resolve_skill_policy`, `resolve_rng`) for smooth overlapping soft-D selection and `question_engine.word_problems.contexts` (`pick_context`) to decouple word-problem settings from math structures. For symbolic/algebraic/trig/precalc/calc math, construct and verify answers with SymPy (`question_engine/verification/cas.py`: `to_latex`, `assert_equivalent`, `assert_equation_solutions`, `assert_no_common_integer_root`, `expr_complexity`, etc.). For pure exact integer/`Fraction` math, keep exact Python arithmetic and verify mathematically in the regression test.
-4. Add a targeted regression test under `question_engine/tests/` using `question_engine.verification.cas` assertions (mathematical correctness, non-grid D scaling, same-D variety, and overlap gating) and run it with `PYTHONPATH=. "{python_bin}" -m pytest <test_file> -q --tb=short` (or `-m unittest`).
-5. Sanity-check live output with `PYTHONPATH=. "{python_bin}" scripts/ci_pr_samples.py --types {','.join(sample_types)} --strict` (note: the Independent Reviewer will grade on a separate blind stratified D ladder and rotating seeds unknown to you, so ensure smooth continuous D behavior across all `0..25`). If all topics for `{gen_key}` are SymPy-verified, update `{gen_key}` to `"status": "cas_verified"` (and `uses_sympy_in_source` / `notes`) in `question_engine/verification/sympy_ledger.json`.
+3. Design a compact compositional **"Radicals vs. Incidentals"** fix (~150–350 lines, reusing existing primitive engines rather than 20+ copy-pasted `if form_id ==` branches):
+   - Use 6–10 well-spaced `FormSpec`s + optional `ModifierSpec`s (`question_engine.frameworks.form_selector`) with finite `d_max` ceilings on low/mid forms, wide parameter domains (>=15–25 distinct instances per mid/high-D form so `ci_pr_samples.py --strict` never hits duplicate or narrow-pool failures), and decoupled surface contexts (`question_engine.word_problems.contexts.pick_context`).
+   - Stamp standardized metadata on every question via `build_form_metadata(form, split, modifiers=..., sub_form=..., context_id=..., prompt_latex=..., answer_latex=...)`.
+   - Do **NOT** modify `question_engine/ml/effort*.py`.
+   - For symbolic/algebraic/trig/precalc/calc math, construct and verify answers with SymPy (`question_engine/verification/cas.py`). For pure exact integer/`Fraction` math, keep exact Python arithmetic and verify mathematically in the regression test.
+   - Note: The Independent Reviewer will blindly rank shuffled unlabeled slices (`Slice A .. Slice F` with zero `D` or `Effort` shown), so every adjacent D band must be noticeably harder than the last on the math alone!
+4. Add a targeted regression test under `question_engine/tests/` covering mathematical correctness, non-grid D scaling, same-D variety, per-form pool breadth (>=12 unique prompts in 15 draws for mid/high forms), and overlap gating, and run it with `PYTHONPATH=. "{python_bin}" -m pytest <test_file> -q --tb=short`.
+5. Sanity-check live output with `PYTHONPATH=. "{python_bin}" scripts/ci_pr_samples.py --types {','.join(sample_types)} --strict`. If all topics for `{gen_key}` are SymPy-verified, update `{gen_key}` to `"status": "cas_verified"` (and `uses_sympy_in_source` / `notes`) in `question_engine/verification/sympy_ledger.json`.
 6. If you solve a genuinely new reusable defect pattern not in `.agents/skills/project-improver/FIX_PLAYBOOK.md`, optionally append a concise entry there. Commit cleanly on `{branch_name}` (`git status` must be clean). Do NOT push or open a PR.
 7. Return `workspace_dir`, `branch`, `commit_sha`, `changed_files`, `targeted_test_paths`, `sample_types`, and `requires_wholesale_rewrite`."""
 
@@ -475,6 +488,7 @@ Re-run your tests and strict sample checks, commit cleanly on `{branch_name}` (d
             )
 
             tmp_after = Path(tempfile.gettempdir()) / f"topic_quality_improver_after_{os.getpid()}_{round_num}.json"
+            tmp_blind_key = Path(tempfile.gettempdir()) / f"topic_quality_improver_blind_{os.getpid()}_{round_num}.json"
             delta_cmd = [
                 python_bin,
                 "scripts/quality_queue.py",
@@ -485,17 +499,42 @@ Re-run your tests and strict sample checks, commit cleanly on `{branch_name}` (d
                 "--out",
                 str(tmp_after),
             ]
+            blind_cmd = [
+                python_bin,
+                "scripts/ci_pr_samples.py",
+                "--types",
+                ",".join(merged_sample_types[:5]),
+                "--seed-salt",
+                reviewer_salt,
+                "--blind-review",
+                "--blind-key-out",
+                str(tmp_blind_key),
+            ]
 
-            with ThreadPoolExecutor(max_workers=3) as pool:
+            with ThreadPoolExecutor(max_workers=4) as pool:
                 f_py = pool.submit(_run_py_task)
                 f_sam = pool.submit(ri._run, samples_cmd, ws_dir, 120, quiet_env)
                 f_del = pool.submit(ri._run, delta_cmd, ws_dir, 120, quiet_env)
+                f_bld = pool.submit(ri._run, blind_cmd, ws_dir, 120, quiet_env)
                 py_res = f_py.result()
                 s_rc, s_out, s_err = f_sam.result()
                 d_rc, _d_out, d_err = f_del.result()
+                b_rc, b_out, b_err = f_bld.result()
 
             verify_sections = []
             checks_ok = []
+
+            forbidden_effort = ri._check_forbidden_effort_edits(
+                ws_dir, allow_effort_edit=allow_effort_edit
+            )
+            if forbidden_effort:
+                verify_sections.append(
+                    f"effort.py lock: FAIL — Forbidden edits to locked effort file(s): {', '.join(forbidden_effort)}. Revert `question_engine/ml/effort*.py`."
+                )
+                checks_ok.append(False)
+            else:
+                verify_sections.append("effort.py lock: PASS")
+                checks_ok.append(True)
 
             if py_res is not None:
                 pt_rc, pt_out, pt_err = py_res
@@ -514,6 +553,21 @@ Re-run your tests and strict sample checks, commit cleanly on `{branch_name}` (d
             else:
                 verify_sections.append("ci_pr_samples --strict: PASS")
                 checks_ok.append(True)
+
+            blind_md = b_out.strip() if (b_rc == 0 and b_out.strip()) else last_samples_md
+            blind_key = {}
+            if b_rc == 0 and tmp_blind_key.is_file():
+                try:
+                    blind_key = json.loads(tmp_blind_key.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    blind_key = {}
+            try:
+                if tmp_blind_key.is_file():
+                    tmp_blind_key.unlink()
+            except OSError:
+                pass
+            if not blind_key and merged_sample_types:
+                verify_sections.append(f"ci_pr_samples --blind-review: WARN ({b_err.strip()[:300]})")
 
             delta_ok = False
             if d_rc == 0 and tmp_after.is_file():
@@ -542,7 +596,7 @@ Re-run your tests and strict sample checks, commit cleanly on `{branch_name}` (d
 
             if not det_ok:
                 det_crit = [
-                    "Deterministic verification or defect-score reduction check failed; see verification notes."
+                    "Deterministic verification, effort-lock check, or defect-score reduction check failed; see verification notes."
                 ]
                 det_retries += 1
                 final_result["rounds"].append(
@@ -568,7 +622,7 @@ Re-run your tests and strict sample checks, commit cleanly on `{branch_name}` (d
 
             det_retries = 0
 
-            # Independent Reviewer
+            # Independent Reviewer (Stage A: Blind Shuffled Comparative Judgment + Stage B: Code/Rubric Audit)
             rev_phase = f"Round {round_num}/{max_rounds} — Independent Review"
             phase(rev_phase)
             _update_state(phase=rev_phase)
@@ -586,7 +640,7 @@ Re-run your tests and strict sample checks, commit cleanly on `{branch_name}` (d
                 )
 
             review_prompt = f"""You are an INDEPENDENT code reviewer and math question Quality Judge for elementary_math.
-You have NEVER seen the Coder's explanation — judge strictly from the target defect, git diff, deterministic verification & defect-score delta, generated samples, and QUALITY_RUBRIC.md.
+You have NEVER seen the Coder's explanation — judge strictly from the target defect, git diff, deterministic verification & defect-score delta, the BLIND SHUFFLED sample packet below, and QUALITY_RUBRIC.md.
 
 == AUTO-SELECTED TARGET ==
 {target['body']}{human_review_block}
@@ -607,15 +661,18 @@ You have NEVER seen the Coder's explanation — judge strictly from the target d
 {last_verify_summary}
 ```
 
-== DETERMINISTIC GENERATED SAMPLES (BLIND REVIEWER SALT: {reviewer_salt} | STRATIFIED JITTERED D, 5 DRAWS/D) ==
-{last_samples_md}
+== BLIND SHUFFLED SAMPLE PACKET (SALT: {reviewer_salt} | D & EFFORT STRIPPED, RANDOM SLICE ORDER) ==
+{blind_md}
 
 == CHECKLIST (all must pass for verdict="PASS") ==
-1. Static correctness, scope, and zero metric padding (no `cost_pad` or cosmetic tricks).
-2. Real reduction in the flagged defect without regressing mathematical accuracy or variety.
-3. Same-D Madlib & Boilerplate Check: Inspect all 5 draws at each sampled D (and any soft skeleton-diversity warnings). Fail if a topic collapses into 1–2 cloned templates when richer structure/context variety is natural (allow narrow single-shape low-D topics with explicit justification).
-4. Adjacent-D Qualitative Delta Check: Compare consecutive sampled D levels; higher D must introduce genuine new mathematical structure, reasoning, or allowed prereq/coreq composition—not merely larger integers or swapped nouns—and must avoid brittle step-cutoff reward hacking.
-5. Cold answerability across low/mid/high D using only skills taught at that grade/course.
+1. **Stage A — Blind Shuffled Difficulty Ordering (FIRST, before anchoring on code constants):**
+   - For EVERY `type_id` in the Blind Shuffled Sample Packet above, solve all slices cold and rank them from **easiest to hardest** (`blind_rankings[type_id] = ["Slice ...", ...]`).
+   - Flag any pair of slices that feel tied/madlib-identical or lack a clear qualitative step up in mathematical structure, or if the hardest slices fail to reach authentic `D=22..25` ceiling difficulty.
+   - Populate `"blind_rankings"` in your JSON response for every topic in the packet! (The orchestrator deterministically checks your blind ranking against the hidden true D order.)
+2. Static correctness, scope, and zero metric padding (no `cost_pad`, no edits to locked `question_engine/ml/effort*.py`, clean `prompt_text`).
+3. Real reduction in the flagged defect without regressing mathematical accuracy or variety.
+4. Same-D Madlib & Pool Breadth Check: Ensure no slice collapses into swapped-noun madlibs or tiny 2–4 option number stubs.
+5. Cold answerability across all slices using ONLY skills taught at that grade/course (check prerequisite boundaries carefully).
 6. Grade against every criterion in QUALITY_RUBRIC.md and compare with comparable OpenStax problems in `scripts/output/example_mining/` or `question_engine/frameworks/primitives/openstax_form_catalogs/`.
 
 Return structured verdict JSON via `finish`."""
@@ -627,6 +684,35 @@ Return structured verdict JSON via `finish`."""
                 type_name="research",
                 model=reviewer_model,
             )
+
+            blind_checks = {}
+            if blind_key:
+                from scripts.ci_pr_samples import verify_blind_slice_ranking
+
+                pred_map = review.get("blind_rankings") or {}
+                rev_crits = list(review.get("criticisms") or [])
+                for b_tid, b_info in blind_key.items():
+                    pred_list = pred_map.get(b_tid)
+                    if not isinstance(pred_list, list) or not pred_list:
+                        blind_checks[b_tid] = {"passed": False, "tau": -1.0, "error": "missing blind_rankings entry"}
+                        review["verdict"] = "FAIL"
+                        rev_crits.append(
+                            f"Blind Comparative Judgment FAILED for `{b_tid}`: Reviewer omitted `blind_rankings[{b_tid!r}]`."
+                        )
+                        continue
+                    b_res = verify_blind_slice_ranking(
+                        pred_list, b_info["expected_order"], b_info["slice_to_d"]
+                    )
+                    blind_checks[b_tid] = b_res
+                    if not b_res["passed"]:
+                        review["verdict"] = "FAIL"
+                        rev_crits.append(
+                            f"Blind Comparative Judgment FAILED for `{b_tid}` (tau={b_res['tau']}): "
+                            f"blind order {b_res['predicted_order']} disagreed with true D order {b_res['expected_order']} "
+                            f"(inversions={b_res['inversions']}). Fix D-band separation and high-D ceiling so slices climb unmistakably on the math alone."
+                        )
+                review["criticisms"] = rev_crits
+
             last_review = review
             final_result["rounds"].append(
                 {
@@ -636,6 +722,7 @@ Return structured verdict JSON via `finish`."""
                     "deterministic_ok": True,
                     "samples_ok": True,
                     "defect_delta": last_delta,
+                    "blind_ranking_checks": blind_checks,
                     "verdict": review["verdict"],
                     "criticisms": review.get("criticisms", []),
                 }

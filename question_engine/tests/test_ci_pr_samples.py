@@ -256,6 +256,122 @@ class TestCiPrSamplesStrict(unittest.TestCase):
         self.assertEqual(calls["n"], 1)
         self.assertTrue(all(r.katex_checked and not r.hard_issues for r in results))
 
+    def test_compositional_gates_catch_duplicates_form_concentration_and_narrow_pool(self) -> None:
+        # 1) Same-D duplicate + form concentration collapse on compositional metadata
+        def gen_collapsed(_tid: str, settings: dict[str, Any]) -> list[_FakeQuestion]:
+            d = int(settings["difficulty"])
+            seed = int(settings["seed"])
+            # Always same form_id ("madlib_form") for 4/5 or 5/5 draws, and only 2 numeric choices at D>=10
+            val = seed % 2
+            return [
+                _FakeQuestion(
+                    prompt_latex=rf"\text{{How many ways to pick from {d + val}?}}",
+                    answer_latex=str(d + val),
+                    metadata={
+                        "form_id": "madlib_form" if seed % 7 != 0 else "other_form",
+                        "sub_form": "narrow_sub",
+                        "form_d_cost": float(d),
+                        "compositional_effort": float(d + 1),
+                    },
+                )
+            ]
+
+        res = ci_pr_samples.audit_type_report(
+            "fake_comp_bad",
+            difficulties=(1, 6, 12, 23),
+            seeds=None,
+            seed_salt="comp-gate-salt",
+            num_seeds=5,
+            generate_fn=gen_collapsed,
+            registered_types={"fake_comp_bad": object()},
+            effort_fn=lambda _t, p, _a, metadata=None: (float((metadata or {}).get("compositional_effort", 5.0)), {}),
+        )
+        self.assertTrue(any("verbatim duplicate draw(s)" in h for h in res.hard_issues))
+        self.assertTrue(any("form concentration collapse" in h for h in res.hard_issues))
+        self.assertTrue(any("16-draw probe" in h for h in res.hard_issues))
+
+        # 2) Properly varied compositional generator with >=15 items across multiple forms passes
+        def gen_healthy(_tid: str, settings: dict[str, Any]) -> list[_FakeQuestion]:
+            d = int(settings["difficulty"])
+            seed = int(settings["seed"])
+            used = settings.get("_batch_used_forms")
+            forms = [f"f{i}" for i in range(4)]
+            fid = forms[seed % 4]
+            if isinstance(used, dict):
+                fid = min(forms, key=lambda f: (used.get(f, 0), f))
+                used[fid] = used.get(fid, 0) + 1
+            n = 5 + (seed % 11)
+            k = 2 + ((seed // 11) % 3)
+            return [
+                _FakeQuestion(
+                    prompt_latex=rf"\text{{[{fid}] Choose {k} from {n + d}?}}",
+                    answer_latex=str(n * k + d),
+                    metadata={
+                        "form_id": fid,
+                        "sub_form": f"{fid}_sub{seed % 3}",
+                        "form_d_cost": float(d),
+                        "compositional_effort": float(d + 1),
+                    },
+                )
+            ]
+
+        res_ok = ci_pr_samples.audit_type_report(
+            "fake_comp_good",
+            difficulties=(1, 6, 12, 23),
+            seeds=None,
+            seed_salt="comp-gate-good",
+            num_seeds=5,
+            generate_fn=gen_healthy,
+            registered_types={"fake_comp_good": object()},
+            effort_fn=lambda _t, _p, _a, metadata=None: (float((metadata or {}).get("compositional_effort", 5.0)), {}),
+        )
+        self.assertEqual(res_ok.hard_issues, [])
+
+    def test_blind_review_packet_strips_labels_and_verify_ranking_catches_inversions(self) -> None:
+        def gen_ordered(_tid: str, settings: dict[str, Any]) -> list[_FakeQuestion]:
+            d = int(settings["difficulty"])
+            seed = int(settings["seed"])
+            return [
+                _FakeQuestion(
+                    prompt_latex=rf"\text{{Solve problem of difficulty tier {(seed % 5) + d * 10}.}}",
+                    answer_latex=str(d),
+                    metadata={"form_id": f"secret_form_d{d}", "compositional_effort": float(d)},
+                )
+            ]
+
+        packet_md, key = ci_pr_samples.build_blind_review_packet(
+            ["fake_ordered"],
+            seed_salt="blind-packet-salt",
+            num_seeds=3,
+            difficulties=(1, 6, 11, 16, 20, 25),
+            generate_fn=gen_ordered,
+            registered_types={"fake_ordered": object()},
+        )
+        self.assertNotIn("| Effort |", packet_md)
+        self.assertNotIn("| D | Seed |", packet_md)
+        self.assertNotIn("secret_form_", packet_md)
+        self.assertIn("| # | Prompt | Answer |", packet_md)
+        for lbl in ("Slice A", "Slice B", "Slice C", "Slice D", "Slice E", "Slice F"):
+            self.assertIn(f"### {lbl}", packet_md)
+
+        expected = key["fake_ordered"]["expected_order"]
+        slice_to_d = key["fake_ordered"]["slice_to_d"]
+        # Ensure packet actually shuffled order
+        self.assertNotEqual(expected, ["Slice A", "Slice B", "Slice C", "Slice D", "Slice E", "Slice F"])
+
+        chk_pass = ci_pr_samples.verify_blind_slice_ranking(expected, expected, slice_to_d)
+        self.assertTrue(chk_pass["passed"])
+        self.assertEqual(chk_pass["tau"], 1.0)
+        self.assertEqual(chk_pass["inversions"], [])
+
+        # Inverted high-D vs low-D slices must fail deterministically
+        bad_order = list(expected)
+        bad_order[0], bad_order[-1] = bad_order[-1], bad_order[0]
+        chk_fail = ci_pr_samples.verify_blind_slice_ranking(bad_order, expected, slice_to_d)
+        self.assertFalse(chk_fail["passed"])
+        self.assertGreaterEqual(len(chk_fail["inversions"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
+

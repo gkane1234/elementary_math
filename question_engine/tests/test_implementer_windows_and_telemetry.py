@@ -294,6 +294,42 @@ class TestImplementerWindowsAndTelemetry(unittest.TestCase):
         self.assertTrue(any("cal_0004" in n and "PR #48" in n for n in notes))
         self.assertEqual(self.mod._load_pr_disagreement_feedback(REPO_ROOT, pr_number=999999), [])
 
+    def test_check_forbidden_effort_edits_and_review_schema_blind_rankings(self) -> None:
+        self.assertIn("blind_rankings", self.mod.REVIEW_SCHEMA["properties"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            self.mod._run(["git", "init", "-b", "main"], repo)
+            self.mod._run(["git", "config", "user.email", "test@example.com"], repo)
+            self.mod._run(["git", "config", "user.name", "Test User"], repo)
+            effort_dir = repo / "question_engine" / "ml"
+            gen_dir = repo / "question_engine" / "generators"
+            effort_dir.mkdir(parents=True)
+            gen_dir.mkdir(parents=True)
+            (effort_dir / "effort.py").write_text("# locked\n", encoding="utf-8")
+            (gen_dir / "foo.py").write_text("x = 1\n", encoding="utf-8")
+            self.mod._run(["git", "add", "."], repo)
+            self.mod._run(["git", "commit", "-m", "base"], repo)
+
+            self.mod._run(["git", "checkout", "-b", "agent/improve-foo"], repo)
+            (gen_dir / "foo.py").write_text("x = 2\n", encoding="utf-8")
+            self.mod._run(["git", "add", "question_engine/generators/foo.py"], repo)
+            self.mod._run(["git", "commit", "-m", "safe edit"], repo)
+            self.assertEqual(self.mod._check_forbidden_effort_edits(repo, base_ref="main"), [])
+
+            (effort_dir / "effort.py").write_text("# hacked\n", encoding="utf-8")
+            self.mod._run(["git", "add", "question_engine/ml/effort.py"], repo)
+            self.mod._run(["git", "commit", "-m", "forbidden edit"], repo)
+            self.assertEqual(
+                self.mod._check_forbidden_effort_edits(repo, base_ref="main"),
+                ["question_engine/ml/effort.py"],
+            )
+            self.assertEqual(
+                self.mod._check_forbidden_effort_edits(repo, base_ref="main", allow_effort_edit=True),
+                [],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
+

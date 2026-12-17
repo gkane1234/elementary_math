@@ -59,7 +59,7 @@ Reusable, proven fix patterns for recurring generator and verification defects i
 ---
 
 ## `rigid_skeletons_and_step_cutoffs` — Hard D cutoffs with 1–2 cloned story skeletons per band
-**Short:** Hard `if d < X` cutoffs with 1–2 fixed stories per band feel like reward hacking -> use `question_engine.frameworks.form_selector` (3-axis constrained budget + smooth overlapping `FormSpec` curves + curriculum-relative skill gating) and decouple story skins via `question_engine.word_problems.contexts`.
+**Short:** Hard `if d < X` cutoffs + 1–2 fixed stories -> use `form_selector` (3-axis budget, soft-D `FormSpec` curves, skill gating) + `pick_context` for decoupled skins.
 
 **Root cause:** Generators partition D with brittle step cutoffs (`if d < 5 / elif d < 10 / elif d < 15`) where each band has only 1–2 hardcoded word-problem stories, or adjacent bands reuse the exact same formula with slightly larger integers and swapped nouns (`C(7,3)C(4,2)/C(11,5)` vs `C(7,4)C(7,4)/C(14,8)`).
 
@@ -106,3 +106,20 @@ Reusable, proven fix patterns for recurring generator and verification defects i
 1. Reproduce by calling `quality_queue.py --types <type_id>` directly to see the exact traceback.
 2. Fix the schema mismatch in the generator or `effort.py` (never silence real math bugs).
 3. Add a regression test invoking the scorer across D=0, 10, 20, 25.
+
+---
+
+## `compositional_radicals_vs_incidentals` — Compositional knobs + wide pools + locked `effort.py`
+**Short:** 20+ cloned branches cause small pools & `effort.py` hacks -> lock `effort*.py`; use 6–10 `FormSpec`s + `build_form_metadata` (>=15-item pools) + Blind Shuffled Ordering.
+
+**Root cause:** Writing 20+ separate `if form_id ==` branches often produces thin high-D stubs (2–4 valid numbers causing verbatim duplicates) or 80%+ concentration on one swapped-noun template, while editing `question_engine/ml/effort*.py` lets the Coder write its own difficulty reward.
+
+**Proven fix:**
+1. **Never edit `question_engine/ml/effort*.py`** during Topic Improver runs (`_check_forbidden_effort_edits` rejects diffs touching `effort*.py`).
+2. **Design compositional "Radicals vs. Incidentals" generators** (`question_engine.frameworks.form_selector`):
+   - **Radicals (difficulty drivers):** 6–10 well-spaced `FormSpec`s + `ModifierSpec`s sharing composable mathematical builders (~150–350 lines total, NOT 20+ copy-pasted string templates).
+   - **Incidentals (surface variety):** Wide parameter domains and decoupled `pick_context` contexts so every mid/high-D form generates >=15 distinct `(prompt, answer)` pairs without collapsing on swapped nouns or 2-value lookups.
+3. **Stamp `build_form_metadata(...)` onto `Question.metadata`**: records `form_id`, `sub_form`, `context_id`, `modifiers`, `form_d_cost`, and `compositional_effort` so `score_effort` and `ci_pr_samples.py --strict` can verify pool breadth, anti-madlib concentration, and universal math friction deterministically.
+4. **Blind Comparative Judgment:** Ensure consecutive D slices are genuinely ordered easier -> harder so an Independent Reviewer given ONLY unlabeled, shuffled slices (`Slice A .. Slice F` with zero `D` or `Effort` shown) can recover the true difficulty ordering cold.
+
+

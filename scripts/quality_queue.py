@@ -424,7 +424,19 @@ def run_quality_scan(
                                 chapter_sig_owners[(course, category)][sig_hash].add(tid)
 
                         try:
-                            eff_val, _ = effort_fn(tid, prompt, answer)
+                            eff_val, _ = effort_fn(
+                                tid,
+                                prompt,
+                                answer,
+                                metadata=getattr(q, "metadata", None),
+                            )
+                        except TypeError:
+                            try:
+                                eff_val, _ = effort_fn(tid, prompt, answer)
+                            except Exception as exc:  # noqa: BLE001
+                                has_crash_or_invalid = True
+                                details.append(f"D={d} effort scorer raised {type(exc).__name__}: {exc}")
+                                eff_val = None
                         except Exception as exc:  # noqa: BLE001
                             has_crash_or_invalid = True
                             details.append(f"D={d} effort scorer raised {type(exc).__name__}: {exc}")

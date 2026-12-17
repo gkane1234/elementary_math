@@ -30,6 +30,8 @@ Modes:
 from __future__ import annotations
 
 import argparse
+from collections import Counter
+from collections.abc import Mapping
 import contextlib
 from dataclasses import dataclass, field
 import hashlib
@@ -37,6 +39,7 @@ import io
 import json
 import os
 from pathlib import Path
+import random
 import re
 import shutil
 import subprocess
@@ -593,6 +596,16 @@ def _audit_type_core(
     repro_target_d = resolved_diffs[1] if len(resolved_diffs) > 1 else resolved_diffs[0]
     repro_checked = False
 
+    import inspect
+
+    try:
+        _eff_params = inspect.signature(effort_fn).parameters
+        _effort_takes_meta = ("metadata" in _eff_params) or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in _eff_params.values()
+        )
+    except (TypeError, ValueError):
+        _effort_takes_meta = False
+
     rows: list[str] = []
     empty_prompt_count = 0
     missing_answer_count = 0
@@ -602,6 +615,8 @@ def _audit_type_core(
     efforts_by_d: dict[int, list[float]] = {}
     skeletons_by_d: dict[int, set[str]] = {}
     skeleton_counts_summary: list[str] = []
+    topic_seen_forms: set[str] = set()
+    deferred_probe_conc: list[tuple[int, str, int, int]] = []
 
     for d in resolved_diffs:
         d_seeds = (
@@ -616,6 +631,10 @@ def _audit_type_core(
         d_signatures: set[tuple[str, str, str]] = set()
         d_skeletons: set[str] = set()
         d_visual_fps: set[str] = set()
+        d_used_forms: dict[str, int] = {}
+        d_used_contexts: dict[str, set[str]] = {}
+        d_form_ids: list[str] = []
+        d_compositional_count = 0
         d_valid = 0
 
         for s_idx, seed in enumerate(d_seeds):
@@ -624,8 +643,22 @@ def _audit_type_core(
                 "seed": seed,
                 "count": 1,
                 "include_answer_key": True,
+                "_batch_used_forms": d_used_forms,
+                "_batch_used_contexts": d_used_contexts,
             }
             show_row = (seeds is not None) or (not seed_salt) or (s_idx < display_seeds)
+
+            if not repro_checked and d == repro_target_d and s_idx == 0:
+                settings_for_repro = {
+                    "difficulty": d,
+                    "seed": seed,
+                    "count": 1,
+                    "include_answer_key": True,
+                    "_batch_used_forms": {},
+                    "_batch_used_contexts": {},
+                }
+            else:
+                settings_for_repro = None
 
             try:
                 qs = _quiet_generate(generate_fn, type_id, settings)
@@ -646,12 +679,20 @@ def _audit_type_core(
             answer_latex = (q.answer_latex or "").strip()
             vis_fp = _question_visual_fingerprint(q)
             sig = (prompt, answer_latex, vis_fp)
+            meta = getattr(q, "metadata", None)
+            if isinstance(meta, dict):
+                fid = str(meta.get("form_id") or "").strip()
+                if fid:
+                    d_form_ids.append(fid)
+                    topic_seen_forms.add(fid)
+                    if "compositional_effort" in meta:
+                        d_compositional_count += 1
 
             # Re-run the first draw at repro_target_d once to verify seed determinism (1 extra draw, not 2)
-            if not repro_checked and d == repro_target_d and s_idx == 0:
+            if not repro_checked and d == repro_target_d and s_idx == 0 and settings_for_repro is not None:
                 repro_checked = True
                 try:
-                    qs_rep = _quiet_generate(generate_fn, type_id, dict(settings))
+                    qs_rep = _quiet_generate(generate_fn, type_id, settings_for_repro)
                     if qs_rep:
                         q_rep = qs_rep[0]
                         sig_rep = (
@@ -692,7 +733,10 @@ def _audit_type_core(
                     d_visual_fps.add(vis_fp)
 
             try:
-                effort_val, _ = effort_fn(type_id, prompt, answer_latex)
+                if _effort_takes_meta:
+                    effort_val, _ = effort_fn(type_id, prompt, answer_latex, metadata=meta)
+                else:
+                    effort_val, _ = effort_fn(type_id, prompt, answer_latex)
             except Exception as exc:  # noqa: BLE001
                 hard_issues.append(
                     f"`{type_id}` D={d} seed={seed} effort scorer raised `{type(exc).__name__}: {exc}`"
@@ -710,10 +754,11 @@ def _audit_type_core(
                     f"| {d} | {seed} | {prompt_cell} | {answer_cell} | {effort_str} |"
                 )
 
-        # Coincidence-tolerant variety checks per D
+        # Coincidence-tolerant variety checks per D (+ strict compositional checks)
         n_unique = len(d_signatures)
         n_skel = len(d_skeletons)
         is_visual_varied = len(d_visual_fps) >= max(2, d_valid - 1)
+        is_compositional = d_compositional_count > 0
         if d_valid > 0:
             skeletons_by_d[d] = d_skeletons
             skeleton_counts_summary.append(f"D={d}:{n_skel}/{d_valid}")
@@ -723,6 +768,10 @@ def _audit_type_core(
                 hard_issues.append(
                     f"`{type_id}` D={d} stuck on 1 identical question across all {d_valid} seeds"
                 )
+            elif is_compositional and d >= 4 and not is_visual_varied and n_unique < d_valid:
+                hard_issues.append(
+                    f"`{type_id}` D={d} produced {d_valid - n_unique} verbatim duplicate draw(s) across {d_valid} seeds (narrow parameter pool)"
+                )
             elif d >= 10 and n_unique < 3:
                 soft_warnings.append(
                     f"`{type_id}` D={d} low variety ({n_unique}/{d_valid} distinct draws)"
@@ -731,6 +780,13 @@ def _audit_type_core(
                 soft_warnings.append(
                     f"`{type_id}` D=0 produced 1 distinct draw across {d_valid} seeds"
                 )
+
+            if is_compositional and d >= 5 and d_valid >= 5 and len(d_form_ids) == d_valid:
+                top_form, top_count = Counter(d_form_ids).most_common(1)[0]
+                if top_count >= 4:
+                    hard_issues.append(
+                        f"`{type_id}` D={d} form concentration collapse: form `{top_form}` took {top_count}/{d_valid} draws"
+                    )
 
             # Soft-only skeleton collapse diagnostic for the Reviewer (never a hard CI failure).
             if not is_visual_varied and n_unique > 1:
@@ -745,6 +801,59 @@ def _audit_type_core(
         elif d_valid >= 2 and n_unique < d_valid:
             soft_warnings.append(
                 f"`{type_id}` D={d} had {d_valid - n_unique} duplicate draw(s) across {d_valid} seeds"
+            )
+
+        # 16-draw independent probe for compositional generators at D >= 5
+        if is_compositional and d >= 5 and seed_salt:
+            probe_seeds = derive_audit_seeds(f"{seed_salt}:probe", type_id, d, count=16)
+            probe_pairs: list[tuple[str, str, str]] = []
+            probe_fids: list[str] = []
+            probe_sub_pairs: dict[str, list[tuple[str, str, str]]] = {}
+            for p_seed in probe_seeds:
+                try:
+                    p_qs = _quiet_generate(
+                        generate_fn,
+                        type_id,
+                        {"difficulty": d, "seed": p_seed, "count": 1, "include_answer_key": True},
+                    )
+                except Exception:  # noqa: BLE001
+                    continue
+                if not p_qs:
+                    continue
+                pq = p_qs[0]
+                pp = (pq.prompt_latex or pq.prompt_text or "").strip()
+                pa = (pq.answer_latex or "").strip()
+                pv = _question_visual_fingerprint(pq)
+                p_sig = (pp, pa, pv)
+                probe_pairs.append(p_sig)
+                p_meta = getattr(pq, "metadata", None)
+                if isinstance(p_meta, dict):
+                    pfid = str(p_meta.get("form_id") or "").strip()
+                    psub = str(p_meta.get("sub_form") or pfid).strip()
+                    if pfid:
+                        probe_fids.append(pfid)
+                        topic_seen_forms.add(pfid)
+                    if psub:
+                        probe_sub_pairs.setdefault(psub, []).append(p_sig)
+            if len(probe_fids) == 16:
+                p_top_f, p_top_c = Counter(probe_fids).most_common(1)[0]
+                if p_top_c > 10:
+                    deferred_probe_conc.append((d, p_top_f, p_top_c, len(probe_fids)))
+            if d >= 10 and len(probe_pairs) == 16:
+                if len(set(probe_pairs)) < 11 and not is_visual_varied:
+                    hard_issues.append(
+                        f"`{type_id}` D={d} narrow parameter pool in 16-draw probe (only {len(set(probe_pairs))}/16 distinct questions)"
+                    )
+                for psub, pairs in probe_sub_pairs.items():
+                    if len(pairs) >= 4 and len(set(pairs)) <= 2 and not is_visual_varied:
+                        hard_issues.append(
+                            f"`{type_id}` D={d} sub-form `{psub}` collapsed in 16-draw probe ({len(set(pairs))}/{len(pairs)} distinct questions)"
+                        )
+
+    if len(topic_seen_forms) > 1:
+        for pd, pfid, pcnt, ptot in deferred_probe_conc:
+            hard_issues.append(
+                f"`{type_id}` D={pd} form concentration > 62.5% over {ptot} independent draws (`{pfid}`: {pcnt}/{ptot})"
             )
 
     # Cross-D adjacent skeleton overlap diagnostic (soft warning only).
@@ -930,6 +1039,188 @@ def render_type_report(
     return res.markdown, res.all_issues
 
 
+def _slice_label(idx: int) -> str:
+    if idx < 26:
+        return f"Slice {chr(ord('A') + idx)}"
+    return f"Slice {idx + 1}"
+
+
+def _normalize_slice_name(raw: str, valid_labels: set[str]) -> str:
+    s = str(raw or "").strip()
+    if s in valid_labels:
+        return s
+    upper = s.upper()
+    for lbl in valid_labels:
+        if lbl.upper() == upper:
+            return lbl
+        suffix = lbl.replace("Slice ", "").strip().upper()
+        if upper == suffix or upper == f"SLICE_{suffix}" or upper == f"SLICE{suffix}":
+            return lbl
+    return s
+
+
+def build_blind_review_packet(
+    type_ids: list[str],
+    *,
+    seed_salt: str,
+    num_seeds: int = STRICT_NUM_SEEDS,
+    difficulties: tuple[int, ...] | None = None,
+    generate_fn: Any | None = None,
+    registered_types: Any | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """Build an unlabeled, randomly shuffled Comparative Judgment packet for Reviewers.
+
+    Strips all ``D`` values, ``Effort`` scores, ``Seed`` IDs, and ``form_id`` labels
+    so the Reviewer cannot anchor on difficulty labels when ranking slices easiest -> hardest.
+    Returns ``(blind_markdown, answer_key)``.
+    """
+    if generate_fn is None or registered_types is None:
+        import question_engine.types  # noqa: F401
+        from question_engine.api.handler import _generate_for_type
+        from question_engine.core.base import QUESTION_TYPES
+
+        generate_fn = _generate_for_type if generate_fn is None else generate_fn
+        registered_types = QUESTION_TYPES if registered_types is None else registered_types
+
+    md_parts: list[str] = [
+        "# Blind Comparative Judgment Sample Packet",
+        "",
+        "All `D` labels, `Effort` scores, seeds, and internal `form_id` names have been stripped and slice order has been randomly shuffled.",
+        "For each topic below, solve the questions cold and rank the slices strictly from **easiest to hardest**.",
+        "",
+    ]
+    answer_key: dict[str, Any] = {}
+
+    for tid in type_ids:
+        if tid not in registered_types:
+            md_parts.append(f"## Topic: `{tid}`\n\n> Unknown `type_id`.\n")
+            continue
+
+        diffs = (
+            tuple(sorted(int(x) for x in difficulties))
+            if difficulties is not None
+            else derive_audit_difficulties(seed_salt, tid)
+        )
+        n_slices = len(diffs)
+        labels = [_slice_label(i) for i in range(n_slices)]
+        perm = list(range(n_slices))
+        shuffle_digest = hashlib.sha256(f"{seed_salt}:{tid}:blind_order".encode("utf-8")).digest()
+        shuffle_rng = random.Random(int.from_bytes(shuffle_digest[:8], "big"))
+        if n_slices >= 2:
+            for _ in range(8):
+                shuffle_rng.shuffle(perm)
+                if perm != list(range(n_slices)):
+                    break
+            if perm == list(range(n_slices)):
+                perm[0], perm[1] = perm[1], perm[0]
+
+        slice_to_d: dict[str, int] = {}
+        md_parts.append(f"## Topic: `{tid}`")
+        md_parts.append("")
+        md_parts.append(f"Rank these {n_slices} shuffled slices from easiest to hardest: `{'`, `'.join(labels)}`.")
+        md_parts.append("")
+
+        for lbl, d_idx in zip(labels, perm):
+            d = int(diffs[d_idx])
+            slice_to_d[lbl] = d
+            seeds = derive_audit_seeds(seed_salt, tid, d, count=num_seeds)
+            used_forms: dict[str, int] = {}
+            used_contexts: dict[str, set[str]] = {}
+            md_parts.append(f"### {lbl}")
+            md_parts.append("")
+            md_parts.append("| # | Prompt | Answer |")
+            md_parts.append("|---:|---|---|")
+            for idx, seed in enumerate(seeds, start=1):
+                settings = {
+                    "difficulty": d,
+                    "seed": seed,
+                    "count": 1,
+                    "include_answer_key": True,
+                    "_batch_used_forms": used_forms,
+                    "_batch_used_contexts": used_contexts,
+                }
+                try:
+                    qs = _quiet_generate(generate_fn, tid, settings)
+                except Exception as exc:  # noqa: BLE001
+                    md_parts.append(f"| {idx} | ERROR: `{_escape_cell(str(exc))}` | — |")
+                    continue
+                if not qs:
+                    md_parts.append(f"| {idx} | *(empty)* | — |")
+                    continue
+                q = qs[0]
+                p_cell = render_latex_for_gfm(q.prompt_latex or "", fallback_text=q.prompt_text or "")
+                a_cell = render_latex_for_gfm(q.answer_latex or "")
+                md_parts.append(f"| {idx} | {p_cell} | {a_cell} |")
+            md_parts.append("")
+
+        expected_order = sorted(labels, key=lambda l: (slice_to_d[l], l))
+        answer_key[tid] = {
+            "slice_to_d": slice_to_d,
+            "expected_order": expected_order,
+            "difficulties": list(diffs),
+        }
+
+    return "\n".join(md_parts).strip() + "\n", answer_key
+
+
+def verify_blind_slice_ranking(
+    predicted_order: list[str],
+    expected_order: list[str],
+    slice_to_d: Mapping[str, int],
+    *,
+    min_inversion_delta_d: int = 4,
+) -> dict[str, Any]:
+    """Deterministically verify Reviewer blind ranking against hidden true D order."""
+    valid_labels = set(expected_order)
+    pred_norm = [_normalize_slice_name(x, valid_labels) for x in (predicted_order or [])]
+    if len(pred_norm) != len(expected_order) or set(pred_norm) != valid_labels:
+        return {
+            "passed": False,
+            "tau": -1.0,
+            "inversions": [
+                {
+                    "error": f"predicted_order {pred_norm!r} is not a valid permutation of {list(expected_order)!r}"
+                }
+            ],
+            "expected_order": list(expected_order),
+            "predicted_order": pred_norm,
+        }
+
+    concordant = 0
+    discordant = 0
+    inversions: list[dict[str, Any]] = []
+    n = len(pred_norm)
+    for i in range(n):
+        for j in range(i + 1, n):
+            s_easier = pred_norm[i]
+            s_harder = pred_norm[j]
+            d_easier = int(slice_to_d[s_easier])
+            d_harder = int(slice_to_d[s_harder])
+            if d_easier < d_harder:
+                concordant += 1
+            elif d_easier > d_harder:
+                discordant += 1
+                if d_easier - d_harder >= min_inversion_delta_d:
+                    inversions.append(
+                        {
+                            "ranked_easier": s_easier,
+                            "ranked_harder": s_harder,
+                            "easier_true_d": d_easier,
+                            "harder_true_d": d_harder,
+                            "delta_d": d_easier - d_harder,
+                        }
+                    )
+    total_pairs = concordant + discordant
+    tau = ((concordant - discordant) / total_pairs) if total_pairs > 0 else 1.0
+    return {
+        "passed": len(inversions) == 0 and tau >= 0.6,
+        "tau": round(tau, 3),
+        "inversions": inversions,
+        "expected_order": list(expected_order),
+        "predicted_order": pred_norm,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -978,6 +1269,16 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Treat flat score_effort across the D ladder as a hard failure under --strict.",
     )
+    parser.add_argument(
+        "--blind-review",
+        action="store_true",
+        help="Generate an unlabeled, randomly shuffled Slice A..F packet (no D/Effort/form_id) for Comparative Judgment.",
+    )
+    parser.add_argument(
+        "--blind-key-out",
+        default="",
+        help="Optional JSON output path storing the hidden slice-to-D mapping when --blind-review is active.",
+    )
     args = parser.parse_args(argv)
 
     type_ids: list[str] = []
@@ -1003,6 +1304,28 @@ def main(argv: list[str] | None = None) -> int:
             "For question-generation changes, add `<!-- sample-types: <type_id> -->` "
             "to the PR body to auto-generate samples across a stratified D ladder.\n"
         )
+    elif args.blind_review:
+        salt = resolve_seed_salt(args.seed_salt, strict=True)
+        n_seeds = args.num_seeds if args.num_seeds > 0 else STRICT_NUM_SEEDS
+        explicit_diffs: tuple[int, ...] | None
+        if args.difficulties.strip():
+            explicit_diffs = tuple(
+                int(x.strip()) for x in re.split(r"[,\s]+", args.difficulties.strip()) if x.strip()
+            )
+        elif args.fixed_d:
+            explicit_diffs = DEFAULT_DIFFICULTIES
+        else:
+            explicit_diffs = None
+        if len(deduped) > MAX_TYPES:
+            deduped = deduped[:MAX_TYPES]
+        md, answer_key = build_blind_review_packet(
+            deduped,
+            seed_salt=salt,
+            num_seeds=n_seeds,
+            difficulties=explicit_diffs,
+        )
+        if args.blind_key_out:
+            Path(args.blind_key_out).write_text(json.dumps(answer_key, indent=2) + "\n", encoding="utf-8")
     else:
         salt = resolve_seed_salt(args.seed_salt, strict=args.strict)
         n_seeds = args.num_seeds if args.num_seeds > 0 else (STRICT_NUM_SEEDS if salt else len(DEFAULT_SEEDS))
@@ -1047,7 +1370,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         sys.stdout.write(md)
 
-    if args.strict and all_hard_issues:
+    if args.strict and not args.blind_review and all_hard_issues:
         sys.stderr.write("ci_pr_samples --strict FAILED with hard issues:\n")
         for issue in all_hard_issues:
             sys.stderr.write(f"  - {issue}\n")

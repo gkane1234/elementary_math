@@ -231,6 +231,24 @@ def _build_ci_samples_cmd(python_bin, ws_dir, sample_types, commit_sha="", *, se
     return cmd, uses_strict
 
 
+def _check_forbidden_effort_edits(ws_dir, base_ref="origin/main", allow_effort_edit=False):
+    """Return any modified question_engine/ml/effort*.py paths unless explicitly allowed."""
+    if allow_effort_edit:
+        return []
+    base = str(base_ref or "origin/main").strip()
+    rc, _, _ = _run(["git", "rev-parse", "--verify", base], ws_dir, timeout=15)
+    diff_range = f"{base}...HEAD" if rc == 0 else "HEAD~1..HEAD"
+    d_rc, out, _ = _run(["git", "diff", "--name-only", diff_range], ws_dir, timeout=30)
+    if d_rc != 0:
+        return []
+    forbidden = []
+    for raw in out.splitlines():
+        rel = raw.strip().replace("\\", "/")
+        if rel.startswith("question_engine/ml/effort") and rel.endswith(".py"):
+            forbidden.append(rel)
+    return forbidden
+
+
 def _write_improver_state(repo_root, state):
     """Atomically write live workflow telemetry to scripts/output/improver_state.json."""
     out_dir = Path(repo_root) / "scripts" / "output"
@@ -573,6 +591,10 @@ REVIEW_SCHEMA = {
         "bank_comparison": {"type": "string"},
         "criticisms": {"type": "array", "items": {"type": "string"}},
         "pr_summary": {"type": "string"},
+        "blind_rankings": {
+            "type": "object",
+            "additionalProperties": {"type": "array", "items": {"type": "string"}},
+        },
     },
     "required": [
         "verdict",

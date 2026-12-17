@@ -328,6 +328,18 @@ class NamedSelectionContext:
     names: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class PartitionContext:
+    """Partitioning n distinct members into labeled or unlabeled equal-size groups."""
+
+    context_id: str
+    member_plural: str
+    unlabeled_group_plural: str
+    reserve_group_singular: str
+    labeled_names: tuple[str, str, str]
+    verb_into: str
+
+
 SINGLE_GROUP_SELECTION_CONTEXTS: tuple[SingleGroupSelectionContext, ...] = (
     SingleGroupSelectionContext("reading_books", "A student", "a reading list of {n} books", "book", "books", "book combinations", "choose"),
     SingleGroupSelectionContext("pizza_toppings", "A customer", "a menu of {n} pizza toppings", "topping", "toppings", "topping combinations", "pick"),
@@ -354,6 +366,15 @@ NAMED_SELECTION_CONTEXTS: tuple[NamedSelectionContext, ...] = (
     NamedSelectionContext("squad_players", "starting unit", "players", "picked", ("Liam", "Noah", "Chloe", "Zoe")),
     NamedSelectionContext("board_finalists", "advisory board", "finalists", "selected", ("Nora", "Owen", "Tariq", "Grace")),
     NamedSelectionContext("crew_technicians", "inspection crew", "technicians", "assigned", ("Caleb", "Hannah", "Leo", "Sofia")),
+)
+
+PARTITION_CONTEXTS: tuple[PartitionContext, ...] = (
+    PartitionContext("players_teams", "players", "teams", "reserve squad", ("Team A", "Team B", "Team C"), "split into"),
+    PartitionContext("students_study_groups", "students", "study groups", "presentation group", ("Study Group 1", "Study Group 2", "Study Group 3"), "divided into"),
+    PartitionContext("researchers_lab_pods", "researchers", "lab pods", "review team", ("Pod A", "Pod B", "Pod C"), "organized into"),
+    PartitionContext("travelers_vans", "travelers", "vans", "shuttle group", ("Van 1", "Van 2", "Van 3"), "grouped into"),
+    PartitionContext("volunteers_project_squads", "volunteers", "project squads", "logistics crew", ("Project A", "Project B", "Project C"), "divided into"),
+    PartitionContext("designers_studios", "designers", "design studios", "lead panel", ("Studio 1", "Studio 2", "Studio 3"), "split into"),
 )
 
 

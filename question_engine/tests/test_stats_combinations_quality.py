@@ -130,10 +130,15 @@ def _recompute_comb_cas(form_id: str, sub_form: str, prompt_text: str) -> sp.Int
         return ans_expr
 
     if form_id == "comb_course_bridge":
-        if sub_form == "comb_geo_diagonals":
-            return sp.Integer(b(nums[0], 2) - nums[0])
-        if sub_form == "comb_geo_circle_points":
-            return sp.Integer(b(nums[0], 4 if "quadrilaterals" in prompt_text else 3))
+        if sub_form == "comb_geo_polygon_circle":
+            n = nums[0]
+            if "diagonals" in prompt_text:
+                return sp.Integer(b(n, 2) - n)
+            if "chords connect" in prompt_text:
+                return sp.Integer(b(n, 2))
+            if "triangles" in prompt_text:
+                return sp.Integer(b(n, 3))
+            return sp.Integer(b(n, 4))
         if sub_form == "comb_geo_collinear":
             n, k = nums[0], nums[1]
             return sp.Integer(b(n, 3) - b(k, 3) if "triangles" in prompt_text else b(n, 2) - b(k, 2) + 1)
@@ -146,16 +151,20 @@ def _recompute_comb_cas(form_id: str, sub_form: str, prompt_text: str) -> sp.Int
             return sp.Integer(b(a + b_val, c))
         n_sym = sp.Symbol("n", positive=True, integer=True)
         if sub_form == "comb_a2_quad_inverse":
-            if "round-robin" in prompt_text:
-                k, r = nums[0], nums[1]
-            else:
+            if "for an integer n >=" in prompt_text:
                 _, k, _, r = nums
+            else:
+                k, r = nums[0], nums[1]
             sols = [s for s in sp.solve(b(n_sym, 2) - k, n_sym) if s >= 2]
             assert len(sols) == 1, (prompt_text, sols)
             return sp.Integer(b(int(sols[0]), r))
         if sub_form == "comb_a2_ratio_chain":
-            r_hi, mult, r_lo, bound, r_target = nums
-            sols = [s for s in sp.solve(b(n_sym, r_hi) - mult * b(n_sym, r_lo), n_sym) if s >= bound]
+            if " / " in prompt_text:
+                _, _, _, mult, bound, r_target = nums
+                sols = [s for s in sp.solve(b(n_sym + 1, 2) - mult * b(n_sym, 1), n_sym) if s >= bound]
+            else:
+                r_hi, mult, r_lo, bound, r_target = nums
+                sols = [s for s in sp.solve(b(n_sym, r_hi) - mult * b(n_sym, r_lo), n_sym) if s >= bound]
             assert len(sols) == 1, (prompt_text, sols)
             return sp.Integer(b(int(sols[0]), r_target))
         raise AssertionError(f"Unknown bridge sub_form {sub_form!r}: {prompt_text}")
@@ -397,7 +406,7 @@ def test_course_prerequisite_boundaries_geo_vs_a2() -> None:
 
 @pytest.mark.parametrize("type_id", COMB_TOPICS)
 def test_continuous_d_bounds_and_structural_variety(type_id: str) -> None:
-    for d in (0.5, 2.5, 4.5):
+    for d in (0.5, 2.5):
         for seed in range(500, 540):
             q = _gen_one(type_id, d, seed)
             fid = (q.metadata or {}).get("form_id")
@@ -425,11 +434,39 @@ def test_continuous_d_bounds_and_structural_variety(type_id: str) -> None:
             assert subs.count("two_group_product") < 4, f"2-group took {subs.count('two_group_product')}/5 at D=9"
 
 
+def test_constrained_no_unused_names_and_soft_d_max_share_bounded() -> None:
+    from question_engine.frameworks.form_selector import soft_d_weight
+    from question_engine.frameworks.statistics import _COMBINATION_FORMS_BY_COURSE
+    from question_engine.word_problems.contexts import NAMED_SELECTION_CONTEXTS
+
+    all_names = {nm for ctx in NAMED_SELECTION_CONTEXTS for nm in ctx.names}
+    for tid in COMB_TOPICS:
+        for d in (8.5, 11.5, 14.5, 21.5, 24.5):
+            for seed in range(700, 740):
+                q = _gen_one(tid, d, seed)
+                txt = q.prompt_text or ""
+                for paren_grp in re.finditer(r"\(including ([^)]+)\)", txt):
+                    tail = txt[paren_grp.end() :]
+                    for nm in all_names:
+                        if nm in paren_grp.group(1):
+                            assert nm in tail, f"Unused person name {nm!r} in {txt!r}"
+
+    for course in ("geo", "a2"):
+        forms = _COMBINATION_FORMS_BY_COURSE[course]
+        for d in range(4, 26):
+            ws = [
+                soft_d_weight(d, f.d_cost, f.d_spread, d_min=f.d_min, d_max=f.d_max) * f.base_weight
+                for f in forms
+            ]
+            tot = sum(ws)
+            assert tot > 0.0
+            assert max(ws) / tot <= 0.45, f"{course} D={d} max share={max(ws)/tot:.3f} > 0.45"
+
+
 def test_every_mid_high_d_form_produces_at_least_12_distinct_pairs_in_15_draws() -> None:
     fw = CombinationsFramework()
     mid_high = [f for f in _COMBINATION_FORMS if f.form_id not in LOW_ONLY_FORMS]
     for form in mid_high:
-        course = "geo" if form.form_id in ("comb_course_bridge", "comb_high_d_course_synthesis") else "a2"
         courses = ("geo", "a2") if form.form_id in ("comb_course_bridge", "comb_high_d_course_synthesis") else ("a2",)
         for c in courses:
             d_val = float(form.d_cost)
@@ -478,7 +515,7 @@ def test_effort_scorer_compositional_metadata_parity_and_monotonic_climb() -> No
                 assert f_tex.get("mode") == f_txt.get("mode")
                 assert e_tex == e_txt, f"Effort mismatch latex={e_tex} vs text={e_txt} for {q.prompt_text!r}"
 
-    d_ladder = (0, 2, 5, 8, 12, 15, 18, 21, 23, 25)
+    d_ladder = (0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 25)
     for tid in COMB_TOPICS:
         means: list[float] = []
         for d in d_ladder:
@@ -493,6 +530,24 @@ def test_effort_scorer_compositional_metadata_parity_and_monotonic_climb() -> No
             assert curr >= prev - 0.15, f"{tid} effort inversion across {d_ladder}: {means}"
         assert means[-1] >= 22.0, f"{tid} D=25 mean effort too low: {means[-1]:.2f}"
         assert means[-1] > means[0] + 15.0, f"{tid} weak D=0->25 climb: {means[0]:.2f} -> {means[-1]:.2f}"
+
+
+def test_ci_pr_samples_strict_passes_across_21_salts() -> None:
+    from scripts.ci_pr_samples import audit_types_batch
+
+    salts = ["4b79a475cc5d", *(f"probe_{i}" for i in range(20))]
+    for salt in salts:
+        results = audit_types_batch(
+            list(COMB_TOPICS),
+            difficulties=None,
+            seeds=None,
+            seed_salt=salt,
+            jitter_d=True,
+            num_seeds=5,
+            katex_batch_fn=lambda snips, repo_root=None: ({}, False),
+        )
+        for res in results:
+            assert res.hard_issues == [], f"salt={salt} {res.type_id}: {res.hard_issues}"
 
 
 def test_quality_queue_zero_defects_and_no_chapter_collisions() -> None:

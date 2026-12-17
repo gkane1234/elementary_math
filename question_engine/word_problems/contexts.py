@@ -289,6 +289,95 @@ TWO_GROUP_CONTEXTS: tuple[TwoGroupContext, ...] = (
 )
 
 
+@dataclass(frozen=True)
+class SingleGroupSelectionContext:
+    """Unordered selection of r items from a single pool of n distinct items."""
+
+    context_id: str
+    actor: str
+    pool_phrase: str       # e.g. "a reading list of {n} books"
+    item_singular: str
+    item_plural: str
+    selection_noun: str    # e.g. "book selections"
+    verb: str              # e.g. "choose", "select", "pick"
+
+
+@dataclass(frozen=True)
+class ThreeGroupContext:
+    """Simultaneous unordered selection across three distinct categories."""
+
+    context_id: str
+    group_noun: str
+    a_singular: str
+    a_plural: str
+    b_singular: str
+    b_plural: str
+    c_singular: str
+    c_plural: str
+    verb_choose: str
+
+
+@dataclass(frozen=True)
+class NamedSelectionContext:
+    """Unordered selection from a named pool of people/items with inclusion/exclusion constraints."""
+
+    context_id: str
+    group_noun: str        # e.g. "committee", "panel", "task force"
+    member_plural: str     # e.g. "applicants", "members", "finalists"
+    verb_choose: str       # e.g. "chosen", "selected", "picked"
+    names: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class PartitionContext:
+    """Partitioning n distinct members into labeled or unlabeled equal-size groups."""
+
+    context_id: str
+    member_plural: str
+    unlabeled_group_plural: str
+    reserve_group_singular: str
+    labeled_names: tuple[str, str, str]
+    verb_into: str
+
+
+SINGLE_GROUP_SELECTION_CONTEXTS: tuple[SingleGroupSelectionContext, ...] = (
+    SingleGroupSelectionContext("reading_books", "A student", "a reading list of {n} books", "book", "books", "book combinations", "choose"),
+    SingleGroupSelectionContext("pizza_toppings", "A customer", "a menu of {n} pizza toppings", "topping", "toppings", "topping combinations", "pick"),
+    SingleGroupSelectionContext("club_volunteers", "A coordinator", "a roster of {n} volunteers", "volunteer", "volunteers", "volunteer groups", "select"),
+    SingleGroupSelectionContext("playlist_songs", "A DJ", "a catalog of {n} songs", "song", "songs", "song sets", "select"),
+    SingleGroupSelectionContext("electives_catalog", "An advisor", "a list of {n} elective courses", "elective", "electives", "course combinations", "choose"),
+    SingleGroupSelectionContext("exhibit_paintings", "A curator", "a collection of {n} paintings", "painting", "paintings", "gallery exhibits", "select"),
+    SingleGroupSelectionContext("ice_cream_flavors", "A diner", "a case of {n} ice cream flavors", "flavor", "flavors", "flavor combinations", "pick"),
+    SingleGroupSelectionContext("research_topics", "A lab partner", "a list of {n} experiment topics", "topic", "topics", "topic sets", "choose"),
+)
+
+THREE_GROUP_CONTEXTS: tuple[ThreeGroupContext, ...] = (
+    ThreeGroupContext("banquet_courses", "tasting menu", "appetizer", "appetizers", "entree", "entrees", "dessert", "desserts", "selected"),
+    ThreeGroupContext("council_grades", "planning committee", "sophomore", "sophomores", "junior", "juniors", "senior", "seniors", "chosen"),
+    ThreeGroupContext("orchestra_sections", "chamber ensemble", "violinist", "violinists", "cellist", "cellists", "flutist", "flutists", "selected"),
+    ThreeGroupContext("library_genres", "book bundle", "mystery", "mysteries", "biography", "biographies", "science book", "science books", "picked"),
+    ThreeGroupContext("conference_tracks", "review board", "architect", "architects", "analyst", "analysts", "designer", "designers", "chosen"),
+    ThreeGroupContext("garden_plants", "bouquet", "rose variety", "rose varieties", "tulip variety", "tulip varieties", "lily variety", "lily varieties", "selected"),
+)
+
+NAMED_SELECTION_CONTEXTS: tuple[NamedSelectionContext, ...] = (
+    NamedSelectionContext("council_members", "committee", "members", "chosen", ("Alex", "Jordan", "Maya", "Devon")),
+    NamedSelectionContext("panel_applicants", "panel", "applicants", "selected", ("Elena", "Marcus", "Priya", "Sam")),
+    NamedSelectionContext("squad_players", "starting unit", "players", "picked", ("Liam", "Noah", "Chloe", "Zoe")),
+    NamedSelectionContext("board_finalists", "advisory board", "finalists", "selected", ("Nora", "Owen", "Tariq", "Grace")),
+    NamedSelectionContext("crew_technicians", "inspection crew", "technicians", "assigned", ("Caleb", "Hannah", "Leo", "Sofia")),
+)
+
+PARTITION_CONTEXTS: tuple[PartitionContext, ...] = (
+    PartitionContext("players_teams", "players", "teams", "reserve squad", ("Team A", "Team B", "Team C"), "split into"),
+    PartitionContext("students_study_groups", "students", "study groups", "presentation group", ("Study Group 1", "Study Group 2", "Study Group 3"), "divided into"),
+    PartitionContext("researchers_lab_pods", "researchers", "lab pods", "review team", ("Pod A", "Pod B", "Pod C"), "organized into"),
+    PartitionContext("travelers_vans", "travelers", "vans", "shuttle group", ("Van 1", "Van 2", "Van 3"), "grouped into"),
+    PartitionContext("volunteers_project_squads", "volunteers", "project squads", "logistics crew", ("Project A", "Project B", "Project C"), "divided into"),
+    PartitionContext("designers_studios", "designers", "design studios", "lead panel", ("Studio 1", "Studio 2", "Studio 3"), "split into"),
+)
+
+
 def pick_context(
     pool: Sequence[Any],
     rng: random.Random,

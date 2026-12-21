@@ -201,7 +201,18 @@ def _generate_for_type(type_id: str, settings: dict[str, Any]) -> list[Question]
     prior_random = random.getstate() if resolved.get("seed") is not None else None
     apply_batch_seed(resolved, int(resolved.get("_batch_index") or 0))
     try:
-        questions = question_type.generate(resolved)
+        if resolved.get("use_archetype_engine"):
+            from question_engine.archetypes import (
+                generate_for_topic_from_archetypes,
+                has_archetypes_for_topic,
+            )
+
+            if has_archetypes_for_topic(type_id):
+                questions = generate_for_topic_from_archetypes(type_id, resolved)
+            else:
+                questions = question_type.generate(resolved)
+        else:
+            questions = question_type.generate(resolved)
     finally:
         if prior_random is not None:
             random.setstate(prior_random)

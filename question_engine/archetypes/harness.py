@@ -1,24 +1,24 @@
-"""Deterministic micro-harness for QuestionArchetypes and Topic/Course-Lens coverage.
+"""Deterministic micro-harness for Challenge-Graph v2 archetypes and 5-region TopicSpecs.
 
-Provides automated, repeatable checks that run *without* an LLM so both the
-Architect (catalog/taxonomy design) and the atomic Coder (per-archetype
-implementation) are verified before review:
+Provides automated, repeatable checks that run *without* an LLM:
 
 1. :func:`audit_archetype`:
    - Isolated deterministic seeding (immune to global ``random``).
+   - ChallengeGraph integrity (non-empty nodes, positive weights, valid edges).
+   - Exact additive identity ``s_total == concept + computation + cross_coupling``.
    - LaTeX brace/delimiter/control-char sanity on prompts & answers.
-   - Pool breadth (distinct prompts across draws, catching singleton traps).
-   - Monotonic ``intrinsic.c_num`` scaling from ``c_num_range[0]`` to ``c_num_range[1]``.
+   - Pool breadth (distinct prompts across draws).
+   - Monotonic intensity scaling (``low < high`` for computation subscore and ``S``).
+   - Expertise chunking decay: ``S(q; l0) > S(q; l0 + 1) > S(q; l0 + 2)``.
    - Per-modifier compatibility & optional CAS/SymPy oracle verification.
-2. :func:`audit_topic_coverage`:
-   - Full ``D = 0..25`` candidate coverage under the topic's CourseLens.
-   - Strict prerequisite / ``max_c_num`` ceiling enforcement.
-   - Monotonic projected difficulty climb across the D ladder.
-   - Same-D batch uniqueness and structural spread.
-3. :func:`audit_course_lens_separation`:
-   - Verifies that an identical course-agnostic instance projects strictly
-     harder in an earlier course (e.g. Algebra 1) than in a later course
-     (e.g. Algebra 2 or Precalculus).
+2. :func:`audit_topic_regions`:
+   - Active 5-region sampling across ``easy``, ``medium``, and ``hard``.
+   - Strict raw-``S`` cutoff compliance and zero excluded-skill/modifier leaks.
+   - 100% batch prompt uniqueness and strict cross-region ordering.
+3. :func:`audit_cross_topic_region_shift`:
+   - Verifies an identical low-intensity instance drops from ``easy`` (earlier topic)
+     to ``too_easy`` (later topic), and a later topic's ``hard`` item classifies as
+     ``too_hard`` or ``excluded`` in the earlier topic.
 """
 
 from __future__ import annotations
@@ -30,12 +30,17 @@ import re
 from typing import Any
 
 from .schema import (
+    ACTIVE_REGIONS,
     GLOBAL_ARCHETYPE_REGISTRY,
+    ActiveRegion,
     ArchetypeRegistry,
+    ChallengeEdge,
+    ChallengeGraph,
+    ChallengeNode,
     QuestionArchetype,
     QuestionInstance,
-    enumerate_topic_candidates,
     generate_for_topic_from_archetypes,
+    score_challenge_graph,
 )
 
 _CTRL_RE = re.compile(r"[\t\x08\x0c\r]")
@@ -74,25 +79,65 @@ def validate_latex_basic(tex: str) -> str | None:
     return None
 
 
+def _validate_graph(graph: ChallengeGraph) -> str | None:
+    if not graph.nodes:
+        return "empty ChallengeGraph.nodes"
+    ids: set[str] = set()
+    for n in graph.nodes:
+        if n.node_id in ids:
+            return f"duplicate node_id {n.node_id!r}"
+        ids.add(n.node_id)
+        if n.weight <= 0.0:
+            return f"non-positive weight {n.weight} on {n.node_id!r}"
+    for e in graph.edges:
+        if e.u not in ids or e.v not in ids:
+            return f"edge references missing node: {e}"
+        if e.rho <= 0.0:
+            return f"non-positive edge rho on {e}"
+    return None
+
+
+def _graph_from_dict(data: dict[str, Any]) -> ChallengeGraph:
+    nodes = tuple(
+        ChallengeNode(
+            node_id=str(n["node_id"]),
+            kind=n["kind"],
+            skill=str(n["skill"]),
+            weight=float(n["weight"]),
+            intro_stage=int(n["intro_stage"]),
+            step_index=int(n.get("step_index", 0)),
+        )
+        for n in data.get("nodes", ())
+    )
+    edges = tuple(
+        ChallengeEdge(u=str(e["u"]), v=str(e["v"]), rho=float(e["rho"]))
+        for e in data.get("edges", ())
+    )
+    return ChallengeGraph(nodes=nodes, edges=edges)
+
+
 @dataclass
 class ArchetypeAuditResult:
     archetype_id: str
     passed: bool
     unique_prompts: int
     total_draws: int
-    low_c_num_mean: float
-    high_c_num_mean: float
+    low_s_mean: float
+    high_s_mean: float
+    low_comp_mean: float
+    high_comp_mean: float
     modifiers_tested: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
 
 @dataclass
-class TopicCoverageAuditResult:
+class TopicRegionAuditResult:
     type_id: str
-    course_lens: str
+    learner_stage: int
+    cutoffs: tuple[float, float, float, float]
     passed: bool
     archetype_count: int
-    d_ladder_means: dict[int, float] = field(default_factory=dict)
+    region_ranges: dict[str, tuple[float, float]] = field(default_factory=dict)
     seen_archetypes: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
@@ -102,11 +147,11 @@ def audit_archetype(
     *,
     verify_fn: Callable[[QuestionInstance], None] | None = None,
     registry: ArchetypeRegistry = GLOBAL_ARCHETYPE_REGISTRY,
-    num_draws: int = 20,
+    num_draws: int = 18,
     min_unique: int = 12,
     test_modifiers: bool = True,
 ) -> ArchetypeAuditResult:
-    """Run the deterministic micro-harness on a single QuestionArchetype."""
+    """Run the deterministic Challenge-Graph v2 micro-harness on one QuestionArchetype."""
     errors: list[str] = []
     if arch.generator_fn is None:
         return ArchetypeAuditResult(
@@ -114,45 +159,65 @@ def audit_archetype(
             passed=False,
             unique_prompts=0,
             total_draws=0,
-            low_c_num_mean=0.0,
-            high_c_num_mean=0.0,
+            low_s_mean=0.0,
+            high_s_mean=0.0,
+            low_comp_mean=0.0,
+            high_comp_mean=0.0,
             errors=["generator_fn is None"],
         )
 
-    lo_num, hi_num = arch.c_num_range
-    mid_num = 0.5 * (lo_num + hi_num)
-
     # 1. Deterministic seeding isolated from global random.
     random.seed(1111)
-    inst_a = arch.generator_fn(mid_num, frozenset(), random.Random(4242), {})
+    inst_a = arch.generator_fn(0.5, frozenset(), random.Random(4242), {})
     random.seed(999999)
     _ = [random.random() for _ in range(17)]
-    inst_b = arch.generator_fn(mid_num, frozenset(), random.Random(4242), {})
+    inst_b = arch.generator_fn(0.5, frozenset(), random.Random(4242), {})
     if (
         inst_a.prompt_latex != inst_b.prompt_latex
         or inst_a.answer_latex != inst_b.answer_latex
-        or inst_a.intrinsic != inst_b.intrinsic
+        or inst_a.graph != inst_b.graph
     ):
         errors.append("non-deterministic output for identical RNG seed")
 
-    # 2. Sweep low, mid, and high c_num targets for breadth, LaTeX, CAS, and monotonicity.
-    low_vals: list[float] = []
-    high_vals: list[float] = []
+    # 2. Chunking decay check on a concrete trace: S(q; l0) > S(q; l0+1) > S(q; l0+2).
+    l0 = inst_a.graph.standalone_stage
+    s0 = score_challenge_graph(inst_a.graph, learner_stage=l0).s_total
+    s1 = score_challenge_graph(inst_a.graph, learner_stage=l0 + 1).s_total
+    s2 = score_challenge_graph(inst_a.graph, learner_stage=l0 + 2).s_total
+    if not (s0 > s1 > s2):
+        errors.append(f"chunking decay violated: S(l={l0})={s0}, S(l={l0+1})={s1}, S(l={l0+2})={s2}")
+
+    # 3. Sweep low (0.0), mid (0.5), and high (1.0) intensities.
+    low_s: list[float] = []
+    high_s: list[float] = []
+    low_comp: list[float] = []
+    high_comp: list[float] = []
     prompts: set[str] = set()
     for idx in range(num_draws):
         if idx < num_draws // 3:
-            target = lo_num
-            bucket = low_vals
+            intensity = 0.0
+            s_bucket, c_bucket = low_s, low_comp
         elif idx >= (2 * num_draws) // 3:
-            target = hi_num
-            bucket = high_vals
+            intensity = 1.0
+            s_bucket, c_bucket = high_s, high_comp
         else:
-            target = mid_num
-            bucket = None
-        inst = arch.generator_fn(target, frozenset(), random.Random(1000 + idx), {})
+            intensity = 0.5
+            s_bucket, c_bucket = None, None
+        inst = arch.generator_fn(intensity, frozenset(), random.Random(1000 + idx), {})
         prompts.add(inst.prompt_latex)
-        if bucket is not None:
-            bucket.append(float(inst.intrinsic.c_num))
+
+        g_err = _validate_graph(inst.graph)
+        if g_err:
+            errors.append(f"graph invalid at draw {idx}: {g_err}")
+            continue
+        bd = score_challenge_graph(inst.graph)
+        add_err = abs(bd.s_total - (bd.concept_subscore + bd.computation_subscore + bd.cross_coupling_subscore))
+        if add_err > 1e-6:
+            errors.append(f"additive identity broken at draw {idx}: err={add_err}")
+        if s_bucket is not None and c_bucket is not None:
+            s_bucket.append(bd.s_total)
+            c_bucket.append(bd.computation_subscore)
+
         if not inst.prompt_text.strip():
             errors.append(f"empty prompt_text at draw {idx}")
         if "\\" in inst.prompt_text:
@@ -161,10 +226,6 @@ def audit_archetype(
             err = validate_latex_basic(tex)
             if err:
                 errors.append(f"{label} invalid at draw {idx}: {err}")
-        if abs(float(inst.intrinsic.c_core) - float(arch.c_core)) > 1e-6:
-            errors.append(
-                f"c_core mismatch: instance={inst.intrinsic.c_core} vs arch={arch.c_core}"
-            )
         if verify_fn is not None:
             try:
                 verify_fn(inst)
@@ -174,14 +235,19 @@ def audit_archetype(
     if len(prompts) < min_unique:
         errors.append(f"narrow pool: only {len(prompts)}/{num_draws} unique prompts (< {min_unique})")
 
-    low_mean = sum(low_vals) / max(1, len(low_vals))
-    high_mean = sum(high_vals) / max(1, len(high_vals))
-    if hi_num > lo_num + 0.5 and high_mean <= low_mean + 0.25:
-        errors.append(
-            f"flat c_num scaling: low_mean={low_mean:.2f} vs high_mean={high_mean:.2f}"
-        )
+    low_s_mean = sum(low_s) / max(1, len(low_s))
+    high_s_mean = sum(high_s) / max(1, len(high_s))
+    low_comp_mean = sum(low_comp) / max(1, len(low_comp))
+    high_comp_mean = sum(high_comp) / max(1, len(high_comp))
 
-    # 3. Test every compatible modifier individually.
+    if high_comp_mean <= low_comp_mean + 0.15:
+        errors.append(
+            f"flat computation scaling: low_comp={low_comp_mean:.2f} vs high_comp={high_comp_mean:.2f}"
+        )
+    if high_s_mean <= low_s_mean + 0.25:
+        errors.append(f"flat S scaling: low_S={low_s_mean:.2f} vs high_S={high_s_mean:.2f}")
+
+    # 4. Test every compatible modifier individually.
     mods_tested: list[str] = []
     if test_modifiers:
         for mid in sorted(arch.compatible_modifiers):
@@ -190,11 +256,12 @@ def audit_archetype(
                 continue
             mods_tested.append(mid)
             for s_idx in range(3):
-                inst = arch.generator_fn(mid_num, frozenset({mid}), random.Random(5000 + s_idx), {})
+                inst = arch.generator_fn(0.5, frozenset({mid}), random.Random(5000 + s_idx), {})
                 if mid not in inst.modifiers:
                     errors.append(f"modifier {mid!r} requested but omitted from inst.modifiers")
-                if inst.intrinsic.c_extra <= 0.0:
-                    errors.append(f"modifier {mid!r} did not contribute positive c_extra")
+                g_err = _validate_graph(inst.graph)
+                if g_err:
+                    errors.append(f"graph invalid with modifier {mid}: {g_err}")
                 for label, tex in (("prompt_latex", inst.prompt_latex), ("answer_latex", inst.answer_latex)):
                     err = validate_latex_basic(tex)
                     if err:
@@ -212,134 +279,199 @@ def audit_archetype(
         passed=len(errors) == 0,
         unique_prompts=len(prompts),
         total_draws=num_draws,
-        low_c_num_mean=round(low_mean, 2),
-        high_c_num_mean=round(high_mean, 2),
+        low_s_mean=round(low_s_mean, 2),
+        high_s_mean=round(high_s_mean, 2),
+        low_comp_mean=round(low_comp_mean, 2),
+        high_comp_mean=round(high_comp_mean, 2),
         modifiers_tested=mods_tested,
         errors=errors,
     )
 
 
-def audit_topic_coverage(
+def audit_topic_regions(
     type_id: str,
     *,
     registry: ArchetypeRegistry = GLOBAL_ARCHETYPE_REGISTRY,
-    d_ladder: Sequence[int] = (0, 5, 10, 15, 20, 25),
-    draws_per_d: int = 5,
+    draws_per_region: int = 5,
+    regions: Sequence[ActiveRegion] = ACTIVE_REGIONS,
     verify_fn: Callable[[QuestionInstance], None] | None = None,
-) -> TopicCoverageAuditResult:
-    """Verify full D=0..25 coverage, course ceilings, and monotonic climb for ``type_id``."""
+) -> TopicRegionAuditResult:
+    """Verify strict 5-region cutoff compliance, uniqueness, and band separation."""
     errors: list[str] = []
-    view = registry.get_topic_view(type_id)
-    lens = view.effective_lens(registry.get_lens(view.course_lens_id))
+    spec = registry.get_topic_spec(type_id)
     archs = registry.archetypes_for_topic(type_id)
     if not archs:
-        return TopicCoverageAuditResult(
+        return TopicRegionAuditResult(
             type_id=type_id,
-            course_lens=lens.lens_id,
+            learner_stage=spec.learner_stage,
+            cutoffs=spec.cutoffs,
             passed=False,
             archetype_count=0,
             errors=[f"no archetypes tagged for {type_id!r}"],
         )
 
-    # 1. Every integer D in 0..25 must have >=1 candidate.
-    for d_int in range(26):
-        cands = enumerate_topic_candidates(type_id, float(d_int), registry=registry)
-        if not cands:
-            errors.append(f"dead difficulty band: D={d_int} has 0 eligible candidates")
-
-    # 2. Sample batches across d_ladder and verify ceilings, uniqueness, and climb.
-    d_means: dict[int, float] = {}
+    region_ranges: dict[str, tuple[float, float]] = {}
     seen_archs: set[str] = set()
-    for d_val in d_ladder:
-        qs = generate_for_topic_from_archetypes(
-            type_id,
-            {
-                "difficulty": d_val,
-                "count": draws_per_d,
-                "seed": 7000 + int(d_val) * 31,
-                "include_answer_key": True,
-            },
-            registry=registry,
-        )
-        if len(qs) != draws_per_d:
-            errors.append(f"D={d_val}: expected {draws_per_d} questions, got {len(qs)}")
-            continue
-        unique_p = {q.prompt_latex for q in qs}
-        if len(unique_p) < draws_per_d:
-            errors.append(f"D={d_val}: duplicate prompts in batch ({len(unique_p)}/{draws_per_d})")
 
-        proj_vals: list[float] = []
+    for r_idx, reg in enumerate(regions):
+        try:
+            qs = generate_for_topic_from_archetypes(
+                type_id,
+                {
+                    "region": reg,
+                    "count": draws_per_region,
+                    "seed": 7000 + r_idx * 97,
+                    "include_answer_key": True,
+                },
+                registry=registry,
+            )
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"region={reg}: failed to generate ({exc})")
+            continue
+
+        if len(qs) != draws_per_region:
+            errors.append(f"region={reg}: expected {draws_per_region} questions, got {len(qs)}")
+            continue
+
+        unique_p = {q.prompt_latex for q in qs}
+        if len(unique_p) < draws_per_region:
+            errors.append(
+                f"region={reg}: duplicate prompts in batch ({len(unique_p)}/{draws_per_region})"
+            )
+
+        s_vals: list[float] = []
         for q in qs:
             meta = q.metadata or {}
-            seen_archs.add(str(meta.get("archetype_id") or ""))
-            intr = meta.get("intrinsic_difficulty") or {}
-            c_num = float(intr.get("c_num", 0.0))
-            if c_num > lens.max_c_num + 0.75:
-                errors.append(
-                    f"D={d_val}: c_num={c_num:.2f} exceeded lens max_c_num={lens.max_c_num}"
-                )
+            if meta.get("engine") != "challenge_graph_v2":
+                errors.append(f"region={reg}: unexpected engine {meta.get('engine')!r}")
+            if meta.get("region") != reg:
+                errors.append(f"region={reg}: meta.region={meta.get('region')!r}")
+            aid = str(meta.get("archetype_id") or "")
+            seen_archs.add(aid)
+
+            s = float(meta.get("s_difficulty", 0.0))
+            s_vals.append(s)
+            c1, c2, c3, c4 = spec.effective_cutoffs(aid)
+            if reg == "easy" and not (c1 - 1e-6 <= s < c2 - 1e-6):
+                errors.append(f"region=easy out of [{c1}, {c2}): S={s} ({aid})")
+            elif reg == "medium" and not (c2 - 1e-6 <= s < c3 - 1e-6):
+                errors.append(f"region=medium out of [{c2}, {c3}): S={s} ({aid})")
+            elif reg == "hard" and not (c3 - 1e-6 <= s <= c4 + 1e-6):
+                errors.append(f"region=hard out of [{c3}, {c4}]: S={s} ({aid})")
+
             skills = set(meta.get("skills_used") or [])
-            forbidden_hit = skills & set(lens.forbidden_skills)
-            if forbidden_hit:
+            excl_hit = skills & set(spec.excluded_skills)
+            if excl_hit:
+                errors.append(f"region={reg}: excluded skills {sorted(excl_hit)} leaked into {type_id}")
+            mods = set(meta.get("modifiers") or [])
+            mod_hit = mods & set(spec.excluded_modifiers)
+            if mod_hit:
+                errors.append(f"region={reg}: excluded modifiers {sorted(mod_hit)} leaked into {type_id}")
+            if spec.max_computation is not None and float(meta.get("computation_subscore", 0.0)) > spec.max_computation + 1e-6:
                 errors.append(
-                    f"D={d_val}: forbidden skills {sorted(forbidden_hit)} leaked into {type_id}"
+                    f"region={reg}: computation_subscore {meta.get('computation_subscore')} > max {spec.max_computation}"
                 )
-            proj_vals.append(float(meta.get("topic_projected_d", 0.0)))
+
             for label, tex in (("prompt_latex", q.prompt_latex), ("answer_latex", q.answer_latex or "")):
                 err = validate_latex_basic(tex)
                 if err:
-                    errors.append(f"D={d_val} {label} invalid: {err}")
-        d_means[int(d_val)] = round(sum(proj_vals) / max(1, len(proj_vals)), 2)
+                    errors.append(f"region={reg} {label} invalid: {err}")
 
-    ladder_vals = [d_means[int(d)] for d in d_ladder if int(d) in d_means]
-    if len(ladder_vals) >= 2:
-        if ladder_vals[-1] <= ladder_vals[0] + 4.0:
+        if s_vals:
+            region_ranges[reg] = (round(min(s_vals), 2), round(max(s_vals), 2))
+
+    if "easy" in region_ranges and "medium" in region_ranges:
+        if region_ranges["easy"][1] >= region_ranges["medium"][0]:
             errors.append(
-                f"weak D climb: D={d_ladder[0]} ({ladder_vals[0]}) -> D={d_ladder[-1]} ({ladder_vals[-1]})"
+                f"easy/medium overlap: easy={region_ranges['easy']} vs medium={region_ranges['medium']}"
             )
-        for idx in range(len(ladder_vals) - 1):
-            if ladder_vals[idx + 1] < ladder_vals[idx] - 1.5:
-                errors.append(
-                    f"difficulty inversion: D={d_ladder[idx]} ({ladder_vals[idx]}) > "
-                    f"D={d_ladder[idx + 1]} ({ladder_vals[idx + 1]})"
-                )
+    if "medium" in region_ranges and "hard" in region_ranges:
+        if region_ranges["medium"][1] >= region_ranges["hard"][0]:
+            errors.append(
+                f"medium/hard overlap: medium={region_ranges['medium']} vs hard={region_ranges['hard']}"
+            )
 
-    return TopicCoverageAuditResult(
+    return TopicRegionAuditResult(
         type_id=type_id,
-        course_lens=lens.lens_id,
+        learner_stage=spec.learner_stage,
+        cutoffs=spec.cutoffs,
         passed=len(errors) == 0,
         archetype_count=len(archs),
-        d_ladder_means=d_means,
+        region_ranges=region_ranges,
         seen_archetypes=sorted(seen_archs),
         errors=errors,
     )
 
 
-def audit_course_lens_separation(
-    easier_course_lens_id: str,
-    harder_course_lens_id: str,
+def audit_cross_topic_region_shift(
+    early_topic_id: str,
+    late_topic_id: str,
     *,
     archetype_id: str,
-    c_num: float = 2.0,
-    modifiers: frozenset[str] = frozenset(),
     registry: ArchetypeRegistry = GLOBAL_ARCHETYPE_REGISTRY,
 ) -> dict[str, Any]:
-    """Verify an identical QuestionInstance projects higher D in the earlier course."""
+    """Verify cross-topic 5-region shifting between an earlier and later course topic."""
+    early_spec = registry.get_topic_spec(early_topic_id)
+    late_spec = registry.get_topic_spec(late_topic_id)
     arch = registry.get_archetype(archetype_id)
     assert arch.generator_fn is not None
-    inst = arch.generator_fn(c_num, modifiers, random.Random(31415), {})
-    lens_early = registry.get_lens(easier_course_lens_id)
-    lens_late = registry.get_lens(harder_course_lens_id)
-    d_early = lens_early.project_raw(inst.intrinsic)
-    d_late = lens_late.project_raw(inst.intrinsic)
+
+    # 1. Baseline low-intensity instance: S(early) > S(late), easy in early -> too_easy in late.
+    base_inst = arch.generator_fn(0.0, frozenset(), random.Random(31415), {})
+    bd_early = score_challenge_graph(base_inst.graph, learner_stage=early_spec.learner_stage)
+    bd_late = score_challenge_graph(base_inst.graph, learner_stage=late_spec.learner_stage)
+    reg_base_early = early_spec.classify_instance(base_inst, bd_early)
+    reg_base_late = late_spec.classify_instance(base_inst, bd_late)
+
+    # 2. Sample hard questions from late_topic_id and classify them under early_spec.
+    late_hard_qs = generate_for_topic_from_archetypes(
+        late_topic_id,
+        {"region": "hard", "count": 5, "seed": 8801, "include_answer_key": True},
+        registry=registry,
+    )
+    late_hard_in_early: list[dict[str, Any]] = []
+    all_hard_blocked_or_too_hard = True
+    for q in late_hard_qs:
+        meta = q.metadata or {}
+        graph = _graph_from_dict(meta["challenge_graph"])
+        inst = QuestionInstance(
+            archetype_id=str(meta["archetype_id"]),
+            prompt_latex=q.prompt_latex,
+            prompt_text=q.prompt_text,
+            answer_latex=q.answer_latex or "",
+            graph=graph,
+            modifiers=tuple(meta.get("modifiers") or ()),
+            knobs=meta.get("knobs") or {},
+            sub_form=str(meta.get("sub_form") or ""),
+            context_id=str(meta.get("context_id") or ""),
+        )
+        bd_e = score_challenge_graph(graph, learner_stage=early_spec.learner_stage)
+        reg_e = early_spec.classify_instance(inst, bd_e)
+        late_hard_in_early.append({
+            "archetype_id": inst.archetype_id,
+            "prompt_latex": inst.prompt_latex,
+            "s_late": meta["s_difficulty"],
+            "s_early": bd_e.s_total,
+            "region_early": reg_e,
+        })
+        if reg_e not in ("too_hard", "excluded"):
+            all_hard_blocked_or_too_hard = False
+
+    passed = (
+        bd_early.s_total > bd_late.s_total
+        and reg_base_early == "easy"
+        and reg_base_late == "too_easy"
+        and all_hard_blocked_or_too_hard
+    )
     return {
+        "early_topic": early_topic_id,
+        "late_topic": late_topic_id,
         "archetype_id": archetype_id,
-        "prompt_latex": inst.prompt_latex,
-        "intrinsic": inst.intrinsic.to_dict(),
-        "early_lens": easier_course_lens_id,
-        "early_d": round(d_early, 2),
-        "late_lens": harder_course_lens_id,
-        "late_d": round(d_late, 2),
-        "delta": round(d_early - d_late, 2),
-        "passed": d_early > d_late + 0.5,
+        "base_prompt_latex": base_inst.prompt_latex,
+        "base_s_early": bd_early.s_total,
+        "base_s_late": bd_late.s_total,
+        "base_region_early": reg_base_early,
+        "base_region_late": reg_base_late,
+        "late_hard_in_early": late_hard_in_early,
+        "passed": passed,
     }

@@ -1,4 +1,4 @@
-"""Preview Question-as-Unit archetypes & Course-Lens scaling across topics.
+"""Preview unified Challenge-Graph v2 archetypes & 5-region topic classification.
 
 Usage:
   PYTHONPATH=. python3 scripts/preview_archetypes.py --types quadratic_factoring,a2_quadratic_functions_and_inequalities_factoring_quadratic_expressions
@@ -19,8 +19,8 @@ import question_engine.types  # noqa: F401
 from question_engine.archetypes import (
     GLOBAL_ARCHETYPE_REGISTRY,
     audit_archetype,
-    audit_course_lens_separation,
-    audit_topic_coverage,
+    audit_cross_topic_region_shift,
+    audit_topic_regions,
     generate_for_topic_from_archetypes,
 )
 
@@ -29,14 +29,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--types", default="", help="Comma-separated type_ids to preview.")
     parser.add_argument("--domain", default="factoring", help="Archetype domain to audit.")
-    parser.add_argument("--difficulties", default="0,5,10,15,20,25", help="Comma-separated D ladder.")
-    parser.add_argument("--count", type=int, default=3, help="Questions per D.")
+    parser.add_argument("--regions", default="easy,medium,hard", help="Comma-separated active regions.")
+    parser.add_argument("--count", type=int, default=3, help="Questions per region.")
     parser.add_argument("--seed", type=int, default=2026, help="Base seed.")
     parser.add_argument("--no-prime", action="store_true", help="Disable mod_prime_irreducible opt-out.")
-    parser.add_argument("--audit", action="store_true", help="Run full archetype + topic coverage harness.")
+    parser.add_argument("--audit", action="store_true", help="Run full archetype + 5-region topic harness.")
     args = parser.parse_args(argv)
 
-    d_vals = [int(x.strip()) for x in args.difficulties.split(",") if x.strip()]
+    regions = [x.strip().lower() for x in args.regions.split(",") if x.strip()]
 
     if args.audit:
         archs = GLOBAL_ARCHETYPE_REGISTRY.all_archetypes(domain=args.domain)
@@ -47,7 +47,8 @@ def main(argv: list[str] | None = None) -> int:
             status = "PASS" if res.passed else "FAIL"
             print(
                 f"  [{status}] {arch.archetype_id:42s} unique={res.unique_prompts:2d}/{res.total_draws} "
-                f"c_num={res.low_c_num_mean:.2f}->{res.high_c_num_mean:.2f} mods={len(res.modifiers_tested)}"
+                f"comp={res.low_comp_mean:.2f}->{res.high_comp_mean:.2f} "
+                f"S={res.low_s_mean:.2f}->{res.high_s_mean:.2f} mods={len(res.modifiers_tested)}"
             )
             if not res.passed:
                 failed += 1
@@ -55,60 +56,82 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"       ERR: {err}")
 
         tids = GLOBAL_ARCHETYPE_REGISTRY.all_topics(domain=args.domain)
-        print(f"\n=== Auditing {len(tids)} topics in domain={args.domain!r} ===")
+        print(f"\n=== Auditing {len(tids)} topics (5-region specs) in domain={args.domain!r} ===")
         for tid in tids:
-            tres = audit_topic_coverage(tid, d_ladder=d_vals)
+            tres = audit_topic_regions(tid, draws_per_region=5)
             status = "PASS" if tres.passed else "FAIL"
-            ladder_str = " ".join(f"D{k}={v:.1f}" for k, v in sorted(tres.d_ladder_means.items()))
-            print(f"  [{status}] {tid:58s} ({tres.course_lens:11s}) {ladder_str}")
+            rng_str = " ".join(
+                f"{r}=[{tres.region_ranges[r][0]:.2f},{tres.region_ranges[r][1]:.2f}]"
+                if r in tres.region_ranges
+                else f"{r}=EMPTY"
+                for r in ("easy", "medium", "hard")
+            )
+            print(f"  [{status}] {tid:66s} (l={tres.learner_stage}) {rng_str}")
             if not tres.passed:
                 failed += 1
                 for err in tres.errors[:5]:
                     print(f"       ERR: {err}")
 
-        sep = audit_course_lens_separation(
-            "algebra_1", "algebra_2", archetype_id="poly_factor_trinomial_monic", c_num=2.0
+        sep = audit_cross_topic_region_shift(
+            "quadratic_factoring",
+            "a2_quadratic_functions_and_inequalities_factoring_quadratic_expressions",
+            archetype_id="poly_factor_trinomial_monic",
         )
+        sep_status = "PASS" if sep["passed"] else "FAIL"
+        if not sep["passed"]:
+            failed += 1
         print(
-            f"\n=== Course-Lens Separation Check ===\n"
-            f"  {sep['archetype_id']}: {sep['prompt_latex']} | "
-            f"{sep['early_lens']}={sep['early_d']} vs {sep['late_lens']}={sep['late_d']} (delta=+{sep['delta']})"
+            f"\n=== Cross-Topic Region Shift Check [{sep_status}] ===\n"
+            f"  {sep['archetype_id']}: {sep['base_prompt_latex']}\n"
+            f"    early ({sep['early_topic']}): S={sep['base_s_early']:.2f} -> {sep['base_region_early']}\n"
+            f"    late  ({sep['late_topic']}): S={sep['base_s_late']:.2f} -> {sep['base_region_late']}\n"
+            f"    late hard samples in early: "
+            + ", ".join(
+                f"{item['archetype_id']}({item['s_late']:.2f}->{item['s_early']:.2f}:{item['region_early']})"
+                for item in sep["late_hard_in_early"]
+            )
         )
         return 1 if failed else 0
 
     type_ids = [t.strip() for t in args.types.split(",") if t.strip()]
     if not type_ids:
         type_ids = [
+            "polynomial_factoring_common_factor",
             "quadratic_factoring",
             "a2_quadratic_functions_and_inequalities_factoring_quadratic_expressions",
             "polynomial_factoring_general_strategy",
             "a2_polynomial_functions_factoring_all_techniques",
+            "a2_polynomial_functions_conjugate_roots_and_factoring",
+            "pc_factoring_fractional_exponents",
         ]
 
     for tid in type_ids:
-        print(f"\n## `{tid}`\n")
-        print("| D | Archetype | Modifiers | Intrinsic `(core, num, extra)` | Course D | Topic D | Prompt | Answer |")
-        print("|---:|---|---|---|---:|---:|---|---|")
-        for d in d_vals:
+        spec = GLOBAL_ARCHETYPE_REGISTRY.get_topic_spec(tid)
+        print(f"\n## `{tid}` (stage={spec.learner_stage}, B={spec.prompt_branching_factor}, cutoffs={spec.cutoffs})\n")
+        print("| Region | Cutoffs | Archetype | Modifiers | S(q;l) | Standalone | (C, O, X) | Peak | Traps / Recog | Prompt | Answer |")
+        print("|---|---|---|---|---:|---:|---|---:|---|---|---|")
+        for r_idx, reg in enumerate(regions):
             qs = generate_for_topic_from_archetypes(
                 tid,
                 {
-                    "difficulty": d,
+                    "region": reg,
                     "count": args.count,
-                    "seed": args.seed + d * 17,
+                    "seed": args.seed + r_idx * 41,
                     "include_answer_key": True,
                     "allow_prime_irreducible": not args.no_prime,
                 },
             )
             for q in qs:
                 m = q.metadata or {}
-                iv = m.get("intrinsic_difficulty") or {}
                 mods = ", ".join(m.get("modifiers") or []) or "—"
-                ivec = f"({iv.get('c_core')}, {iv.get('c_num')}, {iv.get('c_extra')})"
+                traps_recog = ", ".join(
+                    list(m.get("active_traps") or []) + list(m.get("active_recognitions") or [])
+                ) or "—"
+                cox = f"({m.get('concept_subscore')}, {m.get('computation_subscore')}, {m.get('cross_coupling_subscore')})"
                 print(
-                    f"| {d} | `{m.get('archetype_id')}` | {mods} | `{ivec}` | "
-                    f"{m.get('course_projected_d')} | {m.get('topic_projected_d')} | "
-                    f"${q.prompt_latex}$ | ${q.answer_latex}$ |"
+                    f"| {reg} | `{m.get('topic_cutoffs')}` | `{m.get('archetype_id')}` | {mods} | "
+                    f"{m.get('s_difficulty')} | {m.get('s_standalone')} | `{cox}` | "
+                    f"{m.get('peak_step_load')} | {traps_recog} | ${q.prompt_latex}$ | ${q.answer_latex}$ |"
                 )
     return 0
 

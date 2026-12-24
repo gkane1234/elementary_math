@@ -181,8 +181,10 @@ def test_registry_has_19_factoring_archetypes_7_modifiers_17_topics_and_no_num_i
     assert len(GLOBAL_ARCHETYPE_REGISTRY.all_archetypes(domain="factoring")) == 19
     assert not (arch_ids & _REMOVED_NUM_ARCHETYPES)
     assert not (topic_ids & _REMOVED_NUM_TOPICS)
-    for tid in _REMOVED_NUM_TOPICS:
-        assert not GLOBAL_ARCHETYPE_REGISTRY.has_topic(tid)
+    nt_arch_ids = {a.archetype_id for a in GLOBAL_ARCHETYPE_REGISTRY.all_archetypes(domain="number_theory")}
+    nt_topics = set(GLOBAL_ARCHETYPE_REGISTRY.all_topics(domain="number_theory"))
+    assert _REMOVED_NUM_ARCHETYPES <= nt_arch_ids
+    assert _REMOVED_NUM_TOPICS <= nt_topics
     for mod in FACTORING_MODIFIERS:
         assert GLOBAL_ARCHETYPE_REGISTRY.get_modifier(mod.modifier_id) == mod
 
@@ -320,6 +322,7 @@ def test_live_api_opt_in_dispatch_works_for_regions_and_legacy_difficulty() -> N
         "polynomial_factoring_general_strategy",
         "a2_polynomial_functions_conjugate_roots_and_factoring",
         "a2_polynomial_functions_factoring_all_techniques",
+        "pc_factoring_fractional_exponents",
     ):
         for reg in ("easy", "medium", "hard"):
             qs = _generate_for_type(
@@ -340,28 +343,9 @@ def test_live_api_opt_in_dispatch_works_for_regions_and_legacy_difficulty() -> N
                 assert meta.get("region") == reg
                 assert "s_difficulty" in meta
                 assert "challenge_graph" in meta
+                assert meta.get("instruction_latex")
                 if tid == "a2_polynomial_functions_conjugate_roots_and_factoring":
                     assert "i" in (q.answer_latex or "")
-
-    # Precalculus fractional-exponent view is registered in the archetype engine (not legacy QUESTION_TYPES).
-    for reg in ("easy", "medium", "hard"):
-        qs = generate_for_topic_from_archetypes(
-            "pc_factoring_fractional_exponents",
-            {
-                "region": reg,
-                "count": 4,
-                "seed": 4242,
-                "include_answer_key": True,
-            },
-        )
-        assert len(qs) == 4
-        assert len({q.prompt_latex for q in qs}) == 4
-        for q in qs:
-            meta = q.metadata or {}
-            assert meta.get("engine") == "challenge_graph_v2"
-            assert meta.get("region") == reg
-            assert "s_difficulty" in meta
-            assert "challenge_graph" in meta
 
     # Legacy difficulty slider mapping (0..25 -> easy | medium | hard).
     for d_val, expected_reg in ((3, "easy"), (12, "medium"), (22, "hard")):

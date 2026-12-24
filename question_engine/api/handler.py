@@ -132,13 +132,20 @@ def _annotate_questions(
     questions: list[Question],
     question_type,
     settings: dict[str, Any],
+    *,
+    fallback_instruction: str = "",
 ) -> list[Question]:
     generation_settings = _settings_for_regeneration(settings)
+    raw_instr = (
+        question_type.instruction_latex
+        if question_type is not None
+        else (fallback_instruction or r"\text{Solve or simplify completely.}")
+    )
     for question in questions:
         question.metadata = {
             **question.metadata,
             "generation_settings": generation_settings,
-            "instruction_latex": repair_instruction_latex(question_type.instruction_latex),
+            "instruction_latex": repair_instruction_latex(raw_instr),
         }
     return questions
 
@@ -187,11 +194,30 @@ def _assemble_distinct_questions(
 
 
 def _generate_for_type(type_id: str, settings: dict[str, Any]) -> list[Question]:
+    from question_engine.archetypes import (
+        GLOBAL_ARCHETYPE_REGISTRY,
+        generate_for_topic_from_archetypes,
+        has_archetypes_for_topic,
+    )
+
     question_type = QUESTION_TYPES.get(type_id)
-    if question_type is None:
+    has_arch = has_archetypes_for_topic(type_id)
+    if question_type is None and not has_arch:
         raise ValueError(f"Unknown question type: {type_id}")
 
     resolved = _resolve_generation_settings(type_id, settings)
+    raw_flag = resolved.get("use_archetype_engine")
+    if raw_flag is True:
+        should_use_arch = has_arch
+    elif raw_flag is False:
+        should_use_arch = False
+    else:
+        should_use_arch = has_arch and (
+            question_type is None or GLOBAL_ARCHETYPE_REGISTRY.is_topic_default_live(type_id)
+        )
+    if not should_use_arch and question_type is None:
+        raise ValueError(f"Unknown question type: {type_id}")
+
     # Honor a worksheet seed even when the generator never passes settings into
     # make_questions. Index 0 keeps the section seed; count>1 generators that
     # already reseed per item overwrite this with the same mix. Restore the
@@ -201,22 +227,22 @@ def _generate_for_type(type_id: str, settings: dict[str, Any]) -> list[Question]
     prior_random = random.getstate() if resolved.get("seed") is not None else None
     apply_batch_seed(resolved, int(resolved.get("_batch_index") or 0))
     try:
-        if resolved.get("use_archetype_engine"):
-            from question_engine.archetypes import (
-                generate_for_topic_from_archetypes,
-                has_archetypes_for_topic,
-            )
-
-            if has_archetypes_for_topic(type_id):
-                questions = generate_for_topic_from_archetypes(type_id, resolved)
-            else:
-                questions = question_type.generate(resolved)
+        if should_use_arch:
+            questions = generate_for_topic_from_archetypes(type_id, resolved)
         else:
             questions = question_type.generate(resolved)
     finally:
         if prior_random is not None:
             random.setstate(prior_random)
-    annotated = _annotate_questions(questions, question_type, resolved)
+
+    fallback_instr = (
+        GLOBAL_ARCHETYPE_REGISTRY.get_topic_spec(type_id).instruction_latex
+        if (question_type is None and has_arch)
+        else ""
+    )
+    annotated = _annotate_questions(
+        questions, question_type, resolved, fallback_instruction=fallback_instr
+    )
     _log_generated_questions(type_id, resolved, annotated)
     return annotated
 

@@ -1,8 +1,10 @@
-"""Preview unified Challenge-Graph v2 archetypes & 5-region topic classification.
+"""Unified Challenge-Graph v2 CLI: audit, calibrate, markdown PR reports, and 615-topic roadmap.
 
 Usage:
-  PYTHONPATH=. python3 scripts/preview_archetypes.py --types quadratic_factoring,a2_quadratic_functions_and_inequalities_factoring_quadratic_expressions
-  PYTHONPATH=. python3 scripts/preview_archetypes.py --domain factoring --audit
+  PYTHONPATH=. python3 scripts/preview_archetypes.py --domain all --audit
+  PYTHONPATH=. python3 scripts/preview_archetypes.py --domain number_theory --calibrate
+  PYTHONPATH=. python3 scripts/preview_archetypes.py --domain factoring --markdown-report --out /tmp/report.md
+  PYTHONPATH=. python3 scripts/preview_archetypes.py --roadmap
 """
 
 from __future__ import annotations
@@ -16,37 +18,38 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import question_engine.types  # noqa: F401
+from question_engine.api.handler import QUESTION_TYPES
 from question_engine.archetypes import (
     GLOBAL_ARCHETYPE_REGISTRY,
-    audit_archetype,
-    audit_cross_topic_region_shift,
-    audit_topic_regions,
+    audit_domain,
     generate_for_topic_from_archetypes,
+    profile_topic,
+    recommend_topic_cutoffs,
+    summarize_migration_roadmap,
 )
+from scripts.ci_pr_samples import render_latex_for_gfm
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--types", default="", help="Comma-separated type_ids to preview.")
-    parser.add_argument("--domain", default="factoring", help="Archetype domain to audit.")
-    parser.add_argument("--regions", default="easy,medium,hard", help="Comma-separated active regions.")
-    parser.add_argument("--count", type=int, default=3, help="Questions per region.")
-    parser.add_argument("--seed", type=int, default=2026, help="Base seed.")
-    parser.add_argument("--no-prime", action="store_true", help="Disable mod_prime_irreducible opt-out.")
-    parser.add_argument("--audit", action="store_true", help="Run full archetype + 5-region topic harness.")
-    args = parser.parse_args(argv)
+def _resolve_domains(raw: str, *, default_all: bool = False) -> list[str]:
+    val = (raw or ("all" if default_all else "factoring")).strip().lower()
+    if val == "all":
+        return GLOBAL_ARCHETYPE_REGISTRY.all_domains()
+    return [d.strip() for d in val.split(",") if d.strip()]
 
-    regions = [x.strip().lower() for x in args.regions.split(",") if x.strip()]
 
-    if args.audit:
-        archs = GLOBAL_ARCHETYPE_REGISTRY.all_archetypes(domain=args.domain)
-        print(f"=== Auditing {len(archs)} archetypes in domain={args.domain!r} ===")
-        failed = 0
-        for arch in archs:
-            res = audit_archetype(arch)
+def _fmt_gfm_cell(latex: str, fallback: str = "") -> str:
+    return render_latex_for_gfm(latex, fallback_text=fallback).replace("|", r"\|").replace("\n", " ")
+
+
+def _run_audit(domains: list[str]) -> int:
+    failed = 0
+    for dom in domains:
+        dres = audit_domain(dom, draws_per_region=5)
+        print(f"=== Domain {dom!r}: {len(dres.archetype_results)} archetypes ===")
+        for res in dres.archetype_results:
             status = "PASS" if res.passed else "FAIL"
             print(
-                f"  [{status}] {arch.archetype_id:42s} unique={res.unique_prompts:2d}/{res.total_draws} "
+                f"  [{status}] {res.archetype_id:42s} unique={res.unique_prompts:2d}/{res.total_draws} "
                 f"comp={res.low_comp_mean:.2f}->{res.high_comp_mean:.2f} "
                 f"S={res.low_s_mean:.2f}->{res.high_s_mean:.2f} mods={len(res.modifiers_tested)}"
             )
@@ -55,10 +58,8 @@ def main(argv: list[str] | None = None) -> int:
                 for err in res.errors[:5]:
                     print(f"       ERR: {err}")
 
-        tids = GLOBAL_ARCHETYPE_REGISTRY.all_topics(domain=args.domain)
-        print(f"\n=== Auditing {len(tids)} topics (5-region specs) in domain={args.domain!r} ===")
-        for tid in tids:
-            tres = audit_topic_regions(tid, draws_per_region=5)
+        print(f"\n=== Domain {dom!r}: {len(dres.topic_results)} topic-variant audits ===")
+        for tres in dres.topic_results:
             status = "PASS" if tres.passed else "FAIL"
             rng_str = " ".join(
                 f"{r}=[{tres.region_ranges[r][0]:.2f},{tres.region_ranges[r][1]:.2f}]"
@@ -66,44 +67,169 @@ def main(argv: list[str] | None = None) -> int:
                 else f"{r}=EMPTY"
                 for r in ("easy", "medium", "hard")
             )
-            print(f"  [{status}] {tid:66s} (l={tres.learner_stage}) {rng_str}")
+            var_tag = f" [{tres.variant_label}]" if tres.variant_label != "default" else ""
+            print(f"  [{status}] {tres.type_id:66s}{var_tag} (l={tres.learner_stage}) {rng_str}")
             if not tres.passed:
                 failed += 1
                 for err in tres.errors[:5]:
                     print(f"       ERR: {err}")
 
-        sep = audit_cross_topic_region_shift(
-            "quadratic_factoring",
-            "a2_quadratic_functions_and_inequalities_factoring_quadratic_expressions",
-            archetype_id="poly_factor_trinomial_monic",
-        )
-        sep_status = "PASS" if sep["passed"] else "FAIL"
-        if not sep["passed"]:
-            failed += 1
-        print(
-            f"\n=== Cross-Topic Region Shift Check [{sep_status}] ===\n"
-            f"  {sep['archetype_id']}: {sep['base_prompt_latex']}\n"
-            f"    early ({sep['early_topic']}): S={sep['base_s_early']:.2f} -> {sep['base_region_early']}\n"
-            f"    late  ({sep['late_topic']}): S={sep['base_s_late']:.2f} -> {sep['base_region_late']}\n"
-            f"    late hard samples in early: "
-            + ", ".join(
-                f"{item['archetype_id']}({item['s_late']:.2f}->{item['s_early']:.2f}:{item['region_early']})"
-                for item in sep["late_hard_in_early"]
+        for sep in dres.shift_results:
+            s_status = "PASS" if sep["passed"] else "FAIL"
+            if not sep["passed"]:
+                failed += 1
+            print(
+                f"\n=== Shift Check [{s_status}] ({dom}) ===\n"
+                f"  {sep['archetype_id']}: {sep['base_prompt_latex']}\n"
+                f"    early ({sep['early_topic']}): S={sep['base_s_early']:.2f} -> {sep['base_region_early']}\n"
+                f"    late  ({sep['late_topic']}): S={sep['base_s_late']:.2f} -> {sep['base_region_late']}\n"
+                f"    late hard samples in early: "
+                + ", ".join(
+                    f"{item['archetype_id']}({item['s_late']:.2f}->{item['s_early']:.2f}:{item['region_early']})"
+                    for item in sep["late_hard_in_early"]
+                )
             )
-        )
-        return 1 if failed else 0
+        print()
+    return 1 if failed else 0
 
-    type_ids = [t.strip() for t in args.types.split(",") if t.strip()]
+
+def _run_calibrate(domains: list[str]) -> int:
+    for dom in domains:
+        variants: tuple = ({},)
+        shift_earlier: dict[str, str] = {}
+        if GLOBAL_ARCHETYPE_REGISTRY.has_domain_pack(dom):
+            pack = GLOBAL_ARCHETYPE_REGISTRY.get_domain_pack(dom)
+            if pack.opt_out_flag_variants:
+                variants = ({},) + tuple(pack.opt_out_flag_variants)
+            for pair in pack.shift_pairs:
+                shift_earlier[pair.late_topic_id] = pair.early_topic_id
+
+        print(f"=== Calibration for domain={dom!r} ===")
+        for tid in GLOBAL_ARCHETYPE_REGISTRY.all_topics(domain=dom):
+            spec = GLOBAL_ARCHETYPE_REGISTRY.get_topic_spec(tid)
+            prof = profile_topic(tid, flag_variants=variants)
+            rec = recommend_topic_cutoffs(
+                tid,
+                earlier_topic_id=shift_earlier.get(tid),
+                flag_variants=variants,
+            )
+            q_str = ", ".join(f"{k}={v:.2f}" for k, v in prof.quantiles.items())
+            print(f"  {tid} (l={spec.learner_stage}, B={spec.prompt_branching_factor}, n={prof.sample_count})")
+            print(f"    current cutoffs={spec.cutoffs}  recommended cutoffs={rec.cutoffs}")
+            print(f"    quantiles: {q_str}  Omax={prof.max_computation_observed:.2f}")
+            for vname, counts in prof.region_prompt_counts.items():
+                print(f"    current[{vname}]: {counts}")
+            if rec.earlier_topic_id is not None:
+                print(f"    earlier ({rec.earlier_topic_id}) base0 max @ l={spec.learner_stage}: {rec.earlier_base_max}")
+            for vname, counts in rec.variant_region_counts.items():
+                print(f"    recommended[{vname}]: {counts}")
+        print()
+    return 0
+
+
+def _build_markdown_report(
+    domains: list[str],
+    type_ids: list[str],
+    regions: list[str],
+    count: int,
+    seed: int,
+    no_prime: bool,
+) -> str:
+    lines: list[str] = []
     if not type_ids:
-        type_ids = [
-            "polynomial_factoring_common_factor",
-            "quadratic_factoring",
-            "a2_quadratic_functions_and_inequalities_factoring_quadratic_expressions",
-            "polynomial_factoring_general_strategy",
-            "a2_polynomial_functions_factoring_all_techniques",
-            "a2_polynomial_functions_conjugate_roots_and_factoring",
-            "pc_factoring_fractional_exponents",
-        ]
+        for dom in domains:
+            type_ids.extend(GLOBAL_ARCHETYPE_REGISTRY.all_topics(domain=dom))
+    lines.append("## Archetype Engine v2 Report\n")
+    lines.append(f"Domains: {', '.join(f'`{d}`' for d in domains)} — {len(type_ids)} topic(s), {count} untruncated draws per region.\n")
+    for tid in type_ids:
+        spec = GLOBAL_ARCHETYPE_REGISTRY.get_topic_spec(tid)
+        lines.append(f"### `{tid}` (stage=`{spec.learner_stage}`, B=`{spec.prompt_branching_factor}`, cutoffs=`{spec.cutoffs}`)\n")
+        lines.append("| Region | Archetype | Modifiers | `S(q;l)` | `(C, O, X)` | Peak | Traps / Recog | Prompt | Answer |")
+        lines.append("|---|---|---|---:|---|---:|---|---|---|")
+        for r_idx, reg in enumerate(regions):
+            qs = generate_for_topic_from_archetypes(
+                tid,
+                {
+                    "region": reg,
+                    "count": count,
+                    "seed": seed + r_idx * 41,
+                    "include_answer_key": True,
+                    "allow_prime_irreducible": not no_prime,
+                },
+            )
+            for q in qs:
+                m = q.metadata or {}
+                mods = ", ".join(f"`{x}`" for x in (m.get("modifiers") or [])) or "—"
+                tr = ", ".join(
+                    f"`{x}`"
+                    for x in (list(m.get("active_traps") or []) + list(m.get("active_recognitions") or []))
+                ) or "—"
+                cox = f"({m['concept_subscore']:.2f}, {m['computation_subscore']:.2f}, {m['cross_coupling_subscore']:.2f})"
+                lines.append(
+                    f"| `{reg}` | `{m['archetype_id']}` | {mods} | {m['s_difficulty']:.2f} | `{cox}` | "
+                    f"{m['peak_step_load']:.2f} | {tr} | {_fmt_gfm_cell(q.prompt_latex, q.prompt_text)} | "
+                    f"{_fmt_gfm_cell(q.answer_latex or '')} |"
+                )
+        lines.append("")
+    return "\n".join(lines)
+
+
+def _run_roadmap() -> int:
+    rows = summarize_migration_roadmap(QUESTION_TYPES.keys())
+    tot_cat = sum(r["total_catalog_topics"] for r in rows)
+    tot_mig = sum(r["migrated_catalog_topics"] for r in rows)
+    tot_extra = sum(r["archetype_only_topics"] for r in rows)
+    print(f"=== Course-Agnostic Migration Roadmap ({tot_mig}/{tot_cat} catalog topics migrated; +{tot_extra} archetype-only) ===\n")
+    print("| Domain | Title | Total | Migrated | Arch-Only | Remaining | Sample Topics |")
+    print("|---|---|---:|---:|---:|---:|---|")
+    for r in rows:
+        samples = ", ".join(f"`{t}`" for t in r["sample_topics"])
+        print(
+            f"| `{r['domain']}` | {r['title']} | {r['total_catalog_topics']} | "
+            f"{r['migrated_catalog_topics']} | {r['archetype_only_topics']} | "
+            f"{r['remaining_catalog_topics']} | {samples} |"
+        )
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--types", default="", help="Comma-separated type_ids to preview.")
+    parser.add_argument("--domain", default="", help="Domain(s) separated by commas, or 'all'.")
+    parser.add_argument("--regions", default="easy,medium,hard", help="Comma-separated active regions.")
+    parser.add_argument("--count", type=int, default=3, help="Questions per region.")
+    parser.add_argument("--seed", type=int, default=2026, help="Base seed.")
+    parser.add_argument("--no-prime", action="store_true", help="Disable mod_prime_irreducible opt-out.")
+    parser.add_argument("--audit", action="store_true", help="Run full DomainPack audit harness.")
+    parser.add_argument("--calibrate", action="store_true", help="Profile S(q;l) and recommend cutoffs.")
+    parser.add_argument("--markdown-report", action="store_true", help="Render GFM LaTeX PR report.")
+    parser.add_argument("--out", default="", help="Optional output file path for --markdown-report.")
+    parser.add_argument("--roadmap", action="store_true", help="Print 615-topic domain migration roadmap.")
+    args = parser.parse_args(argv)
+
+    if args.roadmap:
+        return _run_roadmap()
+    if args.audit:
+        return _run_audit(_resolve_domains(args.domain, default_all=True))
+    if args.calibrate:
+        return _run_calibrate(_resolve_domains(args.domain, default_all=True))
+
+    regions = [x.strip().lower() for x in args.regions.split(",") if x.strip()]
+    type_ids = [t.strip() for t in args.types.split(",") if t.strip()]
+    domains = _resolve_domains(args.domain, default_all=False)
+
+    if args.markdown_report:
+        md = _build_markdown_report(domains, type_ids, regions, args.count, args.seed, args.no_prime)
+        if args.out:
+            Path(args.out).write_text(md, encoding="utf-8")
+            print(f"Wrote {args.out} ({len(md)} chars)")
+        else:
+            print(md)
+        return 0
+
+    if not type_ids:
+        for dom in domains:
+            type_ids.extend(GLOBAL_ARCHETYPE_REGISTRY.all_topics(domain=dom)[:3])
 
     for tid in type_ids:
         spec = GLOBAL_ARCHETYPE_REGISTRY.get_topic_spec(tid)

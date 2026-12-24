@@ -1,20 +1,50 @@
-"""Question-as-Unit unified Challenge-Graph v2 engine and 5-region dispatcher."""
+"""Question-as-Unit unified Challenge-Graph v2 engine, toolkit, and domain packs."""
 
 from __future__ import annotations
 
+from .calibration import (
+    ArchetypeScoreProfile,
+    RecommendedCutoffs,
+    TopicScoreProfile,
+    profile_archetype,
+    profile_topic,
+    recommend_topic_cutoffs,
+)
 from .factoring import (
     FACTORING_ARCHETYPES,
+    FACTORING_DOMAIN_PACK,
     FACTORING_MODIFIERS,
     FACTORING_TOPIC_SPECS,
     register_factoring_archetypes,
 )
 from .harness import (
     ArchetypeAuditResult,
+    DomainAuditResult,
     TopicRegionAuditResult,
     audit_archetype,
     audit_cross_topic_region_shift,
+    audit_domain,
     audit_topic_regions,
     validate_latex_basic,
+)
+from .number_theory import (
+    NUMBER_THEORY_ARCHETYPES,
+    NUMBER_THEORY_DOMAIN_PACK,
+    NUMBER_THEORY_MODIFIERS,
+    NUMBER_THEORY_TOPIC_SPECS,
+    register_number_theory_archetypes,
+)
+from .primitives import (
+    SKILL_CATALOG,
+    SkillDef,
+    get_skill_stage,
+    infer_learner_stage_from_type_id,
+    skills_above_stage,
+)
+from .roadmap import (
+    CANONICAL_DOMAINS,
+    classify_topic_domain,
+    summarize_migration_roadmap,
 )
 from .schema import (
     ACTIVE_REGIONS,
@@ -31,6 +61,8 @@ from .schema import (
     ChallengeEdge,
     ChallengeGraph,
     ChallengeNode,
+    CrossTopicShiftPair,
+    DomainPack,
     GraphScoreBreakdown,
     ModifierDef,
     QuestionArchetype,
@@ -43,8 +75,9 @@ from .schema import (
     score_challenge_graph,
 )
 
-# Register built-in archetype domains on package import.
+# Register built-in domain packs on package import.
 register_factoring_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
+register_number_theory_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 
 
 def has_archetypes_for_topic(type_id: str) -> bool:
@@ -55,7 +88,9 @@ __all__ = [
     "ACTIVE_REGIONS",
     "ArchetypeAuditResult",
     "ArchetypeRegistry",
+    "ArchetypeScoreProfile",
     "ArchetypeTopicRule",
+    "CANONICAL_DOMAINS",
     "CHUNKING_DECAY_LAMBDA",
     "CHUNKING_FLOOR_DELTA_MIN",
     "COUPLING_GAMMA",
@@ -63,28 +98,50 @@ __all__ = [
     "ChallengeEdge",
     "ChallengeGraph",
     "ChallengeNode",
+    "CrossTopicShiftPair",
+    "DomainAuditResult",
+    "DomainPack",
     "FACTORING_ARCHETYPES",
+    "FACTORING_DOMAIN_PACK",
     "FACTORING_MODIFIERS",
     "FACTORING_TOPIC_SPECS",
     "GLOBAL_ARCHETYPE_REGISTRY",
     "GraphScoreBreakdown",
     "ModifierDef",
+    "NUMBER_THEORY_ARCHETYPES",
+    "NUMBER_THEORY_DOMAIN_PACK",
+    "NUMBER_THEORY_MODIFIERS",
+    "NUMBER_THEORY_TOPIC_SPECS",
     "QuestionArchetype",
     "QuestionInstance",
     "RHO_SEQUENTIAL",
     "RHO_SIMULTANEOUS",
+    "RecommendedCutoffs",
+    "SKILL_CATALOG",
     "STAGE_LABELS",
+    "SkillDef",
     "StepTraceBuilder",
     "TopicRegionAuditResult",
+    "TopicScoreProfile",
     "TopicSpec",
     "audit_archetype",
     "audit_cross_topic_region_shift",
+    "audit_domain",
     "audit_topic_regions",
     "chunking_discount",
+    "classify_topic_domain",
     "generate_for_topic_from_archetypes",
+    "get_skill_stage",
     "has_archetypes_for_topic",
+    "infer_learner_stage_from_type_id",
+    "profile_archetype",
+    "profile_topic",
+    "recommend_topic_cutoffs",
     "register_factoring_archetypes",
+    "register_number_theory_archetypes",
     "resolve_target_region",
     "score_challenge_graph",
+    "skills_above_stage",
+    "summarize_migration_roadmap",
     "validate_latex_basic",
 ]

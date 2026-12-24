@@ -1,29 +1,8 @@
-"""Deterministic micro-harness for Challenge-Graph v2 archetypes and 5-region TopicSpecs.
-
-Provides automated, repeatable checks that run *without* an LLM:
-
-1. :func:`audit_archetype`:
-   - Isolated deterministic seeding (immune to global ``random``).
-   - ChallengeGraph integrity (non-empty nodes, positive weights, valid edges).
-   - Exact additive identity ``s_total == concept + computation + cross_coupling``.
-   - LaTeX brace/delimiter/control-char sanity on prompts & answers.
-   - Pool breadth (distinct prompts across draws).
-   - Monotonic intensity scaling (``low < high`` for computation subscore and ``S``).
-   - Expertise chunking decay: ``S(q; l0) > S(q; l0 + 1) > S(q; l0 + 2)``.
-   - Per-modifier compatibility & optional CAS/SymPy oracle verification.
-2. :func:`audit_topic_regions`:
-   - Active 5-region sampling across ``easy``, ``medium``, and ``hard``.
-   - Strict raw-``S`` cutoff compliance and zero excluded-skill/modifier leaks.
-   - 100% batch prompt uniqueness and strict cross-region ordering.
-3. :func:`audit_cross_topic_region_shift`:
-   - Verifies an identical low-intensity instance drops from ``easy`` (earlier topic)
-     to ``too_easy`` (later topic), and a later topic's ``hard`` item classifies as
-     ``too_hard`` or ``excluded`` in the earlier topic.
-"""
+"""Deterministic micro-harness for Challenge-Graph v2 archetypes, 5-region TopicSpecs, and DomainPacks."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 import random
 import re
@@ -116,6 +95,21 @@ def _graph_from_dict(data: dict[str, Any]) -> ChallengeGraph:
     return ChallengeGraph(nodes=nodes, edges=edges)
 
 
+def _instance_from_question(q) -> QuestionInstance:
+    meta = q.metadata or {}
+    return QuestionInstance(
+        archetype_id=str(meta["archetype_id"]),
+        prompt_latex=q.prompt_latex,
+        prompt_text=q.prompt_text,
+        answer_latex=q.answer_latex or "",
+        graph=_graph_from_dict(meta["challenge_graph"]),
+        modifiers=tuple(meta.get("modifiers") or ()),
+        knobs=meta.get("knobs") or {},
+        sub_form=str(meta.get("sub_form") or ""),
+        context_id=str(meta.get("context_id") or ""),
+    )
+
+
 @dataclass
 class ArchetypeAuditResult:
     archetype_id: str
@@ -140,6 +134,16 @@ class TopicRegionAuditResult:
     region_ranges: dict[str, tuple[float, float]] = field(default_factory=dict)
     seen_archetypes: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    variant_label: str = "default"
+
+
+@dataclass
+class DomainAuditResult:
+    domain: str
+    passed: bool
+    archetype_results: list[ArchetypeAuditResult] = field(default_factory=list)
+    topic_results: list[TopicRegionAuditResult] = field(default_factory=list)
+    shift_results: list[dict[str, Any]] = field(default_factory=list)
 
 
 def audit_archetype(
@@ -153,6 +157,7 @@ def audit_archetype(
 ) -> ArchetypeAuditResult:
     """Run the deterministic Challenge-Graph v2 micro-harness on one QuestionArchetype."""
     errors: list[str] = []
+    eff_verify = verify_fn or arch.verify_fn
     if arch.generator_fn is None:
         return ArchetypeAuditResult(
             archetype_id=arch.archetype_id,
@@ -226,9 +231,9 @@ def audit_archetype(
             err = validate_latex_basic(tex)
             if err:
                 errors.append(f"{label} invalid at draw {idx}: {err}")
-        if verify_fn is not None:
+        if eff_verify is not None:
             try:
-                verify_fn(inst)
+                eff_verify(inst)
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"verify_fn failed at draw {idx} ({inst.prompt_text!r}): {exc}")
 
@@ -266,9 +271,9 @@ def audit_archetype(
                     err = validate_latex_basic(tex)
                     if err:
                         errors.append(f"{label} invalid with modifier {mid}: {err}")
-                if verify_fn is not None:
+                if eff_verify is not None:
                     try:
-                        verify_fn(inst)
+                        eff_verify(inst)
                     except Exception as exc:  # noqa: BLE001
                         errors.append(
                             f"verify_fn failed with modifier {mid} ({inst.prompt_text!r}): {exc}"
@@ -295,11 +300,18 @@ def audit_topic_regions(
     draws_per_region: int = 5,
     regions: Sequence[ActiveRegion] = ACTIVE_REGIONS,
     verify_fn: Callable[[QuestionInstance], None] | None = None,
+    extra_settings: Mapping[str, Any] | None = None,
 ) -> TopicRegionAuditResult:
-    """Verify strict 5-region cutoff compliance, uniqueness, and band separation."""
+    """Verify strict 5-region cutoff compliance, uniqueness, CAS, and band separation."""
     errors: list[str] = []
     spec = registry.get_topic_spec(type_id)
     archs = registry.archetypes_for_topic(type_id)
+    eff_excluded = spec.effective_excluded_skills()
+    variant_label = (
+        ",".join(f"{k}={v}" for k, v in sorted(extra_settings.items()))
+        if extra_settings
+        else "default"
+    )
     if not archs:
         return TopicRegionAuditResult(
             type_id=type_id,
@@ -308,23 +320,23 @@ def audit_topic_regions(
             passed=False,
             archetype_count=0,
             errors=[f"no archetypes tagged for {type_id!r}"],
+            variant_label=variant_label,
         )
 
     region_ranges: dict[str, tuple[float, float]] = {}
     seen_archs: set[str] = set()
 
     for r_idx, reg in enumerate(regions):
+        cfg: dict[str, Any] = {
+            "region": reg,
+            "count": draws_per_region,
+            "seed": 7000 + r_idx * 97,
+            "include_answer_key": True,
+        }
+        if extra_settings:
+            cfg.update(extra_settings)
         try:
-            qs = generate_for_topic_from_archetypes(
-                type_id,
-                {
-                    "region": reg,
-                    "count": draws_per_region,
-                    "seed": 7000 + r_idx * 97,
-                    "include_answer_key": True,
-                },
-                registry=registry,
-            )
+            qs = generate_for_topic_from_archetypes(type_id, cfg, registry=registry)
         except Exception as exc:  # noqa: BLE001
             errors.append(f"region={reg}: failed to generate ({exc})")
             continue
@@ -360,7 +372,7 @@ def audit_topic_regions(
                 errors.append(f"region=hard out of [{c3}, {c4}]: S={s} ({aid})")
 
             skills = set(meta.get("skills_used") or [])
-            excl_hit = skills & set(spec.excluded_skills)
+            excl_hit = skills & set(eff_excluded)
             if excl_hit:
                 errors.append(f"region={reg}: excluded skills {sorted(excl_hit)} leaked into {type_id}")
             mods = set(meta.get("modifiers") or [])
@@ -376,6 +388,14 @@ def audit_topic_regions(
                 err = validate_latex_basic(tex)
                 if err:
                     errors.append(f"region={reg} {label} invalid: {err}")
+
+            arch_obj = registry._archetypes.get(aid)
+            eff_verify = verify_fn or (arch_obj.verify_fn if arch_obj is not None else None)
+            if eff_verify is not None:
+                try:
+                    eff_verify(_instance_from_question(q))
+                except Exception as exc:  # noqa: BLE001
+                    errors.append(f"region={reg} verify_fn failed ({aid}, {q.prompt_text!r}): {exc}")
 
         if s_vals:
             region_ranges[reg] = (round(min(s_vals), 2), round(max(s_vals), 2))
@@ -400,6 +420,7 @@ def audit_topic_regions(
         region_ranges=region_ranges,
         seen_archetypes=sorted(seen_archs),
         errors=errors,
+        variant_label=variant_label,
     )
 
 
@@ -416,14 +437,12 @@ def audit_cross_topic_region_shift(
     arch = registry.get_archetype(archetype_id)
     assert arch.generator_fn is not None
 
-    # 1. Baseline low-intensity instance: S(early) > S(late), easy in early -> too_easy in late.
     base_inst = arch.generator_fn(0.0, frozenset(), random.Random(31415), {})
     bd_early = score_challenge_graph(base_inst.graph, learner_stage=early_spec.learner_stage)
     bd_late = score_challenge_graph(base_inst.graph, learner_stage=late_spec.learner_stage)
     reg_base_early = early_spec.classify_instance(base_inst, bd_early)
     reg_base_late = late_spec.classify_instance(base_inst, bd_late)
 
-    # 2. Sample hard questions from late_topic_id and classify them under early_spec.
     late_hard_qs = generate_for_topic_from_archetypes(
         late_topic_id,
         {"region": "hard", "count": 5, "seed": 8801, "include_answer_key": True},
@@ -432,20 +451,9 @@ def audit_cross_topic_region_shift(
     late_hard_in_early: list[dict[str, Any]] = []
     all_hard_blocked_or_too_hard = True
     for q in late_hard_qs:
+        inst = _instance_from_question(q)
         meta = q.metadata or {}
-        graph = _graph_from_dict(meta["challenge_graph"])
-        inst = QuestionInstance(
-            archetype_id=str(meta["archetype_id"]),
-            prompt_latex=q.prompt_latex,
-            prompt_text=q.prompt_text,
-            answer_latex=q.answer_latex or "",
-            graph=graph,
-            modifiers=tuple(meta.get("modifiers") or ()),
-            knobs=meta.get("knobs") or {},
-            sub_form=str(meta.get("sub_form") or ""),
-            context_id=str(meta.get("context_id") or ""),
-        )
-        bd_e = score_challenge_graph(graph, learner_stage=early_spec.learner_stage)
+        bd_e = score_challenge_graph(inst.graph, learner_stage=early_spec.learner_stage)
         reg_e = early_spec.classify_instance(inst, bd_e)
         late_hard_in_early.append({
             "archetype_id": inst.archetype_id,
@@ -475,3 +483,62 @@ def audit_cross_topic_region_shift(
         "late_hard_in_early": late_hard_in_early,
         "passed": passed,
     }
+
+
+def audit_domain(
+    domain: str,
+    *,
+    registry: ArchetypeRegistry = GLOBAL_ARCHETYPE_REGISTRY,
+    draws_per_region: int = 5,
+) -> DomainAuditResult:
+    """Audit all archetypes, topics (plus opt-out variants), and shift pairs in ``domain``."""
+    arch_results = [
+        audit_archetype(arch, registry=registry)
+        for arch in registry.all_archetypes(domain=domain)
+    ]
+    topic_results: list[TopicRegionAuditResult] = []
+    shift_results: list[dict[str, Any]] = []
+
+    variants: tuple[Mapping[str, Any], ...] = ()
+    shift_pairs = ()
+    if registry.has_domain_pack(domain):
+        pack = registry.get_domain_pack(domain)
+        variants = pack.opt_out_flag_variants
+        shift_pairs = pack.shift_pairs
+
+    for tid in registry.all_topics(domain=domain):
+        topic_results.append(
+            audit_topic_regions(tid, registry=registry, draws_per_region=draws_per_region)
+        )
+        for var_cfg in variants:
+            topic_results.append(
+                audit_topic_regions(
+                    tid,
+                    registry=registry,
+                    draws_per_region=draws_per_region,
+                    extra_settings=var_cfg,
+                )
+            )
+
+    for pair in shift_pairs:
+        shift_results.append(
+            audit_cross_topic_region_shift(
+                pair.early_topic_id,
+                pair.late_topic_id,
+                archetype_id=pair.archetype_id,
+                registry=registry,
+            )
+        )
+
+    passed = (
+        all(r.passed for r in arch_results)
+        and all(r.passed for r in topic_results)
+        and all(bool(r["passed"]) for r in shift_results)
+    )
+    return DomainAuditResult(
+        domain=domain,
+        passed=passed,
+        archetype_results=arch_results,
+        topic_results=topic_results,
+        shift_results=shift_results,
+    )

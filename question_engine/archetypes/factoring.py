@@ -13,26 +13,66 @@ Topics classify valid instances into five regions:
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 import math
 import random
 from typing import Any
 
 import sympy as sp
 
+from .formatting import (
+    clamp_intensity as _clamp_frac,
+    fmt_factored_product as _fmt_factored_product,
+    fmt_monomial_factor as _fmt_monomial_factor,
+    fmt_plain as _fmt_plain,
+    fmt_roots as _fmt_roots,
+    fmt_tex as _fmt_tex,
+    has_unit_term as _has_unit_term,
+    pick_var as _pick_var,
+    pick_var_pair as _pick_var_pair,
+    poly_int_coeffs as _poly_int_coeffs,
+    render_poly_terms as _render_terms,
+)
+from .primitives import (
+    MOD_ITERATED_FACTORING,
+    MOD_NEGATIVE_LEADING_COEFF,
+    MOD_NONSTANDARD_EQUATION_LHS_RHS,
+    MOD_PRIME_IRREDUCIBLE,
+    MOD_PULL_MONOMIAL_GCF,
+    MOD_REORDER_TERMS,
+    MOD_TWO_VARIABLE_HOMOGENEOUS,
+    apply_polynomial_modifiers_to_trace as _prepare_poly_trace_and_modifiers,
+    branching_factor_from_settings as _branching_factor,
+    op_ac_product as _op_ac_product,
+    op_factor_pair_search as _op_factor_pair_search,
+    op_frac_exp_simplify as _op_frac_exp_simplify,
+    op_int_gcd as _op_int_gcd,
+    op_linear_root as _op_linear_root,
+    op_poly_div_gcf as _op_poly_div_gcf,
+    op_power_root as _op_power_root,
+    op_synthetic_trials as _op_synthetic_trials,
+    start_trace as _start_builder,
+)
 from .schema import (
     GLOBAL_ARCHETYPE_REGISTRY,
     ArchetypeRegistry,
-    ArchetypeTopicRule,
+    CrossTopicShiftPair,
+    DomainPack,
     ModifierDef,
     QuestionArchetype,
     QuestionInstance,
     StepTraceBuilder,
     TopicSpec,
 )
-
-_VARS_SINGLE = ("x", "y", "t", "n", "m", "p", "u", "a")
-_VAR_PAIRS = (("x", "y"), ("a", "b"), ("u", "v"), ("m", "n"), ("r", "s"), ("p", "q"))
+from .verifiers import (
+    verify_complex_factoring,
+    verify_factoring_word_problem,
+    verify_given_factor_theorem,
+    verify_monomial_list_gcf,
+    verify_numeric_point_equivalence,
+    verify_polynomial_factoring,
+    verify_univariate_equation_roots,
+)
 
 _RECT_CTX = [
     ("garden", "rectangular garden", "feet"),
@@ -53,366 +93,6 @@ _PYTH_TRIPLES = [
     (10, 24, 26),
     (12, 16, 20),
 ]
-
-_ALG1_EXCLUDED_SKILLS: frozenset[str] = frozenset({
-    "sum_diff_cubes",
-    "quadratic_form",
-    "grouping_3x1",
-    "complex_numbers",
-    "factor_theorem",
-    "rational_zero_theorem",
-    "fractional_exponents",
-    "higher_degree_equations",
-})
-
-
-# ---------------------------------------------------------------------------
-# Formatting & symbol helpers (preserved verified math rendering)
-# ---------------------------------------------------------------------------
-
-
-def _clamp_frac(intensity: float) -> float:
-    return max(0.0, min(1.0, float(intensity)))
-
-
-def _branching_factor(settings: Mapping[str, Any]) -> int:
-    try:
-        return max(1, int(settings.get("_prompt_branching_factor", 1)))
-    except (TypeError, ValueError):
-        return 1
-
-
-def _pick_var(rng: random.Random, settings: Mapping[str, Any]) -> str:
-    if settings.get("only_x"):
-        return "x"
-    return rng.choice(_VARS_SINGLE)
-
-
-def _pick_var_pair(rng: random.Random, settings: Mapping[str, Any]) -> tuple[str, str]:
-    if settings.get("only_x"):
-        return ("x", "y")
-    return rng.choice(_VAR_PAIRS)
-
-
-def _fmt_plain(expr: sp.Expr) -> str:
-    return str(expr).replace("**", "^").replace("*", "")
-
-
-def _fmt_tex(expr: sp.Expr) -> str:
-    return sp.latex(expr)
-
-
-def _fmt_term_tex(term: sp.Expr, first: bool) -> str:
-    t = sp.latex(term)
-    if first:
-        return t
-    if t.startswith("-"):
-        return f" - {t[1:].lstrip()}"
-    return f" + {t}"
-
-
-def _fmt_term_plain(term: sp.Expr, first: bool) -> str:
-    t = _fmt_plain(term)
-    if first:
-        return t
-    if t.startswith("-"):
-        return f" - {t[1:].lstrip()}"
-    return f" + {t}"
-
-
-def _render_terms(terms: list[sp.Expr]) -> tuple[str, str]:
-    nonzero = [t for t in terms if sp.simplify(t) != 0]
-    if not nonzero:
-        return "0", "0"
-    tex = "".join(_fmt_term_tex(t, i == 0) for i, t in enumerate(nonzero))
-    txt = "".join(_fmt_term_plain(t, i == 0) for i, t in enumerate(nonzero))
-    return tex, txt
-
-
-def _fmt_monomial_factor(lead: sp.Expr) -> tuple[str, str]:
-    if lead == 1:
-        return "", ""
-    if lead == -1:
-        return "-", "-"
-    return _fmt_tex(lead), _fmt_plain(lead)
-
-
-def _fmt_factored_product(lead: sp.Expr, factors: list[tuple[sp.Expr, int]]) -> tuple[str, str]:
-    """Render ``lead * prod(fac**exp)`` cleanly in textbook factored form."""
-    lead_tex, lead_txt = _fmt_monomial_factor(lead)
-    tex_parts: list[str] = [lead_tex] if lead_tex else []
-    txt_parts: list[str] = [lead_txt] if lead_txt else []
-    for fac, exp in factors:
-        ft = _fmt_tex(fac)
-        fp = _fmt_plain(fac)
-        if exp == 1:
-            tex_parts.append(f"({ft})")
-            txt_parts.append(f"({fp})")
-        else:
-            tex_parts.append(f"({ft})^{{{exp}}}")
-            txt_parts.append(f"({fp})^{exp}")
-    if not tex_parts:
-        return "1", "1"
-    return "".join(tex_parts), "".join(txt_parts)
-
-
-def _fmt_root_tex(r: sp.Expr) -> str:
-    return sp.latex(sp.nsimplify(r))
-
-
-def _fmt_roots(var: str, roots: list[sp.Expr]) -> str:
-    def _sort_key(v: sp.Expr) -> tuple[int, float, float, str]:
-        cv = complex(sp.N(v))
-        is_cplx = 0 if abs(cv.imag) < 1e-12 else 1
-        return (is_cplx, round(cv.real, 8), round(cv.imag, 8), str(v))
-
-    uniq: list[sp.Expr] = []
-    for r in roots:
-        rs = sp.simplify(r)
-        if not any(sp.simplify(rs - u) == 0 for u in uniq):
-            uniq.append(rs)
-    uniq.sort(key=_sort_key)
-    return ", ".join(f"{var} = {_fmt_root_tex(r)}" for r in uniq)
-
-
-def _poly_int_coeffs(expr: sp.Expr) -> list[int]:
-    coeffs: list[int] = []
-    for term in sp.Add.make_args(sp.expand(expr)):
-        c = term.as_coeff_Mul()[0]
-        if c.is_integer:
-            coeffs.append(int(c))
-    return coeffs or [1]
-
-
-def _has_unit_term(expr: sp.Expr) -> bool:
-    """True if any expanded term is +1 or -1 (triggers unit GCF remainder trap)."""
-    for term in sp.Add.make_args(sp.expand(expr)):
-        if term in (sp.Integer(1), sp.Integer(-1)):
-            return True
-    return False
-
-
-# ---------------------------------------------------------------------------
-# Reusable in-context operation builders (kind="computation")
-# ---------------------------------------------------------------------------
-
-
-def _op_int_gcd(coeffs: Sequence[int], g: int = 1) -> tuple[str, str, float, int]:
-    max_abs = max((abs(c) for c in coeffs), default=1)
-    w = (
-        0.65
-        + 0.30 * max(0, len(coeffs) - 2)
-        + 0.25 * math.log2(1 + max_abs)
-        + (0.45 if abs(g) >= 12 else 0.0)
-    )
-    return ("op:int_gcd", "arithmetic", w, 2)
-
-
-def _op_poly_div_gcf(
-    n_terms: int, total_var_power: int, two_var: bool = False
-) -> tuple[str, str, float, int]:
-    w = 0.75 + 0.28 * n_terms + 0.22 * total_var_power + (0.55 if two_var else 0.0)
-    return ("op:poly_div_gcf", "polynomials", w, 3)
-
-
-def _op_ac_product(a: int, c: int) -> tuple[str, str, float, int]:
-    w = 0.85 + 0.35 * len(sp.divisors(max(1, abs(a)))) + 0.25 * math.log2(1 + abs(a * c))
-    return ("op:ac_product", "quadratics", w, 4)
-
-
-def _op_factor_pair_search(prod_val: int, sum_val: int) -> tuple[str, str, float, int]:
-    w = (
-        0.80
-        + 0.32 * len(sp.divisors(max(1, abs(prod_val))))
-        + 0.24 * math.log2(1 + abs(prod_val))
-        + (0.55 if prod_val < 0 else 0.0)
-        + (0.35 if sum_val < 0 else 0.0)
-    )
-    return ("op:factor_pair_search", "quadratics", w, 4)
-
-
-def _op_power_root(
-    power: int, max_coeff: int, *, fractional: bool = False
-) -> tuple[str, str, float, int]:
-    w = (
-        0.60
-        + 0.25 * power
-        + 0.28 * math.log2(1 + max(1, abs(max_coeff)))
-        + (1.20 if fractional else 0.0)
-    )
-    skill = "fractions" if fractional else "special_products"
-    stage = 3 if power == 2 else 4
-    return ("op:power_root", skill, w, stage)
-
-
-def _op_synthetic_trials(
-    degree: int, candidate_count: int, sum_abs_coeffs: int
-) -> tuple[str, str, float, int]:
-    w = (
-        1.25
-        + 0.40 * degree
-        + 0.22 * min(12, candidate_count)
-        + 0.20 * math.log2(1 + max(1, sum_abs_coeffs))
-    )
-    return ("op:synthetic_trials", "rational_zero_theorem", w, 5)
-
-
-def _op_linear_root(a: int, b: int, idx: int = 1) -> tuple[str, str, float, int]:
-    w = 0.50 + (0.65 if abs(a) > 1 else 0.0) + 0.18 * math.log2(1 + abs(b))
-    return (f"op:linear_root_{idx}", "zero_product", w, 3)
-
-
-def _op_frac_exp_simplify(
-    low_exp: sp.Expr, a_b: int, c1: int, c2: int, k: int
-) -> tuple[str, str, float, int]:
-    p_expr, q_expr = sp.fraction(sp.nsimplify(low_exp))
-    p = int(p_expr)
-    q = int(q_expr)
-    w = (
-        1.10
-        + 0.65 * (q - 1)
-        + (0.85 if abs(p) > 1 and q > 1 else 0.20 * abs(p))
-        + (0.80 if a_b > 1 else 0.0)
-        + 0.22 * math.log2(1 + abs(c1) + abs(c2) + abs(k))
-    )
-    return ("op:frac_exp_simplify", "fractional_exponents", w, 5)
-
-
-# ---------------------------------------------------------------------------
-# Step-local modifier application & paper-offloading trace helper
-# ---------------------------------------------------------------------------
-
-
-def _prepare_poly_trace_and_modifiers(
-    builder: StepTraceBuilder,
-    core_expr: sp.Expr,
-    lead: sp.Expr,
-    factors: list[tuple[sp.Expr, int]],
-    *,
-    x: sp.Symbol,
-    y: sp.Symbol | None,
-    modifiers: frozenset[str],
-    frac: float,
-    rng: random.Random,
-    is_prime_core: bool = False,
-) -> tuple[str, str, str, dict[str, Any]]:
-    """Apply GCF, negative-lead, and reorder twists with strictly step-local trace edges.
-
-    Any GCF or negative-lead extraction is recorded as its own preceding step so
-    later core factoring operations never wire long-range edges back to Step 0.
-    """
-    knobs: dict[str, Any] = {}
-    has_gcf = "mod_pull_monomial_gcf" in modifiers
-    has_neg = "mod_negative_leading_coeff" in modifiers
-    has_reorder = "mod_reorder_terms" in modifiers
-    has_two_var = "mod_two_variable_homogeneous" in modifiers
-    has_iter = "mod_iterated_factoring" in modifiers
-
-    if has_two_var:
-        knobs["two_variable"] = True
-    if has_iter:
-        knobs["iterated"] = True
-    if is_prime_core:
-        knobs["prime_irreducible"] = True
-
-    residual_before_gcf = sp.expand(core_expr)
-    g_coeff = 1
-    g_xpow = 0
-    g_ypow = 0
-
-    if has_gcf:
-        if frac >= 0.5:
-            g_coeff = rng.choice([2, 3, 4, 5, 6])
-            g_xpow = rng.choice([1, 2])
-            g_ypow = rng.choice([0, 1]) if y is not None else 0
-        else:
-            g_coeff = rng.choice([2, 3, 4, 5, 6, 7])
-            g_xpow = rng.choice([0, 1])
-            g_ypow = 0
-        gcf_expr = (
-            sp.Integer(g_coeff)
-            * (x ** g_xpow)
-            * ((y ** g_ypow) if (y is not None and g_ypow) else 1)
-        )
-        core_expr = sp.expand(gcf_expr * core_expr)
-        lead = sp.simplify(lead * gcf_expr)
-        knobs["gcf"] = str(gcf_expr)
-
-    if has_neg:
-        core_expr = sp.expand(-core_expr)
-        lead = -lead
-        knobs["negative_lead"] = True
-
-    expanded = sp.expand(core_expr)
-    terms = list(sp.Add.make_args(expanded))
-    terms.sort(
-        key=lambda t: (
-            int(sp.Poly(t, x).degree()) if t.has(x) else 0,
-            sum(sp.Poly(t, *t.free_symbols).monoms()[0]) if t.free_symbols else 0,
-        ),
-        reverse=True,
-    )
-
-    reordered = False
-    if has_reorder and len(terms) >= 2:
-        orig = list(terms)
-        if len(terms) == 2:
-            terms = [terms[1], terms[0]]
-        else:
-            for _ in range(6):
-                rng.shuffle(terms)
-                if terms != orig:
-                    break
-        reordered = terms != orig
-        knobs["reordered"] = reordered
-
-    # Pre-step recognition for scrambled term order.
-    if reordered:
-        builder.add_recognition(
-            "recog:reordered_terms", 1.8, skill="polynomials", intro_stage=4
-        )
-
-    # Step 0 (Prep step): GCF and/or leading -1 extraction, isolated from core step.
-    if has_gcf or has_neg:
-        prep_concepts: list[tuple[str, str, float, int]] = []
-        prep_ops: list[tuple[str, str, float, int]] = []
-        prep_traps: list[tuple[str, str, float, int]] = []
-        if has_gcf:
-            prep_concepts.append(("concept:factor_out_gcf", "polynomials", 2.8, 4))
-            prep_ops.append(_op_int_gcd(_poly_int_coeffs(expanded), g_coeff))
-            prep_ops.append(
-                _op_poly_div_gcf(
-                    len(terms), g_xpow + g_ypow, two_var=(y is not None and g_ypow > 0)
-                )
-            )
-            if _has_unit_term(residual_before_gcf):
-                prep_traps.append(("trap:unit_gcf_remainder", "polynomials", 2.8, 4))
-        else:
-            prep_concepts.append(("concept:factor_out_neg_one", "polynomials", 1.6, 4))
-            prep_ops.append(
-                ("op:negate_polynomial_terms", "polynomials", 0.55 + 0.18 * len(terms), 3)
-            )
-        if has_neg:
-            prep_traps.append(("trap:negative_leading_sign_flip", "polynomials", 2.6, 4))
-        builder.add_step(concepts=prep_concepts, operations=prep_ops, traps=prep_traps)
-
-    prompt_body_tex, prompt_body_txt = _render_terms(terms)
-
-    if is_prime_core and (lead == 1 or lead == -1):
-        ans_tex = r"\text{Prime}"
-    elif is_prime_core:
-        ans_tex, _ = _fmt_factored_product(lead, [(sp.expand(expanded / lead), 1)])
-    else:
-        ans_tex, _ = _fmt_factored_product(lead, factors)
-
-    return prompt_body_tex, prompt_body_txt, ans_tex, knobs
-
-
-def _start_builder(settings: Mapping[str, Any]) -> tuple[StepTraceBuilder, int]:
-    branching = _branching_factor(settings)
-    builder = StepTraceBuilder()
-    builder.add_strategy_selection(branching, intro_stage=4)
-    return builder, branching
 
 
 # ---------------------------------------------------------------------------
@@ -2556,38 +2236,13 @@ def _gen_eq_factoring_word_problem(
 # ---------------------------------------------------------------------------
 
 FACTORING_MODIFIERS: tuple[ModifierDef, ...] = (
-    ModifierDef(
-        "mod_pull_monomial_gcf",
-        description="Multiply core by a numeric or monomial GCF so student factors GCF first.",
-    ),
-    ModifierDef(
-        "mod_negative_leading_coeff",
-        description="Negate leading coefficient so student factors out -1 first.",
-    ),
-    ModifierDef(
-        "mod_reorder_terms",
-        description="Present terms out of descending standard order.",
-    ),
-    ModifierDef(
-        "mod_two_variable_homogeneous",
-        description="Homogenize polynomial in two variables (e.g. x^2 + bxy + cy^2).",
-        skills_added=frozenset({"two_variable_factoring"}),
-    ),
-    ModifierDef(
-        "mod_iterated_factoring",
-        description="One resulting factor factors again (e.g. A^4 - B^4 or 4 linear factors).",
-    ),
-    ModifierDef(
-        "mod_prime_irreducible",
-        description="Irreducible polynomial over the integers (Prime or GCF-only sum of squares).",
-        skills_added=frozenset({"prime_irreducible"}),
-        opt_out_flag="allow_prime_irreducible",
-        default_enabled=True,
-    ),
-    ModifierDef(
-        "mod_nonstandard_equation_lhs_rhs",
-        description="Present polynomial equation with non-zero RHS requiring rearrangement first.",
-    ),
+    MOD_PULL_MONOMIAL_GCF,
+    MOD_NEGATIVE_LEADING_COEFF,
+    MOD_REORDER_TERMS,
+    MOD_TWO_VARIABLE_HOMOGENEOUS,
+    MOD_ITERATED_FACTORING,
+    MOD_PRIME_IRREDUCIBLE,
+    MOD_NONSTANDARD_EQUATION_LHS_RHS,
 )
 
 
@@ -2603,6 +2258,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         topics=frozenset({"polynomial_factoring_common_factor"}),
         source_refs=("prealgebra-2e:10-6:fs-id2108364", "elementary-algebra-2e:7-1:fs-id1168341863655"),
         generator_fn=_gen_poly_gcf_monomial_list,
+        verify_fn=verify_monomial_list_gcf,
     ),
     QuestionArchetype(
         archetype_id="poly_factor_monomial_gcf",
@@ -2619,6 +2275,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         }),
         source_refs=("prealgebra-2e:10-6:fs-id1508203", "elementary-algebra-2e:7-1:fs-id1168345669988"),
         generator_fn=_gen_poly_factor_monomial_gcf,
+        verify_fn=verify_polynomial_factoring,
     ),
     QuestionArchetype(
         archetype_id="poly_factor_common_binomial",
@@ -2635,6 +2292,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         }),
         source_refs=("elementary-algebra-2e:7-1:fs-id1168345414768", "intermediate-algebra-2e:6-1:fs-id1167834308954"),
         generator_fn=_gen_poly_factor_common_binomial,
+        verify_fn=verify_polynomial_factoring,
     ),
     QuestionArchetype(
         archetype_id="poly_factor_grouping_2x2",
@@ -2658,6 +2316,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         }),
         source_refs=("elementary-algebra-2e:7-1:fs-id1168345423458", "intermediate-algebra-2e:6-1:fs-id1167835321886"),
         generator_fn=_gen_poly_factor_grouping_2x2,
+        verify_fn=verify_polynomial_factoring,
     ),
     QuestionArchetype(
         archetype_id="poly_factor_grouping_3x1_diff_squares",
@@ -2673,6 +2332,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         }),
         source_refs=("intermediate-algebra-2e:6-3:fs-id1167835377553", "intermediate-algebra-2e:6-4:fs-id1167833369923"),
         generator_fn=_gen_poly_factor_grouping_3x1_diff_squares,
+        verify_fn=verify_polynomial_factoring,
     ),
     # --- Tier C: Quadratic & Special-Product Factoring (6) ---
     QuestionArchetype(
@@ -2697,6 +2357,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         }),
         source_refs=("elementary-algebra-2e:7-2:fs-id1168344333319", "intermediate-algebra-2e:6-2:fs-id1167836732680"),
         generator_fn=_gen_poly_factor_trinomial_monic,
+        verify_fn=verify_polynomial_factoring,
     ),
     QuestionArchetype(
         archetype_id="poly_factor_trinomial_nonmonic",
@@ -2720,6 +2381,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         }),
         source_refs=("elementary-algebra-2e:7-3:fs-id1168345473320", "intermediate-algebra-2e:6-2:fs-id1167829812485"),
         generator_fn=_gen_poly_factor_trinomial_nonmonic,
+        verify_fn=verify_polynomial_factoring,
     ),
     QuestionArchetype(
         archetype_id="poly_factor_diff_squares",
@@ -2744,6 +2406,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         }),
         source_refs=("elementary-algebra-2e:7-4:fs-id1168341852477", "intermediate-algebra-2e:6-3:fs-id1167832042561"),
         generator_fn=_gen_poly_factor_diff_squares,
+        verify_fn=verify_polynomial_factoring,
     ),
     QuestionArchetype(
         archetype_id="poly_factor_perfect_square_trinomial",
@@ -2765,6 +2428,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         }),
         source_refs=("elementary-algebra-2e:7-4:fs-id1168345414926", "intermediate-algebra-2e:6-3:fs-id1167832056529"),
         generator_fn=_gen_poly_factor_perfect_square_trinomial,
+        verify_fn=verify_polynomial_factoring,
     ),
     QuestionArchetype(
         archetype_id="poly_factor_sum_diff_cubes",
@@ -2786,6 +2450,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         }),
         source_refs=("intermediate-algebra-2e:6-3:fs-id1167830963362", "intermediate-algebra-2e:6-3:fs-id1167835417027"),
         generator_fn=_gen_poly_factor_sum_diff_cubes,
+        verify_fn=verify_polynomial_factoring,
     ),
     QuestionArchetype(
         archetype_id="poly_factor_quadratic_form_sub",
@@ -2805,6 +2470,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         }),
         source_refs=("intermediate-algebra-2e:6-2:fs-id1167829908071", "intermediate-algebra-2e:6-2:fs-id1167836320647"),
         generator_fn=_gen_poly_factor_quadratic_form_sub,
+        verify_fn=verify_polynomial_factoring,
     ),
     # --- Tier D: Higher-Degree, Complex & Fractional-Exponent (4) ---
     QuestionArchetype(
@@ -2818,6 +2484,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         topics=frozenset({"a2_polynomial_functions_conjugate_roots_and_factoring"}),
         source_refs=("precalculus-2e:3-6:Example_03_06_07",),
         generator_fn=_gen_poly_factor_over_complex_conjugates,
+        verify_fn=verify_complex_factoring,
     ),
     QuestionArchetype(
         archetype_id="poly_factor_given_factor_theorem",
@@ -2832,6 +2499,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         }),
         source_refs=("precalculus-2e:3-6:Example_03_06_02",),
         generator_fn=_gen_poly_factor_given_factor_theorem,
+        verify_fn=verify_given_factor_theorem,
     ),
     QuestionArchetype(
         archetype_id="poly_factor_rational_zero_synthetic",
@@ -2843,6 +2511,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         topics=frozenset({"a2_polynomial_functions_rational_zero_root_theorem"}),
         source_refs=("precalculus-2e:3-6:Example_03_06_03", "precalculus-2e:3-6:Example_03_06_05"),
         generator_fn=_gen_poly_factor_rational_zero_synthetic,
+        verify_fn=verify_polynomial_factoring,
     ),
     QuestionArchetype(
         archetype_id="expr_factor_fractional_negative_exponents",
@@ -2854,6 +2523,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         topics=frozenset({"pc_factoring_fractional_exponents"}),
         source_refs=("college-algebra-2e:1-5:Example_01_05_08",),
         generator_fn=_gen_expr_factor_fractional_negative_exponents,
+        verify_fn=verify_numeric_point_equivalence,
     ),
     # --- Tier E: Equations & Word Problems (4) ---
     QuestionArchetype(
@@ -2869,6 +2539,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         }),
         source_refs=("elementary-algebra-2e:7-6:fs-id1168341961578", "intermediate-algebra-2e:6-5:fs-id1167836619617"),
         generator_fn=_gen_eq_zero_product_already_factored,
+        verify_fn=verify_univariate_equation_roots,
     ),
     QuestionArchetype(
         archetype_id="eq_solve_quadratic_by_factoring",
@@ -2888,6 +2559,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         }),
         source_refs=("elementary-algebra-2e:7-6:fs-id1168345251303", "intermediate-algebra-2e:6-5:fs-id1167836625705"),
         generator_fn=_gen_eq_solve_quadratic_by_factoring,
+        verify_fn=verify_univariate_equation_roots,
     ),
     QuestionArchetype(
         archetype_id="eq_solve_higher_degree_by_factoring",
@@ -2900,6 +2572,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         topics=frozenset({"a2_polynomial_functions_solving_polynomial_equations"}),
         source_refs=("elementary-algebra-2e:7-6:fs-id1168345633340", "intermediate-algebra-2e:6-5:fs-id1167829644842"),
         generator_fn=_gen_eq_solve_higher_degree_by_factoring,
+        verify_fn=verify_univariate_equation_roots,
     ),
     QuestionArchetype(
         archetype_id="eq_factoring_word_problem",
@@ -2914,39 +2587,37 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         }),
         source_refs=("elementary-algebra-2e:7-6:fs-id1168345374678", "intermediate-algebra-2e:6-5:fs-id1167833022018"),
         generator_fn=_gen_eq_factoring_word_problem,
+        verify_fn=verify_factoring_word_problem,
     ),
 )
 
 
 # Empirically calibrated 5-region cutoffs (c1, c2, c3, c4) over unbounded S(q; l).
+# Stage > learner_stage skills are automatically excluded by TopicSpec.effective_excluded_skills().
 FACTORING_TOPIC_SPECS: tuple[TopicSpec, ...] = (
     # Algebra 1 (learner_stage=4, 6 topics)
     TopicSpec(
         "polynomial_factoring_common_factor",
         learner_stage=4,
         cutoffs=(4.2, 7.6, 11.2, 16.8),
-        excluded_skills=_ALG1_EXCLUDED_SKILLS,
         max_computation=6.0,
     ),
     TopicSpec(
         "polynomial_factoring_grouping",
         learner_stage=4,
         cutoffs=(5.8, 12.5, 18.5, 27.5),
-        excluded_skills=_ALG1_EXCLUDED_SKILLS,
         max_computation=6.5,
     ),
     TopicSpec(
         "quadratic_factoring",
         learner_stage=4,
         cutoffs=(5.6, 10.0, 14.8, 21.5),
-        excluded_skills=_ALG1_EXCLUDED_SKILLS,
         max_computation=6.5,
     ),
     TopicSpec(
         "polynomial_factoring_special_cases",
         learner_stage=4,
         cutoffs=(4.8, 9.2, 13.8, 22.5),
-        excluded_skills=_ALG1_EXCLUDED_SKILLS,
         max_computation=6.5,
     ),
     TopicSpec(
@@ -2954,14 +2625,12 @@ FACTORING_TOPIC_SPECS: tuple[TopicSpec, ...] = (
         learner_stage=4,
         cutoffs=(9.0, 14.8, 20.5, 34.0),
         prompt_branching_factor=5,
-        excluded_skills=_ALG1_EXCLUDED_SKILLS,
         max_computation=6.8,
     ),
     TopicSpec(
         "quadratic_factoring_equations",
         learner_stage=4,
         cutoffs=(3.4, 8.5, 14.5, 20.5),
-        excluded_skills=_ALG1_EXCLUDED_SKILLS,
         max_computation=6.5,
     ),
     # Algebra 2 (learner_stage=5, 10 topics)
@@ -3021,15 +2690,27 @@ FACTORING_TOPIC_SPECS: tuple[TopicSpec, ...] = (
         "pc_factoring_fractional_exponents",
         learner_stage=6,
         cutoffs=(9.6, 10.7, 12.25, 13.8),
+        instruction_latex=r"\text{Factor out the lowest power and simplify.}",
     ),
+)
+
+FACTORING_DOMAIN_PACK = DomainPack(
+    domain="factoring",
+    title="Polynomial & Algebraic Factoring",
+    modifiers=FACTORING_MODIFIERS,
+    archetypes=FACTORING_ARCHETYPES,
+    topic_specs=FACTORING_TOPIC_SPECS,
+    shift_pairs=(
+        CrossTopicShiftPair(
+            early_topic_id="quadratic_factoring",
+            late_topic_id="a2_quadratic_functions_and_inequalities_factoring_quadratic_expressions",
+            archetype_id="poly_factor_trinomial_monic",
+        ),
+    ),
+    opt_out_flag_variants=({"allow_prime_irreducible": False},),
 )
 
 
 def register_factoring_archetypes(registry: ArchetypeRegistry = GLOBAL_ARCHETYPE_REGISTRY) -> None:
-    """Register all Factoring modifiers, 19 pure algebraic/equation archetypes, and 17 TopicSpecs."""
-    for mod in FACTORING_MODIFIERS:
-        registry.register_modifier(mod)
-    for arch in FACTORING_ARCHETYPES:
-        registry.register_archetype(arch)
-    for spec in FACTORING_TOPIC_SPECS:
-        registry.register_topic_spec(spec)
+    """Register the Factoring DomainPack (7 modifiers, 19 archetypes, 17 TopicSpecs)."""
+    registry.register_domain_pack(FACTORING_DOMAIN_PACK)

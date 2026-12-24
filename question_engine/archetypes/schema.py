@@ -494,11 +494,24 @@ class TopicSpec:
     max_peak_step: float | None = None
     max_modifiers: int = 2
     archetype_rules: Mapping[str, ArchetypeTopicRule] = field(default_factory=dict)
+    auto_exclude_future_stages: bool = True
+    allowed_skills: frozenset[str] = frozenset()
+    instruction_latex: str = ""
+    default_live: bool = False
 
     def __post_init__(self) -> None:
         c1, c2, c3, c4 = self.cutoffs
         if not (c1 < c2 < c3 < c4):
             raise ValueError(f"{self.type_id}: cutoffs must strictly increase, got {self.cutoffs}")
+
+    def effective_excluded_skills(self) -> frozenset[str]:
+        base = set(self.excluded_skills)
+        if self.auto_exclude_future_stages:
+            from .primitives import skills_above_stage
+
+            base |= skills_above_stage(self.learner_stage)
+        base -= set(self.allowed_skills)
+        return frozenset(base)
 
     def effective_cutoffs(self, archetype_id: str) -> tuple[float, float, float, float]:
         rule = self.archetype_rules.get(archetype_id)
@@ -515,7 +528,7 @@ class TopicSpec:
         bd = breakdown or score_challenge_graph(inst.graph, learner_stage=self.learner_stage)
         rule = self.archetype_rules.get(inst.archetype_id)
 
-        if bd.skills_used & self.excluded_skills:
+        if bd.skills_used & self.effective_excluded_skills():
             return "excluded"
         mod_set = set(inst.modifiers)
         if mod_set & self.excluded_modifiers:
@@ -588,6 +601,29 @@ class QuestionArchetype:
     source_refs: tuple[str, ...] = ()
     base_weight: float = 1.0
     generator_fn: ArchetypeGeneratorFn | None = None
+    verify_fn: Callable[[QuestionInstance], None] | None = None
+
+
+@dataclass(frozen=True)
+class CrossTopicShiftPair:
+    """Paired earlier/later topic assertion sharing an archetype."""
+
+    early_topic_id: str
+    late_topic_id: str
+    archetype_id: str
+
+
+@dataclass(frozen=True)
+class DomainPack:
+    """Self-contained registration bundle for one course-agnostic math domain."""
+
+    domain: str
+    title: str
+    modifiers: tuple[ModifierDef, ...]
+    archetypes: tuple[QuestionArchetype, ...]
+    topic_specs: tuple[TopicSpec, ...]
+    shift_pairs: tuple[CrossTopicShiftPair, ...] = ()
+    opt_out_flag_variants: tuple[Mapping[str, Any], ...] = ()
 
 
 # ---------------------------------------------------------------------------
@@ -596,12 +632,13 @@ class QuestionArchetype:
 
 
 class ArchetypeRegistry:
-    """In-memory registry of atomic archetypes, modifiers, and 5-region topic specs."""
+    """In-memory registry of atomic archetypes, modifiers, topic specs, and domain packs."""
 
     def __init__(self) -> None:
         self._archetypes: dict[str, QuestionArchetype] = {}
         self._modifiers: dict[str, ModifierDef] = {}
         self._topic_specs: dict[str, TopicSpec] = {}
+        self._domain_packs: dict[str, DomainPack] = {}
         self._profile_cache: dict[tuple[Any, ...], dict[ActiveRegion, list[tuple[QuestionArchetype, tuple[ModifierDef, ...], float]]]] = {}
 
     def register_modifier(self, mod: ModifierDef) -> None:
@@ -616,6 +653,16 @@ class ArchetypeRegistry:
         self._topic_specs[spec.type_id] = spec
         self._profile_cache.clear()
 
+    def register_domain_pack(self, pack: DomainPack) -> None:
+        for mod in pack.modifiers:
+            self.register_modifier(mod)
+        for arch in pack.archetypes:
+            self.register_archetype(arch)
+        for spec in pack.topic_specs:
+            self.register_topic_spec(spec)
+        self._domain_packs[pack.domain] = pack
+        self._profile_cache.clear()
+
     def get_archetype(self, archetype_id: str) -> QuestionArchetype:
         return self._archetypes[archetype_id]
 
@@ -625,8 +672,23 @@ class ArchetypeRegistry:
     def get_topic_spec(self, type_id: str) -> TopicSpec:
         return self._topic_specs[type_id]
 
+    def get_domain_pack(self, domain: str) -> DomainPack:
+        return self._domain_packs[domain]
+
+    def has_domain_pack(self, domain: str) -> bool:
+        return domain in self._domain_packs
+
+    def all_domains(self) -> list[str]:
+        domains = set(self._domain_packs.keys())
+        domains.update(a.domain for a in self._archetypes.values())
+        return sorted(domains)
+
     def has_topic_spec(self, type_id: str) -> bool:
         return type_id in self._topic_specs
+
+    def is_topic_default_live(self, type_id: str) -> bool:
+        spec = self._topic_specs.get(type_id)
+        return bool(spec and spec.default_live)
 
     def all_archetypes(self, *, domain: str | None = None) -> list[QuestionArchetype]:
         out = list(self._archetypes.values())
@@ -718,7 +780,7 @@ def _allowed_modifier_subsets(
         mod = registry.get_modifier(mid)
         if not mod.is_enabled(settings):
             continue
-        if (mod.skills_added & spec.excluded_skills) and not (mod.skills_added <= explicit_allowed):
+        if (mod.skills_added & spec.effective_excluded_skills()) and not (mod.skills_added <= explicit_allowed):
             continue
         if mod.skills_added & explicit_denied:
             continue
@@ -773,7 +835,7 @@ def _get_topic_region_profile(
     for arch in registry.archetypes_for_topic(type_id):
         if arch.generator_fn is None:
             continue
-        if (arch.required_skills & spec.excluded_skills) and not (arch.required_skills <= explicit_allowed):
+        if (arch.required_skills & spec.effective_excluded_skills()) and not (arch.required_skills <= explicit_allowed):
             continue
         if arch.required_skills & explicit_denied:
             continue

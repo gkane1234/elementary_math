@@ -640,14 +640,17 @@ class ArchetypeRegistry:
         self._topic_specs: dict[str, TopicSpec] = {}
         self._domain_packs: dict[str, DomainPack] = {}
         self._profile_cache: dict[tuple[Any, ...], dict[ActiveRegion, list[tuple[QuestionArchetype, tuple[ModifierDef, ...], float]]]] = {}
+        self._probe_cache: dict[tuple[Any, ...], QuestionInstance] = {}
 
     def register_modifier(self, mod: ModifierDef) -> None:
         self._modifiers[mod.modifier_id] = mod
         self._profile_cache.clear()
+        self._probe_cache.clear()
 
     def register_archetype(self, arch: QuestionArchetype) -> None:
         self._archetypes[arch.archetype_id] = arch
         self._profile_cache.clear()
+        self._probe_cache.clear()
 
     def register_topic_spec(self, spec: TopicSpec) -> None:
         self._topic_specs[spec.type_id] = spec
@@ -662,6 +665,31 @@ class ArchetypeRegistry:
             self.register_topic_spec(spec)
         self._domain_packs[pack.domain] = pack
         self._profile_cache.clear()
+        self._probe_cache.clear()
+
+    def get_probe_instance(
+        self,
+        arch: QuestionArchetype,
+        intensity: float,
+        mod_ids: frozenset[str],
+        seed: int,
+        probe_cfg: Mapping[str, Any],
+    ) -> QuestionInstance:
+        assert arch.generator_fn is not None
+        key = (
+            arch.archetype_id,
+            mod_ids,
+            float(intensity),
+            int(seed),
+            int(probe_cfg.get("_prompt_branching_factor", 1)),
+            bool(probe_cfg.get("only_x", False)),
+        )
+        cached = self._probe_cache.get(key)
+        if cached is not None:
+            return cached
+        inst = arch.generator_fn(intensity, mod_ids, random.Random(seed), probe_cfg)
+        self._probe_cache[key] = inst
+        return inst
 
     def get_archetype(self, archetype_id: str) -> QuestionArchetype:
         return self._archetypes[archetype_id]
@@ -844,7 +872,7 @@ def _get_topic_region_profile(
             seen_for_combo: set[tuple[ActiveRegion, float]] = set()
             for intensity in intensities:
                 for pseed in probe_seeds:
-                    inst = arch.generator_fn(intensity, mod_ids, random.Random(pseed), probe_cfg)
+                    inst = registry.get_probe_instance(arch, intensity, mod_ids, pseed, probe_cfg)
                     bd = score_challenge_graph(inst.graph, learner_stage=spec.learner_stage)
                     reg = spec.classify_instance(inst, bd)
                     if reg in ACTIVE_REGIONS:

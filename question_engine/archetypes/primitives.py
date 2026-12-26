@@ -481,7 +481,7 @@ def apply_polynomial_modifiers_to_trace(
             * ((y ** g_ypow) if (y is not None and g_ypow) else 1)
         )
         core_expr = sp.expand(gcf_expr * core_expr)
-        lead = sp.simplify(lead * gcf_expr)
+        lead = sp.expand(lead * gcf_expr)
         knobs["gcf"] = str(gcf_expr)
 
     if has_neg:

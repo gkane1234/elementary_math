@@ -134,7 +134,7 @@ def _sample_topic_observations(
             mids = frozenset(m.modifier_id for m in mtuple)
             for inten in intensities:
                 for seed in seeds:
-                    inst = arch.generator_fn(inten, mids, random.Random(seed), cfg)
+                    inst = registry.get_probe_instance(arch, inten, mids, seed, cfg)
                     bd = score_challenge_graph(inst.graph, learner_stage=spec.learner_stage)
                     if spec.classify_instance(inst, bd) == "excluded":
                         continue

@@ -32,6 +32,7 @@ from .formatting import (
     pick_var_pair as _pick_var_pair,
     poly_int_coeffs as _poly_int_coeffs,
     render_poly_terms as _render_terms,
+    sort_poly_terms_descending as _sort_poly_terms_descending,
 )
 from .primitives import (
     MOD_ITERATED_FACTORING,
@@ -200,14 +201,7 @@ def build_monomial_gcf_instance(
         full = sp.expand(-full)
         lead = -lead
 
-    terms = list(sp.Add.make_args(full))
-    terms.sort(
-        key=lambda t: (
-            int(sp.Poly(t, x).degree()) if t.has(x) else 0,
-            sum(sp.Poly(t, *t.free_symbols).monoms()[0]) if t.free_symbols else 0,
-        ),
-        reverse=True,
-    )
+    terms = _sort_poly_terms_descending(full, x)
     reordered = False
     if "mod_reorder_terms" in modifiers and len(terms) >= 2:
         terms = list(reversed(terms))

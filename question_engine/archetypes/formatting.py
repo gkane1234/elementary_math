@@ -76,9 +76,31 @@ def fmt_term_plain(term: sp.Expr, first: bool) -> str:
     return f" + {t}"
 
 
+def _monomial_degree_pair(t: sp.Expr, primary_var: sp.Symbol) -> tuple[int, int]:
+    _, factors = t.as_coeff_mul()
+    p_deg = 0
+    tot_deg = 0
+    for f in factors:
+        if f.is_Symbol:
+            tot_deg += 1
+            if f == primary_var:
+                p_deg += 1
+        elif f.is_Pow and f.base.is_Symbol and f.exp.is_Integer:
+            e = int(f.exp)
+            tot_deg += e
+            if f.base == primary_var:
+                p_deg += e
+        elif f.free_symbols:
+            return (
+                int(sp.Poly(t, primary_var).degree()) if t.has(primary_var) else 0,
+                sum(sp.Poly(t, *t.free_symbols).monoms()[0]),
+            )
+    return (p_deg, tot_deg)
+
+
 def render_poly_terms(terms: Sequence[sp.Expr]) -> tuple[str, str]:
     """Render an ordered sequence of polynomial terms as ``(latex, plain_text)``."""
-    nonzero = [t for t in terms if sp.simplify(t) != 0]
+    nonzero = [t for t in terms if t != 0 and sp.expand(t) != 0]
     if not nonzero:
         return "0", "0"
     tex = "".join(fmt_term_tex(t, i == 0) for i, t in enumerate(nonzero))
@@ -90,13 +112,7 @@ def sort_poly_terms_descending(expr: sp.Expr, primary_var: sp.Symbol) -> list[sp
     """Expand ``expr`` and sort additive terms descending by degree in ``primary_var``."""
     expanded = sp.expand(expr)
     terms = list(sp.Add.make_args(expanded))
-    terms.sort(
-        key=lambda t: (
-            int(sp.Poly(t, primary_var).degree()) if t.has(primary_var) else 0,
-            sum(sp.Poly(t, *t.free_symbols).monoms()[0]) if t.free_symbols else 0,
-        ),
-        reverse=True,
-    )
+    terms.sort(key=lambda t: _monomial_degree_pair(t, primary_var), reverse=True)
     return terms
 
 

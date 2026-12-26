@@ -44,6 +44,7 @@ class SkillDef:
 _RAW_SKILLS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     # Stage 1: arithmetic
     (1, "arithmetic_and_expressions", ("arithmetic", "whole_numbers", "place_value")),
+    (1, "general", ("strategy_selection",)),
     # Stage 2: grade_6
     (2, "number_theory", ("number_theory", "divisibility", "prime_factorization", "gcf_lcm")),
     (2, "fractions_decimals_percents", ("fractions", "decimals", "percents")),
@@ -57,7 +58,6 @@ _RAW_SKILLS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     (3, "ratios_proportions_rates", ("proportions_rates",)),
     (3, "exponents_and_radicals", ("exponent_rules", "scientific_notation")),
     (3, "linear_functions_graphing", ("coordinate_plane",)),
-    (3, "general", ("strategy_selection",)),
     (3, "geometry", ("geometry_angles_triangles", "pythagorean_theorem")),
     (3, "probability_combinatorics_stats", ("probability_basics",)),
     # Stage 4: algebra_1

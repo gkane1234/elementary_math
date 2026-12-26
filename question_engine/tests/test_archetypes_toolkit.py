@@ -2,23 +2,30 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import random
 
 import pytest
 
 import question_engine.types  # noqa: F401
-from question_engine.api.handler import QUESTION_TYPES
+from question_engine.api.handler import QUESTION_TYPES, handle_generate
 from question_engine.archetypes import (
     GLOBAL_ARCHETYPE_REGISTRY,
+    NUMBER_THEORY_DOMAIN_PACK,
+    ArchetypeRegistry,
+    ChallengeGraph,
+    ChallengeNode,
     TopicSpec,
     audit_domain,
     classify_topic_domain,
+    generate_for_topic_from_archetypes,
     profile_topic,
     recommend_topic_cutoffs,
     skills_above_stage,
     summarize_migration_roadmap,
 )
+from question_engine.archetypes.harness import _validate_graph
 from scripts import preview_archetypes
 
 
@@ -95,9 +102,70 @@ def test_roadmap_classifies_all_catalog_topics() -> None:
     by_dom = {r["domain"]: r for r in rows}
     assert by_dom["factoring"]["migrated_catalog_topics"] == 16
     assert by_dom["factoring"]["archetype_only_topics"] == 1  # pc_factoring_fractional_exponents
-    assert by_dom["number_theory"]["migrated_catalog_topics"] == 7
+    assert by_dom["factoring"]["remaining_catalog_topics"] == 0
+    assert by_dom["number_theory"]["migrated_catalog_topics"] == 8
+    assert by_dom["number_theory"]["remaining_catalog_topics"] == 0
     assert classify_topic_domain("g6_least_common_multiple") == "number_theory"
     assert classify_topic_domain("quadratic_factoring") == "factoring"
+    assert classify_topic_domain("pc_limits_at_infinity") == "calculus"
+    assert classify_topic_domain("pc_angles_and_angle_measure") == "trigonometry_and_vectors"
+    assert classify_topic_domain("pc_binomial_theorem") == "polynomials_and_rationals"
+    assert classify_topic_domain("a2_beginning_algebra_order_of_operations") == "arithmetic_and_expressions"
+
+
+def test_single_type_id_handle_generate_supports_archetype_only_topics() -> None:
+    status, _headers, raw = handle_generate({
+        "type_id": "pc_factoring_fractional_exponents",
+        "settings": {"region": "easy", "count": 2, "seed": 77},
+    })
+    assert status == 200
+    payload = json.loads(raw)
+    assert len(payload["questions"]) == 2
+    assert payload["instruction_latex"]
+    for q in payload["questions"]:
+        assert q["metadata"]["archetype_id"] == "expr_factor_fractional_negative_exponents"
+
+    bad_status, _headers, _raw = handle_generate({"type_id": "nonexistent_xyz_topic"})
+    assert bad_status == 404
+
+
+def test_stage2_branching_factor_does_not_self_exclude_strategy_selection() -> None:
+    reg = ArchetypeRegistry()
+    reg.register_domain_pack(NUMBER_THEORY_DOMAIN_PACK)
+    reg.register_topic_spec(
+        TopicSpec(
+            "g6_factoring",
+            learner_stage=2,
+            cutoffs=(5.2, 6.8, 8.8, 12.0),
+            prompt_branching_factor=2,
+        )
+    )
+    qs = generate_for_topic_from_archetypes(
+        "g6_factoring",
+        {"region": "easy", "count": 3, "seed": 42},
+        registry=reg,
+    )
+    assert len(qs) == 3
+    for q in qs:
+        assert "recog:strategy_selection" in q.metadata["active_recognitions"]
+
+
+def test_harness_rejects_unregistered_skill_in_challenge_graph() -> None:
+    graph = ChallengeGraph(
+        nodes=(
+            ChallengeNode(
+                node_id="concept:typo",
+                kind="concept",
+                skill="typo_unregistered_skill",
+                weight=1.0,
+                intro_stage=2,
+                step_index=0,
+            ),
+        ),
+        edges=(),
+    )
+    err = _validate_graph(graph)
+    assert err is not None and "unregistered skill" in err
 
 
 def test_preview_cli_modes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

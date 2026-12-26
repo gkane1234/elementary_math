@@ -8,6 +8,7 @@ import random
 import re
 from typing import Any
 
+from .primitives import SKILL_CATALOG
 from .schema import (
     ACTIVE_REGIONS,
     GLOBAL_ARCHETYPE_REGISTRY,
@@ -68,6 +69,8 @@ def _validate_graph(graph: ChallengeGraph) -> str | None:
         ids.add(n.node_id)
         if n.weight <= 0.0:
             return f"non-positive weight {n.weight} on {n.node_id!r}"
+        if n.skill not in SKILL_CATALOG:
+            return f"unregistered skill {n.skill!r} on {n.node_id!r} (register in primitives.SKILL_CATALOG)"
     for e in graph.edges:
         if e.u not in ids or e.v not in ids:
             return f"edge references missing node: {e}"
@@ -170,6 +173,16 @@ def audit_archetype(
             high_comp_mean=0.0,
             errors=["generator_fn is None"],
         )
+
+    unknown_req = sorted(s for s in arch.required_skills if s not in SKILL_CATALOG)
+    if unknown_req:
+        errors.append(f"unregistered required_skills: {unknown_req}")
+    for mid in sorted(arch.compatible_modifiers):
+        if mid in registry._modifiers:
+            mod = registry.get_modifier(mid)
+            unknown_mod = sorted(s for s in mod.skills_added if s not in SKILL_CATALOG)
+            if unknown_mod:
+                errors.append(f"modifier {mid!r} has unregistered skills_added: {unknown_mod}")
 
     # 1. Deterministic seeding isolated from global random.
     random.seed(1111)

@@ -346,22 +346,30 @@ def _handle_generate_body(
         return _json_response(400, {"error": "type_id, sections, or progressive is required"})
 
     question_type = QUESTION_TYPES.get(type_id)
-    if question_type is None:
-        return _json_response(404, {"error": f"Unknown question type: {type_id}"})
-
     settings = body.get("settings", {})
     if not isinstance(settings, dict):
         settings = {}
+    try:
+        produced = _generate_for_type(type_id, settings)
+    except ValueError as error:
+        return _json_response(404, {"error": str(error)})
     questions = _assemble_distinct_questions(
-        [(str(type_id), settings, None, _generate_for_type(type_id, settings))]
+        [(str(type_id), settings, None, produced)]
     )
     columns = resolve_column_count(len(questions), settings.get("max_columns", "auto"))
+    if question_type is not None:
+        instr_latex = repair_instruction_latex(question_type.instruction_latex)
+        instr_text = question_type.instruction_text
+    else:
+        first_instr = (questions[0].metadata or {}).get("instruction_latex", "") if questions else ""
+        instr_latex = repair_instruction_latex(first_instr) if first_instr else ""
+        instr_text = ""
     question_set = QuestionSet(
         title=title,
         questions=questions,
         settings_snapshot=settings,
-        instruction_latex=repair_instruction_latex(question_type.instruction_latex),
-        instruction_text=question_type.instruction_text,
+        instruction_latex=instr_latex,
+        instruction_text=instr_text,
         columns=columns,
     )
     return _json_response(200, question_set.to_dict())

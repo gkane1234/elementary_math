@@ -32,29 +32,29 @@ import re
 
 _KEYWORD_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("number_theory", ("divisibility", "prime_factor", "greatest_common_factor", "least_common_multiple", "gcf", "lcm")),
-    ("trigonometry_and_vectors", ("trigonometry", "trig", "radian", "coterminal", "law_of_sines", "law_of_cosines", "polar", "vector", "fundamental_identities")),
+    ("trigonometry_and_vectors", ("trigonometry", "trig", "radian", "coterminal", "law_of_sines", "law_of_cosines", "laws_of_sines", "polar", "vector", "fundamental_identities", "identities", "angle", "dot_product", "cross_product", "3d_points")),
     ("factoring", ("factoring",)),
-    ("calculus", ("calc_", "limit", "deriv", "integr", "continuity")),
+    ("calculus", ("calc_", "limit", "deriv", "integr", "continuity", "differentiation", "area_under_a_curve", "instantaneous_rate", "extrema", "motion_along_a_line")),
     ("geometry", ("geo_",)),
     ("probability_combinatorics_stats", ("probabilit", "combination", "permutation", "sample_space", "statistic", "mean", "median")),
-    ("exponentials_logs_sequences", ("exponential", "logarithm", "sequence", "series")),
+    ("exponentials_logs_sequences", ("exponential", "logarithm", "sequence", "series", "writing_logs", "compound_interest", "mathematical_induction")),
     ("systems_and_matrices", ("system", "matric", "determinant")),
     ("exponents_and_radicals", ("radical", "rational_exponent", "scientific_notation", "properties_of_exponents")),
-    ("quadratics_and_complex", ("quadratic", "completing_the_square", "discriminant", "complex_number")),
-    ("polynomials_and_rationals", ("rational_expression", "polynomial")),
-    ("functions_and_conics", ("conic", "circle", "ellipse", "hyperbola", "parabola", "general_functions", "relations")),
+    ("quadratics_and_complex", ("quadratic", "completing_the_square", "discriminant", "complex_number", "projectile_motion")),
+    ("polynomials_and_rationals", ("rational_expression", "rational_function", "polynomial", "binomial_theorem", "remainder_theorem", "fundamental_theorem_of_algebra")),
+    ("functions_and_conics", ("conic", "circle", "ellipse", "hyperbola", "parabola", "general_functions", "relations", "functions_operations", "piecewise_function", "power_function", "transformations_of_graphs", "inverses", "average_rates_of_change")),
     ("ratios_proportions_rates", ("ratio", "proportion", "rate", "variation")),
     ("fractions_decimals_percents", ("fraction", "decimal", "percent")),
     ("linear_functions_graphing", ("slope", "graphing_linear", "writing_linear")),
     ("linear_equations_inequalities", ("equation", "inequalit")),
 )
 
-_TOKEN_BOUNDARY_KEYWORDS = frozenset({"ratio", "rate", "gcf", "lcm", "mean", "median", "polar", "trig", "limit", "series", "slope"})
+_TOKEN_BOUNDARY_KEYWORDS = frozenset({"ratio", "rate", "gcf", "lcm", "mean", "median", "polar", "trig", "limit", "series", "slope", "angle"})
 
 
 def _keyword_matches(low: str, kw: str) -> bool:
     if kw in _TOKEN_BOUNDARY_KEYWORDS:
-        return bool(re.search(rf"(?:^|_){re.escape(kw)}(?:$|_|s\b)", low))
+        return bool(re.search(rf"(?:^|_){re.escape(kw)}s?(?:$|_)", low))
     return kw in low
 
 

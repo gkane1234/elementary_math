@@ -484,7 +484,7 @@ NUMBER_THEORY_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         disjointness_rule="Integer LCM strictly greater than max input.",
         compatible_modifiers=frozenset({"mod_three_operands"}),
         required_skills=frozenset({"number_theory", "gcf_lcm"}),
-        topics=frozenset({"g6_least_common_multiple"}),
+        topics=frozenset({"g6_least_common_multiple", "pa_least_common_multiple"}),
         source_refs=("prealgebra-2e:2-5:fs-id1385343", "prealgebra-2e:2-5:fs-id1168927"),
         generator_fn=_gen_num_lcm_integers,
         verify_fn=verify_int_lcm,
@@ -511,7 +511,8 @@ NUMBER_THEORY_TOPIC_SPECS: tuple[TopicSpec, ...] = (
     TopicSpec("pa_factoring", learner_stage=3, cutoffs=(2.72, 3.47, 4.61, 6.08)),
     TopicSpec("g6_greatest_common_factor", learner_stage=2, cutoffs=(4.33, 4.88, 5.08, 5.82), max_computation=2.6),
     TopicSpec("pa_greatest_common_factor", learner_stage=3, cutoffs=(3.38, 3.90, 4.08, 4.42)),
-    TopicSpec("g6_least_common_multiple", learner_stage=2, cutoffs=(5.46, 8.70, 9.74, 11.12)),
+    TopicSpec("g6_least_common_multiple", learner_stage=2, cutoffs=(5.40, 8.60, 9.45, 9.98), max_computation=3.38),
+    TopicSpec("pa_least_common_multiple", learner_stage=3, cutoffs=(5.25, 5.75, 6.20, 6.90)),
     TopicSpec("g6_gcf_and_lcm_word_problems", learner_stage=2, cutoffs=(10.54, 12.04, 13.01, 17.00)),
 )
 
@@ -527,10 +528,15 @@ NUMBER_THEORY_DOMAIN_PACK = DomainPack(
             late_topic_id="pa_greatest_common_factor",
             archetype_id="num_gcf_integers",
         ),
+        CrossTopicShiftPair(
+            early_topic_id="g6_least_common_multiple",
+            late_topic_id="pa_least_common_multiple",
+            archetype_id="num_lcm_integers",
+        ),
     ),
 )
 
 
 def register_number_theory_archetypes(registry: ArchetypeRegistry = GLOBAL_ARCHETYPE_REGISTRY) -> None:
-    """Register the Number Theory DomainPack (1 modifier, 5 archetypes, 7 TopicSpecs)."""
+    """Register the Number Theory DomainPack (1 modifier, 5 archetypes, 8 TopicSpecs)."""
     registry.register_domain_pack(NUMBER_THEORY_DOMAIN_PACK)

@@ -97,12 +97,14 @@ def _run_calibrate(domains: list[str]) -> int:
     for dom in domains:
         variants: tuple = ({},)
         shift_earlier: dict[str, str] = {}
+        shift_early_set: set[str] = set()
         if GLOBAL_ARCHETYPE_REGISTRY.has_domain_pack(dom):
             pack = GLOBAL_ARCHETYPE_REGISTRY.get_domain_pack(dom)
             if pack.opt_out_flag_variants:
                 variants = ({},) + tuple(pack.opt_out_flag_variants)
             for pair in pack.shift_pairs:
                 shift_earlier[pair.late_topic_id] = pair.early_topic_id
+                shift_early_set.add(pair.early_topic_id)
 
         print(f"=== Calibration for domain={dom!r} ===")
         for tid in GLOBAL_ARCHETYPE_REGISTRY.all_topics(domain=dom):
@@ -111,6 +113,7 @@ def _run_calibrate(domains: list[str]) -> int:
             rec = recommend_topic_cutoffs(
                 tid,
                 earlier_topic_id=shift_earlier.get(tid),
+                ensure_base0_in_easy=(tid in shift_early_set),
                 flag_variants=variants,
             )
             q_str = ", ".join(f"{k}={v:.2f}" for k, v in prof.quantiles.items())

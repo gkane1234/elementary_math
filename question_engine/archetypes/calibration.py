@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import random
 from typing import Any
 
 from .schema import (
     GLOBAL_ARCHETYPE_REGISTRY,
     ArchetypeRegistry,
+    GraphScoreBreakdown,
     QuestionArchetype,
+    QuestionInstance,
+    TopicSpec,
     _allowed_modifier_subsets,
     score_challenge_graph,
 )
@@ -112,8 +115,8 @@ def _sample_topic_observations(
     extra_settings: Mapping[str, Any],
     intensities: Sequence[float],
     seeds: Sequence[int],
-) -> list[tuple[float, float, str, bool, float]]:
-    """Return ``(s_total, comp_subscore, prompt_latex, is_base0, intensity)`` for valid draws."""
+) -> list[tuple[QuestionInstance, GraphScoreBreakdown, bool, float]]:
+    """Return ``(instance, breakdown, is_base0, intensity)`` for valid non-excluded draws."""
     spec = registry.get_topic_spec(type_id)
     eff_excluded = spec.effective_excluded_skills()
     cfg: dict[str, Any] = {
@@ -121,7 +124,7 @@ def _sample_topic_observations(
         "_prompt_branching_factor": spec.prompt_branching_factor,
         "_learner_stage": spec.learner_stage,
     }
-    obs: list[tuple[float, float, str, bool, float]] = []
+    obs: list[tuple[QuestionInstance, GraphScoreBreakdown, bool, float]] = []
     for arch in registry.archetypes_for_topic(type_id):
         if arch.generator_fn is None:
             continue
@@ -133,23 +136,18 @@ def _sample_topic_observations(
                 for seed in seeds:
                     inst = arch.generator_fn(inten, mids, random.Random(seed), cfg)
                     bd = score_challenge_graph(inst.graph, learner_stage=spec.learner_stage)
-                    if bd.skills_used & eff_excluded:
+                    if spec.classify_instance(inst, bd) == "excluded":
                         continue
-                    if spec.max_computation is not None and bd.computation_subscore > spec.max_computation + 1e-9:
-                        continue
-                    if spec.max_concept is not None and bd.concept_subscore > spec.max_concept + 1e-9:
-                        continue
-                    if spec.max_peak_step is not None and bd.peak_step_load > spec.max_peak_step + 1e-9:
-                        continue
-                    obs.append((bd.s_total, bd.computation_subscore, inst.prompt_latex, (not mids and inten == 0.0), float(inten)))
+                    obs.append((inst, bd, (not mids and inten == 0.0), float(inten)))
     return obs
 
 
 def _count_prompts_by_region(
-    obs: Sequence[tuple[float, float, str, bool, float]],
+    obs: Sequence[tuple[QuestionInstance, GraphScoreBreakdown, bool, float]],
+    spec: TopicSpec,
     cutoffs: tuple[float, float, float, float],
 ) -> dict[str, int]:
-    c1, c2, c3, c4 = cutoffs
+    cand_spec = replace(spec, cutoffs=cutoffs)
     buckets: dict[str, set[str]] = {
         "too_easy": set(),
         "easy": set(),
@@ -157,17 +155,10 @@ def _count_prompts_by_region(
         "hard": set(),
         "too_hard": set(),
     }
-    for s, _comp, prompt, _b0, _inten in obs:
-        if s < c1 - 1e-9:
-            buckets["too_easy"].add(prompt)
-        elif s < c2 - 1e-9:
-            buckets["easy"].add(prompt)
-        elif s < c3 - 1e-9:
-            buckets["medium"].add(prompt)
-        elif s <= c4 + 1e-9:
-            buckets["hard"].add(prompt)
-        else:
-            buckets["too_hard"].add(prompt)
+    for inst, bd, _b0, _inten in obs:
+        reg = cand_spec.classify_instance(inst, bd)
+        if reg in buckets:
+            buckets[reg].add(inst.prompt_latex)
     return {k: len(v) for k, v in buckets.items()}
 
 
@@ -198,11 +189,11 @@ def profile_topic(
             intensities=intensities,
             seeds=seeds,
         )
-        region_counts[_variant_label(var_cfg)] = _count_prompts_by_region(obs, spec.cutoffs)
+        region_counts[_variant_label(var_cfg)] = _count_prompts_by_region(obs, spec, spec.cutoffs)
         if not all_vals:
-            all_vals = sorted(o[0] for o in obs)
-            base0_vals = sorted(o[0] for o in obs if o[3])
-            max_comp = max((o[1] for o in obs), default=0.0)
+            all_vals = sorted(o[1].s_total for o in obs)
+            base0_vals = sorted(o[1].s_total for o in obs if o[2])
+            max_comp = max((o[1].computation_subscore for o in obs), default=0.0)
 
     q_map = {
         label: _quantile(all_vals, q)
@@ -228,13 +219,14 @@ def recommend_topic_cutoffs(
     *,
     registry: ArchetypeRegistry = GLOBAL_ARCHETYPE_REGISTRY,
     earlier_topic_id: str | None = None,
+    ensure_base0_in_easy: bool = False,
     flag_variants: Sequence[Mapping[str, Any]] = ({},),
     intensities: Sequence[float] = (0.0, 0.25, 0.5, 0.75, 1.0),
     seeds: Sequence[int] = (101, 202, 303, 404, 505, 606),
 ) -> RecommendedCutoffs:
     """Recommend strictly ordered ``(c1, c2, c3, c4)`` cutoffs ensuring >=5 unique prompts/region."""
     spec = registry.get_topic_spec(type_id)
-    variant_obs: dict[str, list[tuple[float, float, str, bool, float]]] = {}
+    variant_obs: dict[str, list[tuple[QuestionInstance, GraphScoreBreakdown, bool, float]]] = {}
     for var_cfg in flag_variants:
         variant_obs[_variant_label(var_cfg)] = _sample_topic_observations(
             type_id,
@@ -245,14 +237,14 @@ def recommend_topic_cutoffs(
         )
 
     primary_obs = next(iter(variant_obs.values()), [])
-    s_sorted = sorted(o[0] for o in primary_obs)
+    s_sorted = sorted(o[1].s_total for o in primary_obs)
     if not s_sorted:
         return RecommendedCutoffs(
             type_id=type_id,
             cutoffs=spec.cutoffs,
             earlier_topic_id=earlier_topic_id,
             earlier_base_max=None,
-            variant_region_counts={k: _count_prompts_by_region(v, spec.cutoffs) for k, v in variant_obs.items()},
+            variant_region_counts={k: _count_prompts_by_region(v, spec, spec.cutoffs) for k, v in variant_obs.items()},
         )
 
     c1 = round(max(0.1, s_sorted[0] - 0.15), 2)
@@ -278,9 +270,17 @@ def recommend_topic_cutoffs(
             max_allowed_c1 = _quantile(s_sorted, 0.45)
             c1 = round(min(max(c1, earlier_base_max + 0.20), max_allowed_c1), 2)
 
+    min_c2_floor: float | None = None
+    if ensure_base0_in_easy:
+        b0_vals = [o[1].s_total for o in primary_obs if o[2]]
+        if b0_vals:
+            min_c2_floor = min(round(max(b0_vals) + 0.06, 2), _quantile(s_sorted, 0.72))
+
     in_band = [v for v in s_sorted if c1 <= v <= c4] or s_sorted
     c2 = _quantile(in_band, 0.34)
     c3 = _quantile(in_band, 0.67)
+    if min_c2_floor is not None and c2 < min_c2_floor:
+        c2 = min_c2_floor
     if c2 <= c1:
         c2 = round(c1 + max(0.15, (c4 - c1) * 0.33), 2)
     if c3 <= c2:
@@ -291,7 +291,7 @@ def recommend_topic_cutoffs(
     # Nudge internal boundaries if any variant has fewer than 5 unique prompts in a region.
     cand = (c1, c2, c3, c4)
     for _ in range(12):
-        counts_map = {k: _count_prompts_by_region(v, cand) for k, v in variant_obs.items()}
+        counts_map = {k: _count_prompts_by_region(v, spec, cand) for k, v in variant_obs.items()}
         ok = all(
             c["easy"] >= 5 and c["medium"] >= 5 and c["hard"] >= 5
             for c in counts_map.values()
@@ -307,11 +307,14 @@ def recommend_topic_cutoffs(
             lc3 = round(max(lc2 + 0.1, lc3 - span * 0.06), 2)
             lc4 = round(lc4 + span * 0.08, 2)
         if any(c["medium"] < 5 for c in counts_map.values()):
-            lc2 = round(max(lc1 + 0.1, lc2 - span * 0.05), 2)
+            lc2_target = round(max(lc1 + 0.1, lc2 - span * 0.05), 2)
+            if min_c2_floor is not None:
+                lc2_target = max(lc2_target, min_c2_floor)
+            lc2 = lc2_target
             lc3 = round(min(lc4 - 0.1, lc3 + span * 0.05), 2)
         cand = (lc1, lc2, lc3, lc4)
 
-    final_counts = {k: _count_prompts_by_region(v, cand) for k, v in variant_obs.items()}
+    final_counts = {k: _count_prompts_by_region(v, spec, cand) for k, v in variant_obs.items()}
     return RecommendedCutoffs(
         type_id=type_id,
         cutoffs=cand,

@@ -2705,6 +2705,25 @@ FACTORING_DOMAIN_PACK = DomainPack(
         ),
     ),
     opt_out_flag_variants=({"allow_prime_irreducible": False},),
+    mined_sections=(
+        "prealgebra-2e:10-6",
+        "elementary-algebra-2e:7-1",
+        "elementary-algebra-2e:7-2",
+        "elementary-algebra-2e:7-3",
+        "elementary-algebra-2e:7-4",
+        "elementary-algebra-2e:7-5",
+        "elementary-algebra-2e:7-6",
+        "intermediate-algebra-2e:6-1",
+        "intermediate-algebra-2e:6-2",
+        "intermediate-algebra-2e:6-3",
+        "intermediate-algebra-2e:6-4",
+        "intermediate-algebra-2e:6-5",
+        "college-algebra-2e:1-5",
+        "precalculus-2e:3-6",
+    ),
+    deferred_textbook_objectives=(
+        "Remainder Theorem evaluation & Descartes' Rule of Signs (Precalculus §3.6) — belong to polynomials_and_rationals.",
+    ),
 )
 
 

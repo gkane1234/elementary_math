@@ -538,6 +538,12 @@ NUMBER_THEORY_DOMAIN_PACK = DomainPack(
             archetype_id="num_lcm_integers",
         ),
     ),
+    mined_sections=(
+        "prealgebra-2e:2-4",
+        "prealgebra-2e:2-5",
+        "prealgebra-2e:10-6",
+        "elementary-algebra-2e:7-1",
+    ),
 )
 
 

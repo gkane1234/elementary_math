@@ -1,6 +1,6 @@
 """Domain #3: Exponents, Scientific Notation, Radicals & Coordinate Distance/Midpoint.
 
-Implements 3 shared orthogonal modifiers, 19 course-agnostic atomic
+Implements 3 shared orthogonal modifiers, 23 course-agnostic atomic
 ``QuestionArchetype`` units, 27 calibrated ``TopicSpec`` mappings across
 Pre-Algebra (1), Algebra 1 (11), Geometry Review (4), and Algebra 2 (11),
 and 7 ``CrossTopicShiftPair`` assertions.
@@ -51,6 +51,7 @@ from .primitives import (
     op_exponent_laws,
     op_integer_arith,
     op_isolate_and_power,
+    op_linear_root,
     op_power_root,
     op_radical_simplify,
     op_rationalize_conjugate,
@@ -69,18 +70,25 @@ from .schema import (
     TopicSpec,
 )
 from .verifiers import (
+    verify_consecutive_integer_root_bound,
     verify_coordinate_distance,
     verify_coordinate_midpoint,
     verify_exact_numeric_evaluation,
     verify_positive_var_symbolic_equivalence,
     verify_radical_domain_range,
     verify_radical_expression_equivalence,
+    verify_radical_function_evaluation,
     verify_radical_graph_instance,
     verify_radical_rational_conversion,
+    verify_radical_word_problem,
     verify_rationalized_radical_quotient,
     verify_real_radical_equation_roots,
+    verify_real_variable_root_abs_value,
     verify_scientific_notation_value,
 )
+
+TRAP_EVEN_ROOT_ABS_VALUE: NodeSpec = ("trap:even_root_abs_value", "absolute_value", 2.1, 4)
+TRAP_EVEN_ROOT_NONREAL: NodeSpec = ("trap:even_root_nonreal", "radicals", 2.0, 4)
 
 # ---------------------------------------------------------------------------
 # Pure-Python exact formatting & arithmetic helpers (no sp.simplify)
@@ -349,18 +357,27 @@ def _fmt_radical_fn_expr(a: int, b: int, h: int, k: int, index: int = 2) -> tupl
     return f"{body_t} - {-k}", f"{body_p} - {-k}"
 
 
-def _fmt_js_sqrt_expr(a: int, b: int, h: int, k: int) -> str:
-    _, inner_p = _fmt_shifted_linear(b, h, "x")
-    inner_js = inner_p.replace(" ", "")
-    if a == 1:
-        head = f"sqrt({inner_js})"
-    elif a == -1:
-        head = f"-sqrt({inner_js})"
+def _fmt_js_radical_expr(a: int, b: int, h: int, k: int, index: int = 2) -> str:
+    const = -b * h
+    if abs(b) == 1:
+        inner_js = f"{'-' if b < 0 else ''}x{'' if const == 0 else f'{const:+d}'}"
     else:
-        head = f"{a}*sqrt({inner_js})"
+        _, inner_p = _fmt_shifted_linear(b, h, "x")
+        inner_js = inner_p.replace(" ", "")
+    fn = "cbrt" if index == 3 else "sqrt"
+    if a == 1:
+        head = f"{fn}({inner_js})"
+    elif a == -1:
+        head = f"-{fn}({inner_js})"
+    else:
+        head = f"{a}*{fn}({inner_js})"
     if k == 0:
         return head
     return f"{head}{k:+d}"
+
+
+def _fmt_js_sqrt_expr(a: int, b: int, h: int, k: int) -> str:
+    return _fmt_js_radical_expr(a, b, h, k, index=2)
 
 
 def _fmt_roots_list(var: str, roots: list[sp.Rational | sp.Integer]) -> str:
@@ -1045,6 +1062,107 @@ def _gen_rad_evaluate_perfect_squares_and_roots(
 ) -> QuestionInstance:
     frac = clamp_intensity(arith_intensity)
     builder, _ = start_trace(settings, cue_intro_stage=3)
+    hi_idx = "mod_higher_index_radical" in modifiers
+
+    if hi_idx:
+        traps: list[NodeSpec] = []
+        ops: list[NodeSpec] = []
+        if frac < 0.35:
+            index, b = rng.choice(
+                [(3, k) for k in range(2, 13)]
+                + [(4, k) for k in range(2, 7)]
+                + [(5, k) for k in range(2, 5)]
+            )
+            max_rad = b ** index
+            p_tex = fmt_nth_root_tex(index, str(max_rad))
+            p_txt = fmt_nth_root_plain(index, str(max_rad))
+            ans_tex = str(b)
+            sub = "pos_perfect_higher_root"
+            ops.append(op_power_root(index, max_rad, skill="higher_index_roots"))
+        elif frac < 0.7:
+            if rng.random() < 0.65:
+                index, b = rng.choice(
+                    [(3, k) for k in range(2, 11)] + [(5, k) for k in range(2, 5)]
+                )
+                max_rad = b ** index
+                p_tex = fmt_nth_root_tex(index, str(-max_rad))
+                p_txt = fmt_nth_root_plain(index, str(-max_rad))
+                ans_tex = str(-b)
+                sub = "neg_odd_higher_root"
+                ops.append(op_power_root(index, max_rad, skill="higher_index_roots"))
+            else:
+                index, b = rng.choice([(4, k) for k in range(2, 9)])
+                max_rad = b ** index
+                p_tex = fmt_nth_root_tex(index, str(-max_rad))
+                p_txt = fmt_nth_root_plain(index, str(-max_rad))
+                ans_tex = r"\text{Not a real number}"
+                traps.append(TRAP_EVEN_ROOT_NONREAL)
+                sub = "neg_even_higher_root_nonreal"
+                ops.append(op_power_root(index, max_rad, skill="higher_index_roots"))
+        else:
+            mode = rng.choice(["neg_outer_odd", "frac_odd", "combo_higher"])
+            if mode == "neg_outer_odd":
+                index, b = rng.choice([(3, k) for k in range(2, 11)] + [(5, k) for k in range(2, 4)])
+                max_rad = b ** index
+                p_tex = f"-{fmt_nth_root_tex(index, str(-max_rad))}"
+                p_txt = f"-{fmt_nth_root_plain(index, str(-max_rad))}"
+                ans_tex = str(b)
+                ops.append(op_power_root(index, max_rad, skill="higher_index_roots"))
+                ops.append(op_integer_arith([-b, -1], kind="mul"))
+                sub = "signed_odd_higher_root"
+            elif mode == "frac_odd":
+                index = 3
+                a = rng.randint(2, 7)
+                b = rng.choice([v for v in range(2, 8) if math.gcd(a, v) == 1])
+                neg_in = rng.choice([True, False])
+                num_r = -(a ** 3) if neg_in else (a ** 3)
+                den_r = b ** 3
+                max_rad = max(abs(num_r), den_r)
+                p_tex = fmt_nth_root_tex(3, _fmt_frac_tex(num_r, den_r))
+                p_txt = fmt_nth_root_plain(3, f"{num_r}/{den_r}")
+                ans_tex = _fmt_frac_tex(-a if neg_in else a, b)
+                ops.append(op_power_root(3, max_rad, fractional=True, skill="higher_index_roots"))
+                sub = "frac_higher_root"
+            else:
+                b1 = rng.randint(2, 7)
+                b2 = rng.randint(2, 5)
+                c1 = rng.choice([-2, 2, 3])
+                c2 = rng.choice([1, 2])
+                sign1 = rng.choice([-1, 1])
+                op = rng.choice(["+", "-"])
+                r1_tex = fmt_nth_root_tex(3, str(sign1 * (b1 ** 3)))
+                r2_tex = fmt_nth_root_tex(4, str(b2 ** 4))
+                c2_s = "" if c2 == 1 else str(c2)
+                p_tex = f"{c1}{r1_tex} {op} {c2_s}{r2_tex}"
+                p_txt = f"{c1}*{fmt_nth_root_plain(3, str(sign1 * (b1 ** 3)))} {op} {c2}*{fmt_nth_root_plain(4, str(b2 ** 4))}"
+                v1 = c1 * sign1 * b1
+                v2 = c2 * b2
+                ans_tex = str(v1 + v2 if op == "+" else v1 - v2)
+                max_rad = max(b1 ** 3, b2 ** 4)
+                ops.append(op_power_root(3, b1 ** 3, skill="higher_index_roots"))
+                ops.append(op_power_root(4, b2 ** 4, skill="higher_index_roots"))
+                ops.append(op_integer_arith([v1, v2], kind="add_sub"))
+                sub = "combo_higher_roots"
+
+        builder.add_step(
+            concepts=[
+                ("concept:higher_index_eval", "higher_index_roots", 2.2 + (0.6 if frac >= 0.7 else 0.0), 5),
+                ("concept:perfect_square_root", "perfect_squares_roots", 1.2, 3),
+            ],
+            traps=traps,
+            operations=ops,
+        )
+        return QuestionInstance(
+            archetype_id="rad_evaluate_perfect_squares_and_roots",
+            prompt_latex=rf"\text{{Evaluate: }} {p_tex}",
+            prompt_text=f"Evaluate: {p_txt}",
+            answer_latex=ans_tex,
+            graph=builder.build(),
+            modifiers=tuple(sorted(modifiers)),
+            knobs={"sub": sub, "max_rad": max_rad},
+            sub_form=sub,
+            context_id=sub,
+        )
 
     if frac < 0.35:
         n = rng.randint(2, 15)
@@ -1970,65 +2088,555 @@ def _gen_fn_graph_radical_function(
     frac = clamp_intensity(arith_intensity)
     builder, _ = start_trace(settings, cue_intro_stage=5)
 
-    for _ in range(80):
-        if frac < 0.35:
-            a, b = 1, 1
-            if rng.choice([True, False]):
-                h, k = rng.choice([v for v in range(-5, 6) if v != 0]), 0
+    hi_idx = "mod_higher_index_radical" in modifiers
+    index = 3 if hi_idx else 2
+
+    if hi_idx:
+        for _ in range(80):
+            if frac < 0.35:
+                a, b = 1, 1
+                if rng.choice([True, False]):
+                    h, k = rng.choice([v for v in range(-5, 6) if v != 0]), 0
+                else:
+                    h, k = 0, rng.choice([v for v in range(-5, 6) if v != 0])
+                sub = "graph_cbrt_single_shift"
+            elif frac < 0.7:
+                a = rng.choice([-1, 1, 2])
+                b = 1
+                h = rng.choice([v for v in range(-4, 5) if v != 0])
+                k = rng.choice([v for v in range(-4, 5) if v != 0])
+                sub = "graph_cbrt_two_shifts"
             else:
-                h, k = 0, rng.choice([v for v in range(-5, 6) if v != 0])
-            sub = "graph_rad_single_shift"
-        elif frac < 0.7:
-            a = rng.choice([-1, 1, 2])
-            b = 1
-            h = rng.choice([v for v in range(-5, 5) if v != 0])
-            k = rng.choice([v for v in range(-5, 6) if v != 0])
-            sub = "graph_rad_two_shifts"
+                a = rng.choice([-3, -2, -1, 2, 3])
+                b = rng.choice([-1, 1])
+                h = rng.randint(-4, 4)
+                k = rng.randint(-4, 4)
+                sub = "graph_cbrt_stretch_reflect"
+
+            p_lo = (h - b, k - a)
+            p_hi = (h + b, k + a)
+            pts = [p_lo, (h, k), p_hi]
+            if all(-10 <= px <= 10 and -10 <= py <= 10 for px, py in pts):
+                extra_p = (h + 8 * b, k + 2 * a)
+                if -10 <= extra_p[0] <= 10 and -10 <= extra_p[1] <= 10:
+                    pts.append(extra_p)
+                break
         else:
-            a = rng.choice([-3, -2, -1, 2, 3])
-            b = rng.choice([-1, 1])
-            h = rng.randint(-5, 5)
-            k = rng.randint(-5, 5)
-            sub = "graph_rad_stretch_reflect"
-
-        p1 = (h + b, k + a)
-        p2 = (h + 4 * b, k + 2 * a)
-        pts = [(h, k), p1, p2]
-        if all(-10 <= px <= 10 and -10 <= py <= 10 for px, py in pts):
-            break
+            a, b, h, k = 1, 1, -1, 2
+            p_lo, p_hi = (-2, 1), (0, 3)
+            pts = [p_lo, (h, k), p_hi, (7, 4)]
+            sub = "graph_cbrt_two_shifts"
+        ans_tex = (
+            rf"\text{{Inflection point }} ({h}, {k})\text{{; passes through }} "
+            rf"({p_lo[0]}, {p_lo[1]}), ({p_hi[0]}, {p_hi[1]})"
+        )
     else:
-        a, b, h, k = 1, 1, -2, 1
-        p1, p2 = (-1, 2), (2, 3)
-        pts = [(h, k), p1, p2]
-        sub = "graph_rad_two_shifts"
+        for _ in range(80):
+            if frac < 0.35:
+                a, b = 1, 1
+                if rng.choice([True, False]):
+                    h, k = rng.choice([v for v in range(-5, 6) if v != 0]), 0
+                else:
+                    h, k = 0, rng.choice([v for v in range(-5, 6) if v != 0])
+                sub = "graph_rad_single_shift"
+            elif frac < 0.7:
+                a = rng.choice([-1, 1, 2])
+                b = 1
+                h = rng.choice([v for v in range(-5, 5) if v != 0])
+                k = rng.choice([v for v in range(-5, 6) if v != 0])
+                sub = "graph_rad_two_shifts"
+            else:
+                a = rng.choice([-3, -2, -1, 2, 3])
+                b = rng.choice([-1, 1])
+                h = rng.randint(-5, 5)
+                k = rng.randint(-5, 5)
+                sub = "graph_rad_stretch_reflect"
 
-    body_t, body_p = _fmt_radical_fn_expr(a, b, h, k, index=2)
-    js_expr = _fmt_js_sqrt_expr(a, b, h, k)
+            p1 = (h + b, k + a)
+            p2 = (h + 4 * b, k + 2 * a)
+            pts = [(h, k), p1, p2]
+            if all(-10 <= px <= 10 and -10 <= py <= 10 for px, py in pts):
+                break
+        else:
+            a, b, h, k = 1, 1, -2, 1
+            p1, p2 = (-1, 2), (2, 3)
+            pts = [(h, k), p1, p2]
+            sub = "graph_rad_two_shifts"
+        ans_tex = (
+            rf"\text{{Endpoint }} ({h}, {k})\text{{; passes through }} "
+            rf"({p1[0]}, {p1[1]}), ({p2[0]}, {p2[1]})"
+        )
+
+    body_t, body_p = _fmt_radical_fn_expr(a, b, h, k, index=index)
+    js_expr = _fmt_js_radical_expr(a, b, h, k, index=index)
     extra_meta = build_function_graph_metadata([js_expr], points=[(float(px), float(py)) for px, py in pts])
 
+    concepts: list[NodeSpec] = [
+        ("concept:radical_transformations", "radical_functions", 3.2 + (0.6 if b < 0 else 0.0) + (0.4 if abs(a) > 1 else 0.0), 5),
+    ]
+    if hi_idx:
+        concepts.append(("concept:higher_index_graph", "higher_index_roots", 2.0, 5))
     ops: list[NodeSpec] = [op_coord_delta_or_avg([h, k, a, b], mode="midpoint")]
-    if sub == "graph_rad_two_shifts":
+    if sub in ("graph_rad_two_shifts", "graph_cbrt_two_shifts"):
         ops.append(op_rearrange_standard_form(moved_terms=2, max_coeff=max(abs(a), abs(h), abs(k), 1)))
-    elif sub == "graph_rad_stretch_reflect":
+    elif sub in ("graph_rad_stretch_reflect", "graph_cbrt_stretch_reflect"):
         ops.append(op_rearrange_standard_form(moved_terms=3, max_coeff=max(abs(a), abs(h), abs(k), 1)))
-        ops.append(op_domain_check_candidates(2 if b < 0 else 1, index=2))
+        ops.append(op_domain_check_candidates(2 if b < 0 else 1, index=index))
     builder.add_step(
-        concepts=[
-            ("concept:radical_transformations", "radical_functions", 3.2 + (0.6 if b < 0 else 0.0) + (0.4 if abs(a) > 1 else 0.0), 5),
-        ],
+        concepts=concepts,
         operations=ops,
     )
     return QuestionInstance(
         archetype_id="fn_graph_radical_function",
         prompt_latex=rf"\text{{Graph the radical equation: }} y = {body_t}",
         prompt_text=f"Graph the radical equation: y = {body_p}",
-        answer_latex=rf"\text{{Endpoint }} ({h}, {k})\text{{; passes through }} ({p1[0]}, {p1[1]}), ({p2[0]}, {p2[1]})",
+        answer_latex=ans_tex,
         graph=builder.build(),
-        modifiers=(),
-        knobs={"a": a, "b": b, "h": h, "k": k, "guide_points": pts, "js_expr": js_expr},
+        modifiers=tuple(sorted(modifiers)),
+        knobs={"a": a, "b": b, "h": h, "k": k, "index": index, "guide_points": pts, "js_expr": js_expr},
         sub_form=sub,
         context_id=sub,
         extra_metadata=extra_meta,
+    )
+
+
+def _gen_rad_estimate_between_consecutive_integers(
+    arith_intensity: float,
+    modifiers: frozenset[str],
+    rng: random.Random,
+    settings: Mapping[str, Any],
+) -> QuestionInstance:
+    frac = clamp_intensity(arith_intensity)
+    builder, _ = start_trace(settings, cue_intro_stage=3)
+    hi_idx = "mod_higher_index_radical" in modifiers
+    index = rng.choice([3, 4]) if hi_idx else 2
+
+    if index == 2:
+        m = rng.randint(3, 7) if frac < 0.35 else (rng.randint(8, 15) if frac < 0.7 else rng.randint(16, 26))
+        sub = "est_sqrt_bounds"
+    elif index == 3:
+        m = rng.randint(2, 4) if frac < 0.5 else rng.randint(4, 7)
+        sub = "est_cbrt_bounds"
+    else:
+        m = rng.randint(2, 3) if frac < 0.5 else rng.randint(3, 5)
+        sub = "est_fourth_root_bounds"
+
+    lo_pow = m ** index
+    hi_pow = (m + 1) ** index
+    k = rng.randint(lo_pow + 1, hi_pow - 1)
+    rt_tex = fmt_nth_root_tex(index, str(k))
+    rt_txt = fmt_nth_root_plain(index, str(k))
+
+    concepts: list[NodeSpec] = [
+        ("concept:estimate_root_bounds", "perfect_squares_roots", 2.2 + (0.6 if frac >= 0.7 else 0.0), 3),
+    ]
+    if hi_idx:
+        concepts.append(("concept:higher_index_bounds", "higher_index_roots", 2.0, 5))
+    builder.add_step(
+        concepts=concepts,
+        operations=[op_power_root(index, k, skill="perfect_squares_roots")],
+    )
+    return QuestionInstance(
+        archetype_id="rad_estimate_between_consecutive_integers",
+        prompt_latex=rf"\text{{Estimate between two consecutive whole numbers: }} {rt_tex}",
+        prompt_text=f"Estimate between two consecutive whole numbers: {rt_txt}",
+        answer_latex=rf"{m} < {rt_tex} < {m + 1}",
+        graph=builder.build(),
+        modifiers=tuple(sorted(modifiers)),
+        knobs={"index": index, "radicand": k, "m_lo": m, "m_hi": m + 1},
+        sub_form=sub,
+        context_id=sub,
+    )
+
+
+def _fmt_var_root_abs_answer(
+    coeff_out: int,
+    var_powers: list[tuple[str, int]],
+    index: int,
+) -> tuple[str, bool]:
+    """Render exact real nth-root monomial using ``\\lvert...\\rvert`` only where required."""
+    plain_parts: list[str] = []
+    abs_parts: list[str] = []
+    for var, exp in var_powers:
+        atom = var if exp == 1 else f"{var}^{{{exp}}}"
+        if index % 2 == 0 and exp % 2 == 1:
+            abs_parts.append(atom)
+        else:
+            plain_parts.append(atom)
+
+    c_str = "" if coeff_out == 1 else ("-" if coeff_out == -1 else str(coeff_out))
+    body = c_str + " ".join(plain_parts)
+    if abs_parts:
+        abs_tex = rf"\lvert {' '.join(abs_parts)} \rvert"
+        body = f"{body} {abs_tex}".strip() if body else abs_tex
+        if body.startswith("- "):
+            body = "-" + body[2:]
+    return body or "1", bool(abs_parts)
+
+
+def _gen_rad_simplify_variable_root_abs_value(
+    arith_intensity: float,
+    modifiers: frozenset[str],
+    rng: random.Random,
+    settings: Mapping[str, Any],
+) -> QuestionInstance:
+    frac = clamp_intensity(arith_intensity)
+    builder, _ = start_trace(settings, cue_intro_stage=4)
+    hi_idx = "mod_higher_index_radical" in modifiers
+    index = rng.choice([3, 4]) if hi_idx else 2
+    vx, vy = pick_var_pair(rng, settings)
+
+    neg_outer = False
+    neg_radicand = False
+    two_var = False
+    c_base = 1
+
+    if frac < 0.35:
+        q = rng.randint(1, 5)
+        v_in = [(vx, q * index)]
+        v_out = [(vx, q)]
+        if index == 3 and rng.random() < 0.35:
+            neg_radicand = True
+        sub = "var_root_single_var"
+    elif frac < 0.7:
+        c_base = rng.randint(2, 12 if index == 2 else (5 if index == 3 else 4))
+        q = rng.randint(1, 4)
+        v_in = [(vx, q * index)]
+        v_out = [(vx, q)]
+        if index % 2 == 1 and rng.random() < 0.5:
+            neg_radicand = True
+        elif rng.random() < 0.45:
+            neg_outer = True
+        sub = "var_root_coeff_single_var"
+    else:
+        two_var = True
+        c_base = rng.randint(3, 14 if index == 2 else (5 if index == 3 else 4))
+        p = rng.randint(1, 4)
+        q = rng.randint(1, 4)
+        # Ensure at least one odd power when index is even so absolute value shows up naturally.
+        if index % 2 == 0 and p % 2 == 0 and q % 2 == 0:
+            if rng.choice([True, False]):
+                p -= 1
+            else:
+                q -= 1
+        v_in = [(vx, p * index), (vy, q * index)]
+        v_out = [(vx, p), (vy, q)]
+        if index % 2 == 1 and rng.random() < 0.4:
+            neg_radicand = True
+        elif rng.random() < 0.4:
+            neg_outer = True
+        sub = "var_root_two_var"
+
+    rad_num = c_base ** index
+    in_terms: list[str] = []
+    if c_base > 1:
+        in_terms.append(str(-rad_num if neg_radicand else rad_num))
+    elif neg_radicand:
+        in_terms.append("-")
+    for var, exp in v_in:
+        in_terms.append(var if exp == 1 else f"{var}^{{{exp}}}")
+    rad_in_tex = ("".join(in_terms[:2]) + " " + " ".join(in_terms[2:])).strip() if neg_radicand and c_base == 1 else " ".join(in_terms)
+    rad_in_plain = " ".join(
+        ([str(-rad_num if neg_radicand else rad_num)] if c_base > 1 else (["-"] if neg_radicand else []))
+        + [f"{v}^{e}" if e > 1 else v for v, e in v_in]
+    )
+    prefix_sign = "-" if neg_outer else ""
+    p_tex = f"{prefix_sign}{fmt_nth_root_tex(index, rad_in_tex)}"
+    p_txt = f"{prefix_sign}{fmt_nth_root_plain(index, rad_in_plain)}"
+
+    coeff_out = c_base
+    if neg_radicand:
+        coeff_out = -coeff_out
+    if neg_outer:
+        coeff_out = -coeff_out
+    ans_tex, abs_req = _fmt_var_root_abs_answer(coeff_out, v_out, index)
+
+    concepts: list[NodeSpec] = [
+        ("concept:variable_root_abs_value", "absolute_value", 2.4 + (0.7 if two_var else 0.0), 4),
+        ("concept:simplify_radical_var", "radicals", 1.6, 4),
+    ]
+    traps: list[NodeSpec] = [TRAP_EVEN_ROOT_ABS_VALUE] if index % 2 == 0 else []
+    if hi_idx:
+        concepts.append(("concept:higher_index_extraction", "higher_index_roots", 2.0, 5))
+    ops: list[NodeSpec] = [op_radical_simplify(max(4, rad_num), index=index)]
+    if two_var:
+        ops.append(op_exponent_laws(2, 2, max(e for _v, e in v_in)))
+    builder.add_step(concepts=concepts, traps=traps, operations=ops)
+    return QuestionInstance(
+        archetype_id="rad_simplify_variable_root_abs_value",
+        prompt_latex=rf"\text{{Simplify (variables may represent any real number): }} {p_tex}",
+        prompt_text=f"Simplify (variables may represent any real number): {p_txt}",
+        answer_latex=ans_tex,
+        graph=builder.build(),
+        modifiers=tuple(sorted(modifiers)),
+        knobs={"abs_required": abs_req, "index": index, "sub": sub},
+        sub_form=sub,
+        context_id=sub,
+    )
+
+
+def _gen_eq_radical_application_word_problem(
+    arith_intensity: float,
+    modifiers: frozenset[str],
+    rng: random.Random,
+    settings: Mapping[str, Any],
+) -> QuestionInstance:
+    frac = clamp_intensity(arith_intensity)
+    builder, _ = start_trace(settings, cue_intro_stage=4)
+    inverse = False
+
+    if frac < 0.35:
+        if rng.choice([True, False]):
+            t_val = rng.randint(3, 12)
+            h_val = 16 * t_val * t_val
+            obj = rng.choice(["a pebble", "a wrench", "a sunglasses case", "a coin", "a pine cone", "a tennis ball"])
+            place = rng.choice(["a bridge", "an observation tower", "a cliff ledge", "a balcony", "a canyon overlook"])
+            p_tex = (
+                rf"\text{{{obj.capitalize()} is dropped from {place} {h_val} feet above the ground. "
+                rf"Using }} t = \frac{{\sqrt{{h}}}}{{4}}\text{{, find the exact fall time }} t\text{{ in seconds.}}"
+            )
+            p_txt = (
+                f"{obj.capitalize()} is dropped from {place} {h_val} feet above the ground. "
+                f"Using t = sqrt(h)/4, find the exact fall time t in seconds."
+            )
+            num_tex = str(t_val)
+            ans_tex = rf"{t_val}\text{{ seconds}}"
+            knobs: dict[str, Any] = {"formula": "free_fall", "h": h_val, "t": t_val, "expected_num_latex": num_tex, "expected_latex": ans_tex}
+            ops: list[NodeSpec] = [op_power_root(2, h_val, skill="radicals")]
+            sub, ctx_id = "wp_free_fall_forward", f"free_fall_fwd_{place}"
+        else:
+            if rng.random() < 0.55:
+                s_val = rng.randint(6, 24)
+                area = s_val * s_val
+                num_tex = str(s_val)
+            else:
+                out_i = rng.randint(2, 10)
+                rem_i = rng.choice([2, 3, 5, 6, 7])
+                area = out_i * out_i * rem_i
+                num_tex, _ = _fmt_rad_term(out_i, 2, rem_i)
+            noun = rng.choice(["square patio", "square courtyard", "square garden plot", "square tiled floor", "square deck"])
+            unit = rng.choice(["feet", "meters"])
+            p_tex = (
+                rf"\text{{A {noun} has an area of {area} square {unit}. "
+                rf"Using }} s = \sqrt{{A}}\text{{, find its exact side length in {unit}.}}"
+            )
+            p_txt = f"A {noun} has an area of {area} square {unit}. Using s = sqrt(A), find its exact side length in {unit}."
+            ans_tex = rf"{num_tex}\text{{ {unit}}}"
+            knobs = {"formula": "square_area", "area": area, "expected_num_latex": num_tex, "expected_latex": ans_tex}
+            ops = [op_radical_simplify(area, index=2)]
+            sub, ctx_id = "wp_square_area", f"square_area_{noun}"
+    elif frac < 0.7:
+        if rng.choice([True, False]):
+            inverse = True
+            t_val = rng.randint(3, 11)
+            h_val = 16 * t_val * t_val
+            obj = rng.choice(["a dropped marble", "a falling acorn", "a water balloon", "a rubber ball", "a rescue flare"])
+            place = rng.choice(["a lighthouse", "a stadium roof", "a fire tower", "a suspension bridge", "a mesa cliff"])
+            p_tex = (
+                rf"\text{{It takes {t_val} seconds for {obj} to fall from {place} to the ground. "
+                rf"Using }} t = \frac{{\sqrt{{h}}}}{{4}}\text{{, find the height }} h\text{{ in feet.}}"
+            )
+            p_txt = (
+                f"It takes {t_val} seconds for {obj} to fall from {place} to the ground. "
+                f"Using t = sqrt(h)/4, find the height h in feet."
+            )
+            num_tex = str(h_val)
+            ans_tex = rf"{h_val}\text{{ feet}}"
+            knobs = {"formula": "free_fall", "h": h_val, "t": t_val, "expected_num_latex": num_tex, "expected_latex": ans_tex}
+            ops = [op_isolate_and_power(2, 4 * t_val)]
+            sub, ctx_id = "wp_free_fall_inverse", f"free_fall_inv_{place}"
+        else:
+            k_val = rng.randint(2, 8)
+            d_val = 6 * k_val * k_val
+            s_val = 12 * k_val
+            veh = rng.choice(["a sedan", "a delivery van", "a pickup truck", "a hatchback", "a minivan"])
+            road = rng.choice(["a wet highway", "an asphalt ramp", "a rural road", "a downtown avenue", "a test track"])
+            p_tex = (
+                rf"\text{{After sudden braking on {road}, {veh} leaves skid marks {d_val} feet long. "
+                rf"Using }} s = \sqrt{{24 d}}\text{{, find its exact speed }} s\text{{ in mph.}}"
+            )
+            p_txt = (
+                f"After sudden braking on {road}, {veh} leaves skid marks {d_val} feet long. "
+                f"Using s = sqrt(24d), find its exact speed s in mph."
+            )
+            num_tex = str(s_val)
+            ans_tex = rf"{s_val}\text{{ mph}}"
+            knobs = {"formula": "skid_mark", "d": d_val, "s": s_val, "expected_num_latex": num_tex, "expected_latex": ans_tex}
+            ops = [op_power_root(2, 24 * d_val, skill="radicals")]
+            sub, ctx_id = "wp_skid_mark_forward", f"skid_fwd_{veh}"
+    else:
+        inverse = True
+        if rng.choice([True, False]):
+            k_val = rng.randint(3, 9)
+            s_val = 12 * k_val
+            d_val = 6 * k_val * k_val
+            veh = rng.choice(["a patrol car", "a commuter bus", "a touring motorcycle", "a box truck", "a race car"])
+            p_tex = (
+                rf"\text{{Emergency braking by {veh} starts at {s_val} mph. "
+                rf"Using }} s = \sqrt{{24 d}}\text{{, solve for the skid-mark length }} d\text{{ in feet.}}"
+            )
+            p_txt = (
+                f"Emergency braking by {veh} starts at {s_val} mph. "
+                f"Using s = sqrt(24d), solve for the skid-mark length d in feet."
+            )
+            num_tex = str(d_val)
+            ans_tex = rf"{d_val}\text{{ feet}}"
+            knobs = {"formula": "skid_mark", "d": d_val, "s": s_val, "expected_num_latex": num_tex, "expected_latex": ans_tex}
+            ops = [op_isolate_and_power(2, s_val)]
+            sub, ctx_id = "wp_skid_mark_inverse", f"skid_inv_{veh}"
+        else:
+            k_val = rng.randint(2, 10)
+            d_val = 3 * k_val
+            h_val = 6 * k_val * k_val
+            obs = rng.choice(["a hiker", "a harbor lookout", "a lifeguard", "a surveyor", "a park ranger"])
+            spot = rng.choice(["a coastal bluff", "a watchtower", "a rooftop deck", "a lighthouse rail", "a ridge peak"])
+            p_tex = (
+                rf"\text{{From {spot}, {obs} can see {d_val} miles to the horizon. "
+                rf"Using }} d = \sqrt{{\frac{{3 h}}{{2}}}}\text{{, solve for the eye height }} h\text{{ in feet.}}"
+            )
+            p_txt = (
+                f"From {spot}, {obs} can see {d_val} miles to the horizon. "
+                f"Using d = sqrt(3h/2), solve for the eye height h in feet."
+            )
+            num_tex = str(h_val)
+            ans_tex = rf"{h_val}\text{{ feet}}"
+            knobs = {"formula": "horizon", "h": h_val, "d": d_val, "expected_num_latex": num_tex, "expected_latex": ans_tex}
+            ops = [op_isolate_and_power(2, d_val)]
+            sub, ctx_id = "wp_horizon_inverse", f"horizon_inv_{spot}"
+
+    builder.add_step(
+        concepts=[
+            ("concept:model_radical_formula", "word_problem", 2.6 + (0.7 if inverse else 0.0), 4),
+            ("concept:solve_single_radical", "radical_equations", 2.2, 4),
+        ],
+        operations=ops,
+    )
+    return QuestionInstance(
+        archetype_id="eq_radical_application_word_problem",
+        prompt_latex=p_tex,
+        prompt_text=p_txt,
+        answer_latex=ans_tex,
+        graph=builder.build(),
+        modifiers=(),
+        knobs=knobs,
+        sub_form=sub,
+        context_id=ctx_id,
+    )
+
+
+def _gen_fn_evaluate_radical_function(
+    arith_intensity: float,
+    modifiers: frozenset[str],
+    rng: random.Random,
+    settings: Mapping[str, Any],
+) -> QuestionInstance:
+    frac = clamp_intensity(arith_intensity)
+    builder, _ = start_trace(settings, cue_intro_stage=5)
+    hi_idx = "mod_higher_index_radical" in modifiers
+    index = rng.choice([3, 4]) if hi_idx else 2
+    fn_name = rng.choice(["f", "g", "h"])
+    traps: list[NodeSpec] = []
+    not_real = False
+
+    if frac < 0.35:
+        p = rng.randint(1, 4)
+        x_val = rng.randint(-3, 8)
+        m = rng.randint(2, 9) if index == 2 else (rng.choice([-4, -3, -2, 2, 3, 4]) if index == 3 else rng.choice([2, 3, 4]))
+        rad_val = m ** index
+        q = rad_val - p * x_val
+        c_out, k_out = 1, 0
+        ans_tex = str(m)
+        sub = "fn_eval_exact_root"
+    elif frac < 0.7:
+        p = rng.randint(1, 5)
+        x_val = rng.randint(-5, 9)
+        if index % 2 == 0 and rng.random() < 0.35:
+            not_real = True
+            rad_val = -rng.randint(2, 25 if index == 2 else 30)
+            q = rad_val - p * x_val
+            c_out = rng.choice([-2, 1, 2])
+            k_out = rng.choice([-4, -2, 0, 3, 5])
+            ans_tex = r"\text{Not a real number}"
+            traps.append(TRAP_EVEN_ROOT_NONREAL)
+            sub = "fn_eval_not_real"
+        else:
+            m = rng.randint(2, 11) if index == 2 else (rng.choice([-5, -4, -3, -2, 2, 3, 4]) if index == 3 else rng.choice([2, 3, 4]))
+            rad_val = m ** index
+            q = rad_val - p * x_val
+            c_out = rng.choice([-3, -2, 2, 3])
+            k_out = rng.choice([-6, -4, -2, 2, 4, 6])
+            ans_tex = str(c_out * m + k_out)
+            sub = "fn_eval_shifted_exact"
+    else:
+        p = rng.choice([-3, -2, 2, 3, 4, 5])
+        x_val = rng.randint(-6, 9)
+        if index % 2 == 0 and rng.random() < 0.25:
+            not_real = True
+            rad_val = -rng.randint(5, 45)
+            q = rad_val - p * x_val
+            c_out = rng.choice([-3, -2, 2, 3])
+            k_out = rng.choice([-5, -3, 2, 4, 7])
+            ans_tex = r"\text{Not a real number}"
+            traps.append(TRAP_EVEN_ROOT_NONREAL)
+            sub = "fn_eval_not_real_hard"
+        else:
+            m = rng.randint(2, 5 if index == 2 else 3)
+            rem = rng.choice(_nth_power_free_cores(index, 11 if index == 2 else 6))
+            sign_r = -1 if (index == 3 and rng.random() < 0.45) else 1
+            rad_val = sign_r * (m ** index) * rem
+            q = rad_val - p * x_val
+            c_out = rng.choice([-3, -2, 1, 2, 3])
+            k_out = rng.choice([-6, -3, -2, 0, 2, 3, 5, 7])
+            rt_out_t, _ = _fmt_rad_term(c_out * sign_r * m, index, rem)
+            if k_out == 0:
+                ans_tex = rt_out_t
+            else:
+                ans_tex = f"{rt_out_t} + {k_out}" if k_out > 0 else f"{rt_out_t} - {-k_out}"
+            sub = "fn_eval_reducible_radical"
+
+    in_t, in_p = _fmt_linear_expr(p, q, "x")
+    root_t = fmt_nth_root_tex(index, in_t)
+    root_p = fmt_nth_root_plain(index, in_p)
+    coef_s = "" if c_out == 1 else ("-" if c_out == -1 else str(c_out))
+    rhs_t = f"{coef_s}{root_t}"
+    rhs_p = f"{coef_s}{root_p}"
+    if k_out > 0:
+        rhs_t = f"{rhs_t} + {k_out}"
+        rhs_p = f"{rhs_p} + {k_out}"
+    elif k_out < 0:
+        rhs_t = f"{rhs_t} - {-k_out}"
+        rhs_p = f"{rhs_p} - {-k_out}"
+
+    concepts: list[NodeSpec] = [
+        ("concept:evaluate_radical_function", "radical_functions", 2.4 + (0.7 if frac >= 0.7 else 0.0), 5),
+    ]
+    if hi_idx:
+        concepts.append(("concept:higher_index_extraction", "higher_index_roots", 2.0, 5))
+    if frac < 0.35:
+        ops: list[NodeSpec] = [op_linear_root(p, q), op_power_root(index, max(4, abs(rad_val)), skill="radicals")]
+    elif frac < 0.7:
+        ops = [
+            op_linear_root(p, q),
+            op_power_root(index, max(4, abs(rad_val)), skill="radicals"),
+            op_integer_arith([c_out, k_out], kind="add_sub"),
+        ]
+    else:
+        ops = [
+            op_linear_root(p, q),
+            op_radical_simplify(max(4, abs(rad_val)), index=index),
+            op_combine_like_terms(2, max(4, abs(c_out * k_out))),
+        ]
+    builder.add_step(concepts=concepts, traps=traps, operations=ops)
+    return QuestionInstance(
+        archetype_id="fn_evaluate_radical_function",
+        prompt_latex=rf"\text{{For }} {fn_name}(x) = {rhs_t}\text{{, find }} {fn_name}({x_val}).",
+        prompt_text=f"For {fn_name}(x) = {rhs_p}, find {fn_name}({x_val}).",
+        answer_latex=ans_tex,
+        graph=builder.build(),
+        modifiers=tuple(sorted(modifiers)),
+        knobs={"x_val": x_val, "index": index, "not_real": not_real, "sub": sub},
+        sub_form=sub,
+        context_id=sub,
     )
 
 
@@ -2347,15 +2955,22 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
     QuestionArchetype(
         archetype_id="rad_evaluate_perfect_squares_and_roots",
         domain="exponents_and_radicals",
-        title="Evaluate Perfect-Square Radicals",
-        solving_strategy="Recognize exact square numbers and apply outer signs/combinations.",
-        disjointness_rule="Exact rational result (no residual radical symbol).",
+        title="Evaluate Perfect-Power Radicals",
+        solving_strategy="Recognize exact n-th powers, apply outer signs/combinations, and flag even roots of negatives.",
+        disjointness_rule="Exact rational result or Not a real number (no residual radical symbol).",
+        compatible_modifiers=frozenset({"mod_higher_index_radical"}),
         required_skills=frozenset({"perfect_squares_roots"}),
-        topics=frozenset({"pa_squares_and_square_roots", "radical_simplification"}),
+        topics=frozenset({
+            "pa_squares_and_square_roots",
+            "radical_simplification",
+            "a2_radical_functions_and_rational_exponents_simplifying_radicals",
+        }),
         source_refs=(
             "prealgebra-2e:5-7:fs-id2760375",
             "prealgebra-2e:5-7:fs-id2166561",
             "elementary-algebra-2e:9-1:fs-id1169596338140",
+            "intermediate-algebra-2e:8-1:fs-id1169148871714",
+            "intermediate-algebra-2e:8-1:fs-id1169148948239",
         ),
         generator_fn=_gen_rad_evaluate_perfect_squares_and_roots,
         verify_fn=verify_exact_numeric_evaluation,
@@ -2516,14 +3131,16 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
     QuestionArchetype(
         archetype_id="fn_graph_radical_function",
         domain="exponents_and_radicals",
-        title="Graph Transformed Square-Root Functions",
-        solving_strategy="Plot endpoint (h, k) and integer guide points under stretches/reflections.",
+        title="Graph Transformed Square-Root & Cube-Root Functions",
+        solving_strategy="Plot endpoint/inflection point (h, k) and integer guide points under stretches/reflections.",
         disjointness_rule="Emits blank graph_spec + keyed answer_graph_spec curve metadata.",
+        compatible_modifiers=frozenset({"mod_higher_index_radical"}),
         required_skills=frozenset({"radicals", "coordinate_plane", "radical_functions"}),
         topics=frozenset({"a2_radical_functions_and_rational_exponents_graphing_radical_equations"}),
         source_refs=(
             "intermediate-algebra-2e:8-7:fs-id1169148132081",
             "intermediate-algebra-2e:8-7:fs-id1169145735224",
+            "intermediate-algebra-2e:8-7:fs-id1169147876087",
         ),
         generator_fn=_gen_fn_graph_radical_function,
         verify_fn=verify_radical_graph_instance,
@@ -2557,6 +3174,85 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_coord_midpoint_and_endpoint,
         verify_fn=verify_coordinate_midpoint,
+    ),
+    QuestionArchetype(
+        archetype_id="rad_estimate_between_consecutive_integers",
+        domain="exponents_and_radicals",
+        title="Estimate Roots Between Consecutive Whole Numbers",
+        solving_strategy="Bracket a non-perfect radicand between adjacent perfect n-th powers m^n < k < (m+1)^n.",
+        disjointness_rule="Inequality bounding output (no calculator decimal rounding).",
+        compatible_modifiers=frozenset({"mod_higher_index_radical"}),
+        required_skills=frozenset({"perfect_squares_roots"}),
+        topics=frozenset({
+            "pa_squares_and_square_roots",
+            "radical_simplification",
+            "a2_radical_functions_and_rational_exponents_simplifying_radicals",
+        }),
+        source_refs=(
+            "elementary-algebra-2e:9-1:fs-id1169594120341",
+            "intermediate-algebra-2e:8-1:fs-id1169148951142",
+        ),
+        generator_fn=_gen_rad_estimate_between_consecutive_integers,
+        verify_fn=verify_consecutive_integer_root_bound,
+    ),
+    QuestionArchetype(
+        archetype_id="rad_simplify_variable_root_abs_value",
+        domain="exponents_and_radicals",
+        title="Simplify Variable Roots Over All Reals (Absolute Value)",
+        solving_strategy="Extract exact n-th power variables; place odd resulting powers under even roots inside |...|.",
+        disjointness_rule="Variables may be negative (no positive-variable assumption).",
+        compatible_modifiers=frozenset({"mod_higher_index_radical"}),
+        required_skills=frozenset({"radicals", "absolute_value"}),
+        topics=frozenset({
+            "radical_simplification",
+            "a2_radical_functions_and_rational_exponents_simplifying_radicals",
+        }),
+        source_refs=(
+            "elementary-algebra-2e:9-1:fs-id1169596658428",
+            "elementary-algebra-2e:9-1:fs-id1169594212721",
+            "intermediate-algebra-2e:8-1:fs-id1169146616758",
+            "intermediate-algebra-2e:8-1:fs-id1169149297123",
+        ),
+        generator_fn=_gen_rad_simplify_variable_root_abs_value,
+        verify_fn=verify_real_variable_root_abs_value,
+    ),
+    QuestionArchetype(
+        archetype_id="eq_radical_application_word_problem",
+        domain="exponents_and_radicals",
+        title="Radical Formula Application Word Problems",
+        solving_strategy="Substitute into or invert a physical/geometric radical formula for the exact positive quantity.",
+        disjointness_rule="Contextual modeling (free-fall, square area, skid marks, horizon distance).",
+        required_skills=frozenset({"radicals", "radical_equations", "word_problem"}),
+        topics=frozenset({
+            "radical_equations",
+            "a2_radical_functions_and_rational_exponents_radical_equations",
+        }),
+        source_refs=(
+            "elementary-algebra-2e:9-6:fs-id1169597578940",
+            "elementary-algebra-2e:9-6:fs-id1169595309273",
+            "intermediate-algebra-2e:8-6:fs-id1169149292896",
+        ),
+        generator_fn=_gen_eq_radical_application_word_problem,
+        verify_fn=verify_radical_word_problem,
+    ),
+    QuestionArchetype(
+        archetype_id="fn_evaluate_radical_function",
+        domain="exponents_and_radicals",
+        title="Evaluate Radical Functions Over the Reals",
+        solving_strategy="Substitute x = a into f(x), check even-root domain restrictions, and simplify exactly.",
+        disjointness_rule="Point evaluation f(a) (may return Not a real number for negative even radicands).",
+        compatible_modifiers=frozenset({"mod_higher_index_radical"}),
+        required_skills=frozenset({"radicals", "radical_functions"}),
+        topics=frozenset({
+            "a2_radical_functions_and_rational_exponents_domain_and_range_of_radical_functions",
+        }),
+        source_refs=(
+            "intermediate-algebra-2e:8-7:fs-id1169147834542",
+            "intermediate-algebra-2e:8-7:fs-id1169145664723",
+            "intermediate-algebra-2e:8-7:fs-id1169145667545",
+        ),
+        generator_fn=_gen_fn_evaluate_radical_function,
+        verify_fn=verify_radical_function_evaluation,
     ),
 )
 
@@ -2709,11 +3405,46 @@ EXPONENTS_RADICALS_DOMAIN_PACK = DomainPack(
             archetype_id="eq_solve_single_radical",
         ),
     ),
+    mined_sections=(
+        "prealgebra-2e:5-7",
+        "prealgebra-2e:10-2",
+        "prealgebra-2e:10-4",
+        "prealgebra-2e:10-5",
+        "elementary-algebra-2e:6-2",
+        "elementary-algebra-2e:6-5",
+        "elementary-algebra-2e:6-7",
+        "elementary-algebra-2e:9-1",
+        "elementary-algebra-2e:9-2",
+        "elementary-algebra-2e:9-3",
+        "elementary-algebra-2e:9-4",
+        "elementary-algebra-2e:9-5",
+        "elementary-algebra-2e:9-6",
+        "elementary-algebra-2e:9-7",
+        "elementary-algebra-2e:9-8",
+        "intermediate-algebra-2e:5-2",
+        "intermediate-algebra-2e:8-1",
+        "intermediate-algebra-2e:8-2",
+        "intermediate-algebra-2e:8-3",
+        "intermediate-algebra-2e:8-4",
+        "intermediate-algebra-2e:8-5",
+        "intermediate-algebra-2e:8-6",
+        "intermediate-algebra-2e:8-7",
+        "intermediate-algebra-2e:11-1",
+        "college-algebra-2e:1-2",
+        "college-algebra-2e:1-3",
+        "college-algebra-2e:2-1",
+        "college-algebra-2e:2-6",
+    ),
+    deferred_textbook_objectives=(
+        "Calculator decimal approximations of irrational roots (Prealgebra §5.7, Elem. Alg. §9.1, Int. Alg. §8.1) and rounded scientific-notation ratios (College Alg. §1.2) — exact symbolic and integer-bound forms are preferred over calculator rounding.",
+        "Complex imaginary unit i (Int. Alg. §8.8) — belongs to quadratics_and_complex.",
+        "Circle equations (Int. Alg. §11.1) and non-radical equation types (College Alg. §2.1, §2.6) — belong to their respective domains.",
+    ),
 )
 
 
 def register_exponents_and_radicals_archetypes(
     registry: ArchetypeRegistry = GLOBAL_ARCHETYPE_REGISTRY,
 ) -> None:
-    """Register the Exponents & Radicals DomainPack (3 modifiers, 19 archetypes, 27 TopicSpecs)."""
+    """Register the Exponents & Radicals DomainPack (3 modifiers, 23 archetypes, 27 TopicSpecs)."""
     registry.register_domain_pack(EXPONENTS_RADICALS_DOMAIN_PACK)

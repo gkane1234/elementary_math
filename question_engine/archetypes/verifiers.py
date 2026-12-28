@@ -25,9 +25,11 @@ _VAR_NAMES = (
 _SYMS: dict[str, sp.Expr] = {name: sp.Symbol(name) for name in _VAR_NAMES}
 _SYMS["i"] = sp.I
 _SYMS["pi"] = sp.pi
+_SYMS["Abs"] = sp.Abs
 _POS_SYMS: dict[str, sp.Expr] = {name: sp.Symbol(name, positive=True) for name in _VAR_NAMES}
 _POS_SYMS["i"] = sp.I
 _POS_SYMS["pi"] = sp.pi
+_POS_SYMS["Abs"] = sp.Abs
 
 
 def _expand_nested_command(s: str, cmd: str, nargs: int, replacer) -> str:
@@ -81,6 +83,8 @@ def latex_to_sympy(tex: str, *, positive_vars: bool = False) -> sp.Expr:
     s = s.replace("{,}", "")
     s = s.replace(r"\left(", "(").replace(r"\right)", ")")
     s = s.replace(r"\left[", "(").replace(r"\right]", ")")
+    s = s.replace(r"\left|", r"\lvert ").replace(r"\right|", r" \rvert")
+    s = re.sub(r"\\lvert\s*(.*?)\s*\\rvert", r"Abs(\1)", s)
     s = s.replace(r"\cdot", "*").replace(r"\times", "*").replace(r"\div", "/")
     s = re.sub(r"\\pi(?![A-Za-z])", "pi", s)
     # Convert ^{...} -> ^(...) before expanding \frac / \sqrt.
@@ -411,11 +415,17 @@ def verify_radical_rational_conversion(inst: QuestionInstance) -> None:
 
 
 def verify_exact_numeric_evaluation(inst: QuestionInstance) -> None:
-    """Verify exact numeric equivalence with no free variables in the answer."""
+    """Verify exact real numeric equivalence (or non-real even root) with no free symbols."""
     p_expr = latex_to_sympy(extract_math_after_colon(inst.prompt_latex))
+    p_val = _eval_real_expr(p_expr, sp.Symbol("_unused"), sp.Integer(0))
+    if p_val is None:
+        assert inst.answer_latex == r"\text{Not a real number}", (
+            f"Expected Not a real number for {inst.prompt_latex}, got {inst.answer_latex}"
+        )
+        return
     a_expr = latex_to_sympy(inst.answer_latex)
     assert not a_expr.free_symbols, f"Unexpected free symbols in numeric answer: {a_expr}"
-    assert sp.simplify(p_expr - a_expr) == 0, (inst.prompt_latex, inst.answer_latex)
+    assert sp.simplify(p_val - a_expr) == 0, (inst.prompt_latex, inst.answer_latex, p_val)
 
 
 def verify_scientific_notation_value(inst: QuestionInstance) -> None:
@@ -458,16 +468,21 @@ def verify_rationalized_radical_quotient(inst: QuestionInstance) -> None:
         assert r"\sqrt" not in den, f"Un-rationalized denominator {den!r} in {inst.answer_latex!r}"
 
 
-def _eval_real_expr(expr: sp.Expr, var: sp.Symbol, val: sp.Expr) -> sp.Expr | None:
-    """Evaluate a radical/rational-exponent expression strictly over real principal branches."""
+def _eval_real_expr_subs(expr: sp.Expr, subs_map: dict[sp.Symbol, sp.Expr]) -> sp.Expr | None:
+    """Evaluate a radical/rational-exponent/Abs expression strictly over real principal branches."""
+    if expr == sp.I:
+        return None
     if expr.is_Number:
         return expr
-    if expr == var:
-        return val
+    if expr in subs_map:
+        return subs_map[expr]
+    if expr.func == sp.Abs:
+        inner = _eval_real_expr_subs(expr.args[0], subs_map)
+        return None if inner is None else sp.Abs(inner)
     if expr.is_Add:
         acc = sp.Integer(0)
         for arg in expr.args:
-            sub = _eval_real_expr(arg, var, val)
+            sub = _eval_real_expr_subs(arg, subs_map)
             if sub is None:
                 return None
             acc = acc + sub
@@ -475,14 +490,14 @@ def _eval_real_expr(expr: sp.Expr, var: sp.Symbol, val: sp.Expr) -> sp.Expr | No
     if expr.is_Mul:
         acc = sp.Integer(1)
         for arg in expr.args:
-            sub = _eval_real_expr(arg, var, val)
+            sub = _eval_real_expr_subs(arg, subs_map)
             if sub is None:
                 return None
             acc = acc * sub
         return sp.simplify(acc)
     if expr.is_Pow:
-        base_v = _eval_real_expr(expr.base, var, val)
-        exp_v = _eval_real_expr(expr.exp, var, val)
+        base_v = _eval_real_expr_subs(expr.base, subs_map)
+        exp_v = _eval_real_expr_subs(expr.exp, subs_map)
         if base_v is None or exp_v is None:
             return None
         if exp_v.is_Integer:
@@ -504,8 +519,13 @@ def _eval_real_expr(expr: sp.Expr, var: sp.Symbol, val: sp.Expr) -> sp.Expr | No
                 root_v = sp.real_root(base_v, q)
             return sp.simplify(root_v ** p)
         return None
-    val_sub = sp.simplify(expr.subs(var, val))
+    val_sub = sp.simplify(expr.subs(subs_map))
     return val_sub if val_sub.is_real else None
+
+
+def _eval_real_expr(expr: sp.Expr, var: sp.Symbol, val: sp.Expr) -> sp.Expr | None:
+    """Evaluate a univariate expression strictly over real principal branches."""
+    return _eval_real_expr_subs(expr, {var: val})
 
 
 def verify_real_radical_equation_roots(inst: QuestionInstance) -> None:
@@ -620,3 +640,99 @@ def verify_coordinate_midpoint(inst: QuestionInstance) -> None:
         assert ax == x2 and ay == y2, (inst.answer_latex, (x2, y2))
     else:
         assert ax == mx and ay == my, (inst.answer_latex, (mx, my))
+
+
+def verify_consecutive_integer_root_bound(inst: QuestionInstance) -> None:
+    """Verify strict consecutive-integer bounding inequality m < n-th root(k) < m + 1."""
+    rads = _iter_radicals(inst.prompt_latex)
+    assert len(rads) == 1, f"Expected single radical in {inst.prompt_latex!r}"
+    n, inner = rads[0]
+    k = int(inner)
+    m = re.fullmatch(r"(\d+)\s*<\s*\\sqrt(?:\[(\d+)\])?\{(\d+)\}\s*<\s*(\d+)", inst.answer_latex.strip())
+    assert m is not None, f"Unexpected bound format: {inst.answer_latex!r}"
+    m_lo = int(m.group(1))
+    n_ans = int(m.group(2)) if m.group(2) else 2
+    k_ans = int(m.group(3))
+    m_hi = int(m.group(4))
+    assert m_lo + 1 == m_hi, (m_lo, m_hi)
+    assert n_ans == n and k_ans == k, (n_ans, n, k_ans, k)
+    assert (m_lo ** n) < k < (m_hi ** n), (m_lo, n, k, m_hi)
+
+
+def verify_real_variable_root_abs_value(inst: QuestionInstance) -> None:
+    """Verify real-domain nth-root simplification with exact \\lvert...\\rvert placement."""
+    assert r"\sqrt" not in inst.answer_latex, f"Residual radical left in {inst.answer_latex!r}"
+    assert "|" not in inst.answer_latex, f"Use \\lvert/\\rvert instead of raw pipe in {inst.answer_latex!r}"
+    if "abs_required" in inst.knobs:
+        if inst.knobs["abs_required"]:
+            assert r"\lvert" in inst.answer_latex, f"Missing absolute value bars in {inst.answer_latex!r}"
+        else:
+            assert r"\lvert" not in inst.answer_latex, f"Redundant absolute value bars in {inst.answer_latex!r}"
+
+    p_expr = latex_to_sympy(extract_math_after_colon(inst.prompt_latex), positive_vars=False)
+    a_expr = latex_to_sympy(inst.answer_latex, positive_vars=False)
+    syms = sorted(p_expr.free_symbols | a_expr.free_symbols, key=lambda s: s.name)
+    assert 1 <= len(syms) <= 2, f"Expected 1-2 variables, got {syms}"
+    if len(syms) == 1:
+        grid = [{syms[0]: sp.Integer(v)} for v in (-3, -2, 2, 3)]
+    else:
+        grid = [
+            {syms[0]: sp.Integer(v0), syms[1]: sp.Integer(v1)}
+            for v0 in (-2, 2)
+            for v1 in (-3, 3)
+        ]
+    for subs_map in grid:
+        pv = _eval_real_expr_subs(p_expr, subs_map)
+        av = _eval_real_expr_subs(a_expr, subs_map)
+        assert pv is not None and av is not None and sp.simplify(pv - av) == 0, (
+            f"Sign-branch mismatch at {subs_map}: {inst.prompt_latex} -> {pv} vs {inst.answer_latex} -> {av}"
+        )
+
+
+def verify_radical_word_problem(inst: QuestionInstance) -> None:
+    """Verify exact formula identity and positive physical answer for radical word problems."""
+    assert inst.answer_latex == inst.knobs["expected_latex"], (inst.answer_latex, inst.knobs["expected_latex"])
+    val = latex_to_sympy(inst.knobs["expected_num_latex"])
+    assert float(sp.N(val)) > 0, f"Expected positive physical quantity, got {val}"
+    for n, inner in _iter_radicals(inst.knobs["expected_num_latex"]):
+        _assert_simplified_radicand(inner, n, inst.knobs["expected_num_latex"])
+
+    formula = inst.knobs["formula"]
+    if formula == "free_fall":
+        h = sp.sympify(inst.knobs["h"])
+        t = sp.sympify(inst.knobs["t"])
+        assert sp.simplify(t - sp.sqrt(h) / 4) == 0, (h, t)
+    elif formula == "skid_mark":
+        d = sp.sympify(inst.knobs["d"])
+        s = sp.sympify(inst.knobs["s"])
+        assert sp.simplify(s - sp.sqrt(24 * d)) == 0, (d, s)
+    elif formula == "horizon":
+        h = sp.sympify(inst.knobs["h"])
+        d = sp.sympify(inst.knobs["d"])
+        assert sp.simplify(d - sp.sqrt(sp.Rational(3, 2) * h)) == 0, (h, d)
+    elif formula == "square_area":
+        area = sp.sympify(inst.knobs["area"])
+        side = latex_to_sympy(inst.knobs["expected_num_latex"])
+        assert sp.simplify(side ** 2 - area) == 0, (area, side)
+    else:
+        raise AssertionError(f"Unknown radical word-problem formula: {formula!r}")
+
+
+def verify_radical_function_evaluation(inst: QuestionInstance) -> None:
+    """Verify exact real-branch evaluation f(a) of a radical function."""
+    m = re.search(r"[fgh]\(x\)\s*=\s*(.+?)(?:\\text\{|,\s*\\text\{|$)", inst.prompt_latex)
+    assert m is not None, f"Could not parse radical function in {inst.prompt_latex!r}"
+    rhs_s = m.group(1).strip().rstrip(",")
+    fn_expr = latex_to_sympy(rhs_s)
+    x_val = sp.sympify(inst.knobs["x_val"])
+    expected = _eval_real_expr(fn_expr, _SYMS["x"], x_val)
+    if expected is None:
+        assert inst.answer_latex == r"\text{Not a real number}", (
+            f"Expected Not a real number for {inst.prompt_latex} at x={x_val}, got {inst.answer_latex}"
+        )
+        return
+    got = latex_to_sympy(inst.answer_latex)
+    assert sp.simplify(expected - got) == 0, (inst.prompt_latex, x_val, expected, inst.answer_latex)
+    for n, inner in _iter_radicals(inst.answer_latex):
+        _assert_simplified_radicand(inner, n, inst.answer_latex)
+

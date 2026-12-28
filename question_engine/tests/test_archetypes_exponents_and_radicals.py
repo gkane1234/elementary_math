@@ -9,14 +9,20 @@ import pytest
 import question_engine.types  # noqa: F401
 from question_engine.api.handler import handle_generate
 from question_engine.archetypes import (
+    GLOBAL_ARCHETYPE_REGISTRY,
     ChallengeGraph,
     ChallengeNode,
     QuestionInstance,
     generate_for_topic_from_archetypes,
 )
 from question_engine.archetypes.verifiers import (
+    verify_consecutive_integer_root_bound,
+    verify_exact_numeric_evaluation,
+    verify_radical_function_evaluation,
+    verify_radical_graph_instance,
     verify_rationalized_radical_quotient,
     verify_real_radical_equation_roots,
+    verify_real_variable_root_abs_value,
 )
 
 
@@ -131,3 +137,83 @@ def test_verifier_invariants_reject_bad_forms_and_accept_odd_roots() -> None:
         knobs={"algebraic_candidates": ["-9"]},
     )
     verify_real_radical_equation_roots(good_odd_root)
+
+
+def test_new_textbook_mined_verifiers_and_cbrt_graph_metadata() -> None:
+    import random
+
+    # verify_exact_numeric_evaluation accepts odd negative roots and non-real even roots.
+    verify_exact_numeric_evaluation(QuestionInstance(
+        archetype_id="rad_evaluate_perfect_squares_and_roots",
+        prompt_latex=r"\text{Evaluate: } \sqrt[5]{-32}",
+        prompt_text="Evaluate: root(5, -32)",
+        answer_latex="-2",
+        graph=_dummy_graph(),
+    ))
+    verify_exact_numeric_evaluation(QuestionInstance(
+        archetype_id="rad_evaluate_perfect_squares_and_roots",
+        prompt_latex=r"\text{Evaluate: } \sqrt[4]{-16}",
+        prompt_text="Evaluate: root(4, -16)",
+        answer_latex=r"\text{Not a real number}",
+        graph=_dummy_graph(),
+    ))
+
+    # verify_consecutive_integer_root_bound
+    good_bound = QuestionInstance(
+        archetype_id="rad_estimate_between_consecutive_integers",
+        prompt_latex=r"\text{Estimate between two consecutive whole numbers: } \sqrt{60}",
+        prompt_text="Estimate between two consecutive whole numbers: sqrt(60)",
+        answer_latex=r"7 < \sqrt{60} < 8",
+        graph=_dummy_graph(),
+    )
+    verify_consecutive_integer_root_bound(good_bound)
+    bad_bound = QuestionInstance(
+        archetype_id="rad_estimate_between_consecutive_integers",
+        prompt_latex=r"\text{Estimate between two consecutive whole numbers: } \sqrt{60}",
+        prompt_text="Estimate between two consecutive whole numbers: sqrt(60)",
+        answer_latex=r"6 < \sqrt{60} < 8",
+        graph=_dummy_graph(),
+    )
+    with pytest.raises(AssertionError):
+        verify_consecutive_integer_root_bound(bad_bound)
+
+    # verify_real_variable_root_abs_value rejects missing \lvert...\rvert bars.
+    missing_abs = QuestionInstance(
+        archetype_id="rad_simplify_variable_root_abs_value",
+        prompt_latex=r"\text{Simplify (variables may represent any real number): } \sqrt{16 x^{2}}",
+        prompt_text="Simplify: sqrt(16 x^2)",
+        answer_latex=r"4 x",
+        graph=_dummy_graph(),
+        knobs={"abs_required": True},
+    )
+    with pytest.raises(AssertionError, match="Missing absolute value bars"):
+        verify_real_variable_root_abs_value(missing_abs)
+
+    good_abs = QuestionInstance(
+        archetype_id="rad_simplify_variable_root_abs_value",
+        prompt_latex=r"\text{Simplify (variables may represent any real number): } \sqrt{16 x^{2}}",
+        prompt_text="Simplify: sqrt(16 x^2)",
+        answer_latex=r"4 \lvert x \rvert",
+        graph=_dummy_graph(),
+        knobs={"abs_required": True},
+    )
+    verify_real_variable_root_abs_value(good_abs)
+
+    # verify_radical_function_evaluation handles non-real domain evaluation.
+    nonreal_eval = QuestionInstance(
+        archetype_id="fn_evaluate_radical_function",
+        prompt_latex=r"\text{For } f(x) = \sqrt{2x - 1}\text{, find } f(-2).",
+        prompt_text="For f(x) = sqrt(2x - 1), find f(-2).",
+        answer_latex=r"\text{Not a real number}",
+        graph=_dummy_graph(),
+        knobs={"x_val": -2},
+    )
+    verify_radical_function_evaluation(nonreal_eval)
+
+    # Cube-root graphing emits cbrt(...) in answer_graph_spec.functions and satisfies guide points.
+    graph_arch = GLOBAL_ARCHETYPE_REGISTRY.get_archetype("fn_graph_radical_function")
+    cbrt_inst = graph_arch.generator_fn(0.85, frozenset({"mod_higher_index_radical"}), random.Random(17), {})
+    verify_radical_graph_instance(cbrt_inst)
+    fns = cbrt_inst.extra_metadata["answer_graph_spec"]["functions"]
+    assert any("cbrt(" in fn for fn in fns), f"Expected cbrt(...) in {fns}"
+

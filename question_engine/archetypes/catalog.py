@@ -332,11 +332,15 @@ def render_domain_inventory_markdown(
     title = dict(CANONICAL_DOMAINS).get(domain, domain)
     n_mods = 0
     n_shifts = 0
+    mined_sections: tuple[str, ...] = ()
+    deferred_objectives: tuple[str, ...] = ()
     if registry.has_domain_pack(domain):
         pack = registry.get_domain_pack(domain)
         title = pack.title
         n_mods = len(pack.modifiers)
         n_shifts = len(pack.shift_pairs)
+        mined_sections = pack.mined_sections
+        deferred_objectives = pack.deferred_textbook_objectives
     n_topics = len(registry.all_topics(domain=domain))
 
     lines: list[str] = [
@@ -348,12 +352,20 @@ def render_domain_inventory_markdown(
             f"{_plural(n_topics, 'topic')} · "
             f"{_plural(n_shifts, 'cross-topic shift check')}."
         ),
+    ]
+    if mined_sections:
+        sec_str = ", ".join(f"`{s}`" for s in mined_sections)
+        lines.extend(["", f"**Mined OpenStax sections ({len(mined_sections)}):** {sec_str}"])
+    if deferred_objectives:
+        def_str = " · ".join(deferred_objectives)
+        lines.extend(["", f"**Deferred textbook objectives:** {def_str}"])
+    lines.extend([
         "",
         f"{h_sub} Generatable Archetypes & Exact Source Questions Emulated",
         "",
         "| Archetype | Strategy & Disjointness | Exact Source Question(s) Emulated | Modifiers & Skills | Topics & Difficulty Placement |",
         "|---|---|---|---|---|",
-    ]
+    ])
     for e in dom_entries:
         s_lo, s_hi = e.standalone_s_range
         arch_col = (

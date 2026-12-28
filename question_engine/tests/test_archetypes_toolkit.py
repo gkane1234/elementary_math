@@ -205,7 +205,7 @@ def test_archetype_inventory_profiles_topic_difficulty_placements(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     entries = build_archetype_inventory(domains=["exponents_and_radicals"])
-    assert len(entries) == 19
+    assert len(entries) == 23
     by_id = {e.archetype_id: e for e in entries}
     for entry in entries:
         assert entry.source_refs
@@ -243,7 +243,7 @@ def test_archetype_inventory_profiles_topic_difficulty_placements(
     for dom in GLOBAL_ARCHETYPE_REGISTRY.all_domains():
         assert f"`{dom}`" in cat_text
     all_archs = GLOBAL_ARCHETYPE_REGISTRY.all_archetypes()
-    assert len(all_archs) == 43
+    assert len(all_archs) == 47
     for arch in all_archs:
         assert f"`{arch.archetype_id}`" in cat_text
 
@@ -252,8 +252,22 @@ def test_all_archetypes_have_verified_source_exemplars() -> None:
     import re
 
     exemplars = load_source_exemplars()
+    for dom in GLOBAL_ARCHETYPE_REGISTRY.all_domains():
+        pack = GLOBAL_ARCHETYPE_REGISTRY.get_domain_pack(dom)
+        assert pack.mined_sections, f"{dom} must declare mined_sections"
+        for sec in pack.mined_sections:
+            assert re.fullmatch(r"[a-z0-9-]+:\d+-\d+", sec), f"Bad mined_sections entry: {sec!r}"
+        for arch in pack.archetypes:
+            for ref in arch.source_refs:
+                if ref.startswith("CCSS:"):
+                    continue
+                book, ch_sec, _item_id = ref.split(":")
+                assert f"{book}:{ch_sec}" in pack.mined_sections, (
+                    f"{arch.archetype_id}: ref {ref!r} not in {dom}.mined_sections"
+                )
+
     all_archs = GLOBAL_ARCHETYPE_REGISTRY.all_archetypes()
-    assert len(all_archs) == 43
+    assert len(all_archs) == 47
     for arch in all_archs:
         assert arch.source_refs, f"{arch.archetype_id} missing source_refs"
         for ref in arch.source_refs:
@@ -271,10 +285,13 @@ def test_all_archetypes_have_verified_source_exemplars() -> None:
     repo_catalog = Path(__file__).resolve().parents[2] / "ARCHETYPE_CATALOG.md"
     cat_text = repo_catalog.read_text(encoding="utf-8")
     assert "Exact Source Question(s) Emulated" in cat_text
+    assert "Mined OpenStax sections" in cat_text
     assert r"\$" not in cat_text
     assert r"\left(\right." not in cat_text
     assert "Hot dogs are sold in packages of ten" in cat_text
     assert "9 x^{2} - 12 x y + 4 y^{2} - 49" in cat_text
     assert r"\sqrt{q - 2} + 3 = \sqrt{4 q + 1}" in cat_text
+    assert "Estimate each root between two consecutive whole numbers" in cat_text
+    assert r"For the function $f(x) = \sqrt{2 x - 1}$" in cat_text
 
 

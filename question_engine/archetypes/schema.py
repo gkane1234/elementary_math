@@ -625,6 +625,8 @@ class DomainPack:
     topic_specs: tuple[TopicSpec, ...]
     shift_pairs: tuple[CrossTopicShiftPair, ...] = ()
     opt_out_flag_variants: tuple[Mapping[str, Any], ...] = ()
+    mined_sections: tuple[str, ...] = ()
+    deferred_textbook_objectives: tuple[str, ...] = ()
 
 
 # ---------------------------------------------------------------------------

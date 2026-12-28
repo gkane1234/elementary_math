@@ -578,7 +578,6 @@ class QuestionInstance:
     knobs: Mapping[str, Any] = field(default_factory=dict)
     sub_form: str = ""
     context_id: str = ""
-    extra_metadata: Mapping[str, Any] = field(default_factory=dict)
 
 
 ArchetypeGeneratorFn = Callable[
@@ -1051,7 +1050,6 @@ def generate_for_topic_from_archetypes(
         eff_cutoffs = spec.effective_cutoffs(chosen_inst.archetype_id)
 
         meta: dict[str, Any] = {
-            **dict(chosen_inst.extra_metadata),
             "engine": "challenge_graph_v2",
             "archetype_id": chosen_inst.archetype_id,
             "form_id": chosen_inst.archetype_id,

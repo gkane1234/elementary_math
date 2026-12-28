@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+import json
+from pathlib import Path
+import re
 from typing import Any
 
 from .roadmap import CANONICAL_DOMAINS, summarize_migration_roadmap
@@ -15,10 +18,59 @@ from .schema import (
     score_challenge_graph,
 )
 
+SOURCE_EXEMPLARS_PATH: Path = Path(__file__).resolve().parent / "source_exemplars.json"
+
 _REGION_ORDER: tuple[str, ...] = ("too_easy", "easy", "medium", "hard", "too_hard")
 _ACTIVE_ORDER: tuple[str, ...] = ("easy", "medium", "hard")
 _DEFAULT_INTENSITIES: tuple[float, ...] = (0.0, 0.25, 0.5, 0.75, 1.0)
 _DEFAULT_SEEDS: tuple[int, ...] = (101, 202, 303, 404, 505, 606)
+_INLINE_MATH_RE = re.compile(r"(\$[^$]+\$)")
+
+
+@dataclass(frozen=True)
+class SourceExemplar:
+    """Exact textbook or curriculum source question emulated by an archetype."""
+
+    ref: str
+    citation: str
+    prompt_markdown: str
+    source_url: str = ""
+    kind: str = ""
+
+
+def load_source_exemplars(path: Path = SOURCE_EXEMPLARS_PATH) -> dict[str, SourceExemplar]:
+    """Load committed verbatim source exemplars from JSON (empty dict if missing)."""
+    if not path.is_file():
+        return {}
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    out: dict[str, SourceExemplar] = {}
+    for ref, payload in raw.items():
+        if not isinstance(payload, dict):
+            continue
+        out[str(ref)] = SourceExemplar(
+            ref=str(ref),
+            citation=str(payload.get("citation") or ref),
+            prompt_markdown=str(payload.get("prompt_markdown") or ""),
+            source_url=str(payload.get("source_url") or ""),
+            kind=str(payload.get("kind") or ""),
+        )
+    return out
+
+
+def resolve_source_exemplars(
+    refs: Sequence[str],
+    exemplars: Mapping[str, SourceExemplar] | None = None,
+) -> tuple[SourceExemplar, ...]:
+    """Resolve ``refs`` against loaded ``SourceExemplar`` entries with safe fallback."""
+    lookup = exemplars if exemplars is not None else load_source_exemplars()
+    resolved: list[SourceExemplar] = []
+    for ref in refs:
+        hit = lookup.get(ref)
+        if hit is not None:
+            resolved.append(hit)
+        else:
+            resolved.append(SourceExemplar(ref=ref, citation=ref, prompt_markdown=""))
+    return tuple(resolved)
 
 
 @dataclass(frozen=True)
@@ -51,10 +103,32 @@ class ArchetypeInventoryEntry:
     standalone_stage: int
     standalone_s_range: tuple[float, float]
     topic_placements: tuple[TopicArchetypePlacement, ...]
+    source_exemplars: tuple[SourceExemplar, ...] = ()
 
 
 def _escape_md_cell(text: str) -> str:
     return str(text or "").replace("|", r"\|").replace("\n", " ").strip()
+
+
+def _escape_md_table_cell(text: str) -> str:
+    """Escape Markdown table pipes while preserving inline ``$...$`` LaTeX rendering."""
+    cleaned = str(text or "").replace("\n", " ").strip()
+    parts = _INLINE_MATH_RE.split(cleaned)
+    out: list[str] = []
+    for idx, part in enumerate(parts):
+        if idx % 2 == 1:
+            inner = part[1:-1]
+            inner = inner.replace(r"\left|", r"\lvert ").replace(r"\right|", r"\rvert ")
+            inner = inner.replace("|", r"\mid ")
+            out.append(f"${inner}$")
+        else:
+            out.append(part.replace("|", r"\|"))
+    return "".join(out).strip()
+
+
+def _plural(count: int, singular: str, plural: str | None = None) -> str:
+    word = singular if count == 1 else (plural or f"{singular}s")
+    return f"{count} {word}"
 
 
 def profile_archetype_inventory_entry(
@@ -63,6 +137,7 @@ def profile_archetype_inventory_entry(
     registry: ArchetypeRegistry = GLOBAL_ARCHETYPE_REGISTRY,
     intensities: Sequence[float] = _DEFAULT_INTENSITIES,
     seeds: Sequence[int] = _DEFAULT_SEEDS,
+    exemplars: Mapping[str, SourceExemplar] | None = None,
 ) -> ArchetypeInventoryEntry:
     """Profile standalone ``S`` range and per-topic 5-region difficulty placement for ``arch``."""
     standalone_scores: list[float] = []
@@ -164,6 +239,7 @@ def profile_archetype_inventory_entry(
         standalone_stage=standalone_stage,
         standalone_s_range=standalone_range,
         topic_placements=tuple(placements),
+        source_exemplars=resolve_source_exemplars(arch.source_refs, exemplars),
     )
 
 
@@ -181,8 +257,10 @@ def build_archetype_inventory(
     registry: ArchetypeRegistry = GLOBAL_ARCHETYPE_REGISTRY,
     intensities: Sequence[float] = _DEFAULT_INTENSITIES,
     seeds: Sequence[int] = _DEFAULT_SEEDS,
+    exemplars: Mapping[str, SourceExemplar] | None = None,
 ) -> list[ArchetypeInventoryEntry]:
     """Build inventory entries for all registered archetypes in ``domains``."""
+    loaded_exemplars = exemplars if exemplars is not None else load_source_exemplars()
     entries: list[ArchetypeInventoryEntry] = []
     for dom in _ordered_domains(domains, registry):
         for arch in registry.all_archetypes(domain=dom):
@@ -192,6 +270,7 @@ def build_archetype_inventory(
                     registry=registry,
                     intensities=intensities,
                     seeds=seeds,
+                    exemplars=loaded_exemplars,
                 )
             )
     return entries
@@ -218,6 +297,26 @@ def format_region_band_summary(placement: TopicArchetypePlacement) -> str:
     return ", ".join(parts) if parts else "`—`"
 
 
+def _format_source_exemplars_cell(entry: ArchetypeInventoryEntry) -> str:
+    exemplars = entry.source_exemplars or tuple(
+        SourceExemplar(ref=ref, citation=ref, prompt_markdown="") for ref in entry.source_refs
+    )
+    if not exemplars:
+        return "—"
+    bullets: list[str] = []
+    for ex in exemplars:
+        if ex.source_url:
+            short_id = ex.ref.rsplit(":", 1)[-1] if ":" in ex.ref else ex.ref
+            label = f"[{_escape_md_cell(ex.citation)}]({ex.source_url}) (`{short_id}`)"
+        else:
+            label = f"**{_escape_md_cell(ex.citation)}** (`{ex.ref}`)"
+        if ex.prompt_markdown:
+            bullets.append(f"• {label}: {_escape_md_table_cell(ex.prompt_markdown)}")
+        else:
+            bullets.append(f"• {label}")
+    return "<br>".join(bullets)
+
+
 def render_domain_inventory_markdown(
     domain: str,
     entries: Sequence[ArchetypeInventoryEntry],
@@ -225,7 +324,7 @@ def render_domain_inventory_markdown(
     registry: ArchetypeRegistry = GLOBAL_ARCHETYPE_REGISTRY,
     heading_level: int = 2,
 ) -> str:
-    """Render inventory, provenance, and Archetype × Topic difficulty matrix for one domain."""
+    """Render inventory, exact source questions, and Archetype × Topic difficulty matrix for one domain."""
     h = "#" * max(1, heading_level)
     h_sub = "#" * max(2, heading_level + 1)
     dom_entries = [e for e in entries if e.domain == domain]
@@ -243,27 +342,39 @@ def render_domain_inventory_markdown(
     lines: list[str] = [
         f"{h} `{domain}` — {title}",
         "",
-        f"{len(dom_entries)} atomic archetypes · {n_mods} modifiers · {n_topics} topics · {n_shifts} cross-topic shift checks.",
+        (
+            f"{_plural(len(dom_entries), 'atomic archetype')} · "
+            f"{_plural(n_mods, 'modifier')} · "
+            f"{_plural(n_topics, 'topic')} · "
+            f"{_plural(n_shifts, 'cross-topic shift check')}."
+        ),
         "",
-        f"{h_sub} Generatable Archetypes & Provenance",
+        f"{h_sub} Generatable Archetypes & Exact Source Questions Emulated",
         "",
-        "| Archetype | Strategy & Disjointness | Modifiers | Skills | Provenance | Standalone `S` | Topics & Difficulty Placement |",
-        "|---|---|---|---|---|---:|---|",
+        "| Archetype | Strategy & Disjointness | Exact Source Question(s) Emulated | Modifiers & Skills | Topics & Difficulty Placement |",
+        "|---|---|---|---|---|",
     ]
     for e in dom_entries:
-        strat = f"**{_escape_md_cell(e.title)}** — {_escape_md_cell(e.solving_strategy)} *Disjointness:* {_escape_md_cell(e.disjointness_rule)}"
+        s_lo, s_hi = e.standalone_s_range
+        arch_col = (
+            f"`{e.archetype_id}`<br>**{_escape_md_cell(e.title)}**<br>"
+            f"Standalone `S`: `{s_lo:.2f}–{s_hi:.2f}` (l={e.standalone_stage})"
+        )
+        strat_col = (
+            f"{_escape_md_table_cell(e.solving_strategy)}<br>"
+            f"*Disjointness:* {_escape_md_table_cell(e.disjointness_rule)}"
+        )
+        sources_col = _format_source_exemplars_cell(e)
         mods = ", ".join(f"`{m}`" for m in e.compatible_modifiers) or "—"
         skills = ", ".join(f"`{s}`" for s in e.required_skills) or "—"
-        refs = "<br>".join(f"`{r}`" for r in e.source_refs) or "—"
-        s_lo, s_hi = e.standalone_s_range
-        s_col = f"`{s_lo:.2f}–{s_hi:.2f}` (l={e.standalone_stage})"
+        meta_col = f"*Mods:* {mods}<br>*Skills:* {skills}"
         t_lines = [
             f"`{p.type_id}` (l={p.learner_stage}): {format_region_band_summary(p)}"
             for p in e.topic_placements
         ]
         topics_col = "<br>".join(t_lines) or "—"
         lines.append(
-            f"| `{e.archetype_id}` | {strat} | {mods} | {skills} | {refs} | {s_col} | {topics_col} |"
+            f"| {arch_col} | {strat_col} | {sources_col} | {meta_col} | {topics_col} |"
         )
 
     lines.extend([

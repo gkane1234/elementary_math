@@ -11,12 +11,16 @@ from .calibration import (
     recommend_topic_cutoffs,
 )
 from .catalog import (
+    SOURCE_EXEMPLARS_PATH,
     ArchetypeInventoryEntry,
+    SourceExemplar,
     TopicArchetypePlacement,
     build_archetype_inventory,
+    load_source_exemplars,
     profile_archetype_inventory_entry,
     render_domain_inventory_markdown,
     render_master_archetype_catalog_markdown,
+    resolve_source_exemplars,
 )
 from .exponents_and_radicals import (
     EXPONENTS_RADICALS_ARCHETYPES,
@@ -139,8 +143,10 @@ __all__ = [
     "RHO_SIMULTANEOUS",
     "RecommendedCutoffs",
     "SKILL_CATALOG",
+    "SOURCE_EXEMPLARS_PATH",
     "STAGE_LABELS",
     "SkillDef",
+    "SourceExemplar",
     "StepTraceBuilder",
     "TopicArchetypePlacement",
     "TopicRegionAuditResult",
@@ -157,6 +163,7 @@ __all__ = [
     "get_skill_stage",
     "has_archetypes_for_topic",
     "infer_learner_stage_from_type_id",
+    "load_source_exemplars",
     "profile_archetype",
     "profile_archetype_inventory_entry",
     "profile_topic",
@@ -166,6 +173,7 @@ __all__ = [
     "register_number_theory_archetypes",
     "render_domain_inventory_markdown",
     "render_master_archetype_catalog_markdown",
+    "resolve_source_exemplars",
     "resolve_target_region",
     "score_challenge_graph",
     "skills_above_stage",

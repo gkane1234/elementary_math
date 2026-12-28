@@ -2476,7 +2476,10 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         compatible_modifiers=frozenset({"mod_pull_monomial_gcf", "mod_negative_leading_coeff"}),
         required_skills=frozenset({"polynomials", "complex_numbers"}),
         topics=frozenset({"a2_polynomial_functions_conjugate_roots_and_factoring"}),
-        source_refs=("precalculus-2e:3-6:Example_03_06_07",),
+        source_refs=(
+            "precalculus-2e:3-6:Example_03_06_06",
+            "precalculus-2e:3-6:Example_03_06_07",
+        ),
         generator_fn=_gen_poly_factor_over_complex_conjugates,
         verify_fn=verify_complex_factoring,
     ),

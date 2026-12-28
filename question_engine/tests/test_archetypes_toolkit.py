@@ -21,6 +21,7 @@ from question_engine.archetypes import (
     build_archetype_inventory,
     classify_topic_domain,
     generate_for_topic_from_archetypes,
+    load_source_exemplars,
     profile_topic,
     recommend_topic_cutoffs,
     skills_above_stage,
@@ -209,7 +210,8 @@ def test_archetype_inventory_profiles_topic_difficulty_placements(
     for entry in entries:
         assert entry.source_refs
         assert all(
-            ("fs-id" in ref) or ref.startswith("CCSS:") for ref in entry.source_refs
+            ("fs-id" in ref) or (":Example_" in ref) or ref.startswith("CCSS:")
+            for ref in entry.source_refs
         ), f"Expected item-level provenance on {entry.archetype_id}: {entry.source_refs}"
         assert len(entry.topic_placements) >= 1
 
@@ -244,4 +246,35 @@ def test_archetype_inventory_profiles_topic_difficulty_placements(
     assert len(all_archs) == 43
     for arch in all_archs:
         assert f"`{arch.archetype_id}`" in cat_text
+
+
+def test_all_archetypes_have_verified_source_exemplars() -> None:
+    import re
+
+    exemplars = load_source_exemplars()
+    all_archs = GLOBAL_ARCHETYPE_REGISTRY.all_archetypes()
+    assert len(all_archs) == 43
+    for arch in all_archs:
+        assert arch.source_refs, f"{arch.archetype_id} missing source_refs"
+        for ref in arch.source_refs:
+            assert ref in exemplars, f"Missing source exemplar for {arch.archetype_id}: {ref}"
+            ex = exemplars[ref]
+            assert ex.citation.strip(), f"Empty citation for {ref}"
+            assert ex.prompt_markdown.strip(), f"Empty prompt_markdown for {ref}"
+            assert r"\left(\right." not in ex.prompt_markdown, f"Empty fence in {ref}"
+            assert r"\left.\right)" not in ex.prompt_markdown, f"Empty fence in {ref}"
+            assert r"\$" not in ex.prompt_markdown, f"Escaped dollar in {ref}"
+            for idx, part in enumerate(re.split(r"(\$[^$]+\$)", ex.prompt_markdown)):
+                if idx % 2 == 1:
+                    assert "\u2212" not in part, f"Unicode minus inside math in {ref}: {part}"
+
+    repo_catalog = Path(__file__).resolve().parents[2] / "ARCHETYPE_CATALOG.md"
+    cat_text = repo_catalog.read_text(encoding="utf-8")
+    assert "Exact Source Question(s) Emulated" in cat_text
+    assert r"\$" not in cat_text
+    assert r"\left(\right." not in cat_text
+    assert "Hot dogs are sold in packages of ten" in cat_text
+    assert "9 x^{2} - 12 x y + 4 y^{2} - 49" in cat_text
+    assert r"\sqrt{q - 2} + 3 = \sqrt{4 q + 1}" in cat_text
+
 

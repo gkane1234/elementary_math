@@ -498,7 +498,11 @@ NUMBER_THEORY_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         compatible_modifiers=frozenset({"mod_three_operands"}),
         required_skills=frozenset({"number_theory", "gcf_lcm", "word_problem"}),
         topics=frozenset({"g6_gcf_and_lcm_word_problems"}),
-        source_refs=("IM-G6-U7", "CCSS:6.NS.B.4"),
+        source_refs=(
+            "prealgebra-2e:2-5:fs-id2202169",
+            "prealgebra-2e:2-5:fs-id1577444",
+            "CCSS:6.NS.B.4",
+        ),
         generator_fn=_gen_num_gcf_lcm_word_problem,
         verify_fn=verify_gcf_lcm_word_problem,
     ),

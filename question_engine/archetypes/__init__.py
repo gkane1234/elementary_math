@@ -10,6 +10,13 @@ from .calibration import (
     profile_topic,
     recommend_topic_cutoffs,
 )
+from .exponents_and_radicals import (
+    EXPONENTS_RADICALS_ARCHETYPES,
+    EXPONENTS_RADICALS_DOMAIN_PACK,
+    EXPONENTS_RADICALS_MODIFIERS,
+    EXPONENTS_RADICALS_TOPIC_SPECS,
+    register_exponents_and_radicals_archetypes,
+)
 from .factoring import (
     FACTORING_ARCHETYPES,
     FACTORING_DOMAIN_PACK,
@@ -78,6 +85,7 @@ from .schema import (
 # Register built-in domain packs on package import.
 register_factoring_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 register_number_theory_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
+register_exponents_and_radicals_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 
 
 def has_archetypes_for_topic(type_id: str) -> bool:
@@ -101,6 +109,10 @@ __all__ = [
     "CrossTopicShiftPair",
     "DomainAuditResult",
     "DomainPack",
+    "EXPONENTS_RADICALS_ARCHETYPES",
+    "EXPONENTS_RADICALS_DOMAIN_PACK",
+    "EXPONENTS_RADICALS_MODIFIERS",
+    "EXPONENTS_RADICALS_TOPIC_SPECS",
     "FACTORING_ARCHETYPES",
     "FACTORING_DOMAIN_PACK",
     "FACTORING_MODIFIERS",
@@ -137,6 +149,7 @@ __all__ = [
     "profile_archetype",
     "profile_topic",
     "recommend_topic_cutoffs",
+    "register_exponents_and_radicals_archetypes",
     "register_factoring_archetypes",
     "register_number_theory_archetypes",
     "resolve_target_region",

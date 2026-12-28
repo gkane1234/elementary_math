@@ -227,3 +227,62 @@ def has_unit_term(expr: sp.Expr) -> bool:
         if term in (sp.Integer(1), sp.Integer(-1)):
             return True
     return False
+
+
+def fmt_nth_root_tex(index: int, inner_tex: str) -> str:
+    """Render an ``index``-th root in LaTeX (omitting index ``2``)."""
+    return rf"\sqrt{{{inner_tex}}}" if int(index) == 2 else rf"\sqrt[{int(index)}]{{{inner_tex}}}"
+
+
+def fmt_nth_root_plain(index: int, inner_txt: str) -> str:
+    """Render an ``index``-th root in plain text."""
+    return f"sqrt({inner_txt})" if int(index) == 2 else f"root({int(index)}, {inner_txt})"
+
+
+def fmt_scientific_notation(mantissa: str, exponent: int) -> tuple[str, str]:
+    """Render normalized scientific notation as ``(latex, plain_text)``."""
+    return rf"{mantissa} \times 10^{{{int(exponent)}}}", f"{mantissa} * 10^{int(exponent)}"
+
+
+def build_function_graph_metadata(
+    functions: Sequence[str],
+    *,
+    points: Sequence[tuple[float, float]] = (),
+    x_range: tuple[float, float] = (-10.0, 10.0),
+    y_range: tuple[float, float] = (-10.0, 10.0),
+    show_grid: bool = True,
+    show_points: bool = False,
+) -> dict[str, Any]:
+    """Build standard blank-prompt / keyed-answer graph metadata for graphing topics."""
+    pts = [{"x": float(px), "y": float(py)} for px, py in points]
+    answer_gs = {
+        "x_min": float(x_range[0]),
+        "x_max": float(x_range[1]),
+        "y_min": float(y_range[0]),
+        "y_max": float(y_range[1]),
+        "functions": list(functions),
+        "points": pts if show_points else [],
+        "show_grid": bool(show_grid),
+        "show_points": bool(show_points),
+    }
+    blank_gs = {
+        **answer_gs,
+        "functions": [],
+        "points": [],
+        "show_points": False,
+        "regions": [],
+    }
+    return {
+        "graph_role": "blank",
+        "graph_spec": blank_gs,
+        "answer_graph_spec": answer_gs,
+        "coordinate_plane": {
+            "show_grid": bool(show_grid),
+            "show_points": bool(show_points),
+            "quadrant": "all",
+            "slope": None,
+            "y_intercept": None,
+            "x_intercept": None,
+            "points": [],
+        },
+    }

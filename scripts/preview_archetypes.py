@@ -4,6 +4,7 @@ Usage:
   PYTHONPATH=. python3 scripts/preview_archetypes.py --domain all --audit
   PYTHONPATH=. python3 scripts/preview_archetypes.py --domain number_theory --calibrate
   PYTHONPATH=. python3 scripts/preview_archetypes.py --domain factoring --markdown-report --out /tmp/report.md
+  PYTHONPATH=. python3 scripts/preview_archetypes.py --catalog --domain all --out ARCHETYPE_CATALOG.md
   PYTHONPATH=. python3 scripts/preview_archetypes.py --roadmap
 """
 
@@ -22,9 +23,12 @@ from question_engine.api.handler import QUESTION_TYPES
 from question_engine.archetypes import (
     GLOBAL_ARCHETYPE_REGISTRY,
     audit_domain,
+    build_archetype_inventory,
     generate_for_topic_from_archetypes,
     profile_topic,
     recommend_topic_cutoffs,
+    render_domain_inventory_markdown,
+    render_master_archetype_catalog_markdown,
     summarize_migration_roadmap,
 )
 from scripts.ci_pr_samples import render_latex_for_gfm
@@ -137,6 +141,8 @@ def _build_markdown_report(
     count: int,
     seed: int,
     no_prime: bool,
+    *,
+    include_inventory: bool = True,
 ) -> str:
     lines: list[str] = []
     if not type_ids:
@@ -144,6 +150,10 @@ def _build_markdown_report(
             type_ids.extend(GLOBAL_ARCHETYPE_REGISTRY.all_topics(domain=dom))
     lines.append("## Archetype Engine v2 Report\n")
     lines.append(f"Domains: {', '.join(f'`{d}`' for d in domains)} — {len(type_ids)} topic(s), {count} untruncated draws per region.\n")
+    if include_inventory:
+        inv_entries = build_archetype_inventory(domains=domains)
+        for dom in domains:
+            lines.append(render_domain_inventory_markdown(dom, inv_entries, heading_level=3))
     for tid in type_ids:
         spec = GLOBAL_ARCHETYPE_REGISTRY.get_topic_spec(tid)
         lines.append(f"### `{tid}` (stage=`{spec.learner_stage}`, B=`{spec.prompt_branching_factor}`, cutoffs=`{spec.cutoffs}`)\n")
@@ -205,13 +215,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-prime", action="store_true", help="Disable mod_prime_irreducible opt-out.")
     parser.add_argument("--audit", action="store_true", help="Run full DomainPack audit harness.")
     parser.add_argument("--calibrate", action="store_true", help="Profile S(q;l) and recommend cutoffs.")
+    parser.add_argument("--catalog", action="store_true", help="Render master Archetype Inventory & Difficulty Placement markdown.")
+    parser.add_argument("--no-inventory", action="store_true", help="Omit archetype inventory tables from --markdown-report.")
     parser.add_argument("--markdown-report", action="store_true", help="Render GFM LaTeX PR report.")
-    parser.add_argument("--out", default="", help="Optional output file path for --markdown-report.")
+    parser.add_argument("--out", default="", help="Optional output file path for --markdown-report or --catalog.")
     parser.add_argument("--roadmap", action="store_true", help="Print 615-topic domain migration roadmap.")
     args = parser.parse_args(argv)
 
     if args.roadmap:
         return _run_roadmap()
+    if args.catalog:
+        md = render_master_archetype_catalog_markdown(
+            domains=_resolve_domains(args.domain, default_all=True),
+            all_catalog_type_ids=QUESTION_TYPES.keys(),
+        )
+        if args.out:
+            Path(args.out).write_text(md, encoding="utf-8")
+            print(f"Wrote {args.out} ({len(md)} chars)")
+        else:
+            print(md)
+        return 0
     if args.audit:
         return _run_audit(_resolve_domains(args.domain, default_all=True))
     if args.calibrate:
@@ -222,7 +245,15 @@ def main(argv: list[str] | None = None) -> int:
     domains = _resolve_domains(args.domain, default_all=False)
 
     if args.markdown_report:
-        md = _build_markdown_report(domains, type_ids, regions, args.count, args.seed, args.no_prime)
+        md = _build_markdown_report(
+            domains,
+            type_ids,
+            regions,
+            args.count,
+            args.seed,
+            args.no_prime,
+            include_inventory=not args.no_inventory,
+        )
         if args.out:
             Path(args.out).write_text(md, encoding="utf-8")
             print(f"Wrote {args.out} ({len(md)} chars)")

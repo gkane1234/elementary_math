@@ -18,6 +18,7 @@ from question_engine.archetypes import (
     ChallengeNode,
     TopicSpec,
     audit_domain,
+    build_archetype_inventory,
     classify_topic_domain,
     generate_for_topic_from_archetypes,
     profile_topic,
@@ -197,3 +198,50 @@ def test_preview_cli_modes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -
 
     assert preview_archetypes.main(["--domain", "number_theory", "--audit"]) == 0
     assert "Shift Check [PASS]" in capsys.readouterr().out
+
+
+def test_archetype_inventory_profiles_topic_difficulty_placements(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    entries = build_archetype_inventory(domains=["exponents_and_radicals"])
+    assert len(entries) == 19
+    by_id = {e.archetype_id: e for e in entries}
+    for entry in entries:
+        assert entry.source_refs
+        assert all(
+            ("fs-id" in ref) or ref.startswith("CCSS:") for ref in entry.source_refs
+        ), f"Expected item-level provenance on {entry.archetype_id}: {entry.source_refs}"
+        assert len(entry.topic_placements) >= 1
+
+    exp_entry = by_id["exp_product_quotient_power_laws"]
+    placements = {p.type_id: p for p in exp_entry.topic_placements}
+    early = placements["properties_of_exponents"]
+    late = placements["a2_radical_functions_and_rational_exponents_the_properties_of_exponents"]
+    assert early.active_regions == ("easy", "medium", "hard")
+    assert "too_easy" in late.region_ranges
+    assert "hard" not in late.active_regions
+
+    out_cat = tmp_path / "nt_catalog.md"
+    assert (
+        preview_archetypes.main([
+            "--catalog",
+            "--domain", "number_theory",
+            "--out", str(out_cat),
+        ])
+        == 0
+    )
+    capsys.readouterr()
+    nt_text = out_cat.read_text(encoding="utf-8")
+    assert "Archetype × Topic Difficulty Placement" in nt_text
+    assert "num_gcf_integers" in nt_text
+
+    repo_catalog = Path(__file__).resolve().parents[2] / "ARCHETYPE_CATALOG.md"
+    assert repo_catalog.is_file()
+    cat_text = repo_catalog.read_text(encoding="utf-8")
+    for dom in GLOBAL_ARCHETYPE_REGISTRY.all_domains():
+        assert f"`{dom}`" in cat_text
+    all_archs = GLOBAL_ARCHETYPE_REGISTRY.all_archetypes()
+    assert len(all_archs) == 43
+    for arch in all_archs:
+        assert f"`{arch.archetype_id}`" in cat_text
+

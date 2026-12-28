@@ -10,6 +10,14 @@ from .calibration import (
     profile_topic,
     recommend_topic_cutoffs,
 )
+from .catalog import (
+    ArchetypeInventoryEntry,
+    TopicArchetypePlacement,
+    build_archetype_inventory,
+    profile_archetype_inventory_entry,
+    render_domain_inventory_markdown,
+    render_master_archetype_catalog_markdown,
+)
 from .exponents_and_radicals import (
     EXPONENTS_RADICALS_ARCHETYPES,
     EXPONENTS_RADICALS_DOMAIN_PACK,
@@ -95,6 +103,7 @@ def has_archetypes_for_topic(type_id: str) -> bool:
 __all__ = [
     "ACTIVE_REGIONS",
     "ArchetypeAuditResult",
+    "ArchetypeInventoryEntry",
     "ArchetypeRegistry",
     "ArchetypeScoreProfile",
     "ArchetypeTopicRule",
@@ -133,6 +142,7 @@ __all__ = [
     "STAGE_LABELS",
     "SkillDef",
     "StepTraceBuilder",
+    "TopicArchetypePlacement",
     "TopicRegionAuditResult",
     "TopicScoreProfile",
     "TopicSpec",
@@ -140,6 +150,7 @@ __all__ = [
     "audit_cross_topic_region_shift",
     "audit_domain",
     "audit_topic_regions",
+    "build_archetype_inventory",
     "chunking_discount",
     "classify_topic_domain",
     "generate_for_topic_from_archetypes",
@@ -147,11 +158,14 @@ __all__ = [
     "has_archetypes_for_topic",
     "infer_learner_stage_from_type_id",
     "profile_archetype",
+    "profile_archetype_inventory_entry",
     "profile_topic",
     "recommend_topic_cutoffs",
     "register_exponents_and_radicals_archetypes",
     "register_factoring_archetypes",
     "register_number_theory_archetypes",
+    "render_domain_inventory_markdown",
+    "render_master_archetype_catalog_markdown",
     "resolve_target_region",
     "score_challenge_graph",
     "skills_above_stage",

@@ -154,6 +154,10 @@ export function DifficultyKnobsDebug() {
         <p className="debug-knobs-meta">
           <code>{filePath || "difficulty_knobs.json"}</code>
           {status ? <span className="debug-knobs-status"> — {status}</span> : null}
+          {" · "}
+          <a href="/dev/archetypes" onClick={() => setOpen(false)}>
+            Open Archetype Explorer
+          </a>
         </p>
         <div className="debug-knobs-table-wrap">
           <table className="debug-knobs-table">

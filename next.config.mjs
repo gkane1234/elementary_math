@@ -11,6 +11,8 @@ const nextConfig = {
     return [
       { source: "/api/generate", destination: `${apiBase}/generate` },
       { source: "/api/question-types", destination: `${apiBase}/question-types` },
+      { source: "/api/archetypes/catalog", destination: `${apiBase}/api/archetypes/catalog` },
+      { source: "/api/archetypes/generate", destination: `${apiBase}/api/archetypes/generate` },
     ];
   },
 };

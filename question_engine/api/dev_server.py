@@ -8,6 +8,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import question_engine.types  # noqa: F401
+from question_engine.api.archetypes_handler import (
+    handle_archetype_catalog,
+    handle_archetype_generate,
+)
 from question_engine.api.handler import handle_generate, handle_question_types
 
 
@@ -27,7 +31,12 @@ class DevAPIHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if self.path.rstrip("/").endswith("question-types"):
+        path = self.path.split("?", 1)[0].rstrip("/")
+        if path.endswith("archetypes/catalog"):
+            status, _, body = handle_archetype_catalog()
+            self._send(status, body)
+            return
+        if path.endswith("question-types"):
             status, _, body = handle_question_types()
             self._send(status, body)
             return
@@ -42,7 +51,12 @@ class DevAPIHandler(BaseHTTPRequestHandler):
             self._send(400, json.dumps({"error": "Invalid JSON body"}))
             return
 
-        if self.path.rstrip("/").endswith("generate"):
+        path = self.path.split("?", 1)[0].rstrip("/")
+        if path.endswith("archetypes/generate"):
+            status, _, body = handle_archetype_generate(payload)
+            self._send(status, body)
+            return
+        if path.endswith("generate"):
             status, _, body = handle_generate(payload)
             self._send(status, body)
             return

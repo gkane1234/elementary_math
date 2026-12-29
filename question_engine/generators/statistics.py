@@ -8,6 +8,7 @@ from ..core.models import Question
 from ..frameworks.statistics import (
     BoxPlotBasicsFramework,
     CenterSpreadFramework,
+    CombinationsFramework,
     CompoundIndependentProbabilityFramework,
     CountingPrincipleFramework,
     DotPlotReadFramework,
@@ -33,6 +34,7 @@ _PROBABILITY_SINGLE = SingleEventProbabilityFramework()
 _PROBABILITY_COMPOUND = CompoundIndependentProbabilityFramework()
 _PROBABILITY_MUTUALLY_EXCLUSIVE = MutuallyExclusiveProbabilityFramework()
 _COUNTING_PRINCIPLE = CountingPrincipleFramework()
+_COMBINATIONS = CombinationsFramework()
 _STATISTICAL_MODEL = StatisticalModelFramework()
 
 
@@ -115,27 +117,8 @@ def _stats_permutations(topic: str, settings: dict) -> list[Question]:
     return _make_questions(topic, count, keyed, build)
 
 
-def _stats_combinations(topic: str, settings: dict) -> list[Question]:
-    from ..generators.utils import _make_questions
-    from question_engine.settings.params import apply_counting_continuous_knobs
-    import math
-    import random
-
-    count = int(settings.get("count", 10))
-    keyed = bool(settings.get("include_answer_key", False))
-    local = apply_counting_continuous_knobs(settings)
-    n_min = int(local.get("counting_n_min", 5))
-    n_max = int(local.get("counting_n_max", 12))
-    r_max = int(local.get("counting_r_max", 5))
-
-    def build():
-        n = random.randint(n_min, n_max)
-        r = random.randint(2, min(r_max, n))
-        prompt = rf"\text{{Evaluate }} {{}}_{{{n}}}C_{{{r}}}."
-        answer = str(math.comb(n, r))
-        return prompt, "combination", answer if keyed else None
-
-    return _make_questions(topic, count, keyed, build)
+def stats_combinations(topic: str, settings: dict) -> list[Question]:
+    return _batch(_COMBINATIONS, topic, settings)
 
 
 def _stats_permutations_vs_combinations(topic: str, settings: dict) -> list[Question]:
@@ -186,6 +169,6 @@ GENERATORS: dict[str, Callable[[str, dict], list[Question]]] = {
     "stats_probability_mutually_exclusive": stats_probability_mutually_exclusive,
     "stats_counting_principle": stats_counting_principle,
     "stats_permutations": _stats_permutations,
-    "stats_combinations": _stats_combinations,
+    "stats_combinations": stats_combinations,
     "stats_permutations_vs_combinations": _stats_permutations_vs_combinations,
 }

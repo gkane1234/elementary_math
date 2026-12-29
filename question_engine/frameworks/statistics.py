@@ -2149,3 +2149,657 @@ class MutuallyExclusiveProbabilityFramework(StatisticsFramework):
                     text = f"P(neither mult {a_div} nor {b_div})"
         answer = _format_probability(probability, settings) if include_answer else None
         return prompt, text, answer
+
+
+def _count_noun(count: int, singular: str, plural: str) -> str:
+    return f"{count} {singular if count == 1 else plural}"
+
+
+def _indef_article_word(noun: str, *, capitalize: bool = False) -> str:
+    art = "an" if noun.lstrip()[:1].lower() in "aeiou" else "a"
+    if capitalize:
+        art = art.capitalize()
+    return f"{art} {noun}"
+
+
+def _comb_pair_notation(n: Any, r: Any, style: str) -> tuple[str, str]:
+    """Return (latex, plain_text) for C(n, r) in varied textbook notations."""
+    if style == "binom":
+        return rf"\binom{{{n}}}{{{r}}}", f"C({n}, {r})"
+    if style == "func":
+        return f"C({n}, {r})", f"C({n}, {r})"
+    n_str = str(n)
+    txt_n = f"({n_str})" if any(ch in n_str for ch in (" ", "+", "-")) else n_str
+    return rf"{{}}_{{{n}}}C_{{{r}}}", f"{txt_n}C{r}"
+
+
+def _build_combination_forms(course: str = "general") -> tuple[Any, ...]:
+    from .form_selector import FormSpec
+
+    if course == "geo":
+        skills, b_tags, s_tags = frozenset({"geo_counting"}), frozenset({"word_problem", "geometry"}), frozenset({"word_problem", "geometry", "multi_constraint"})
+    elif course == "a2":
+        skills, b_tags, s_tags = frozenset({"a2_algebra_comb"}), frozenset({"symbolic", "algebra2"}), frozenset({"symbolic", "algebra2", "identity"})
+    else:
+        skills, b_tags, s_tags = frozenset({"geo_counting", "a2_algebra_comb"}), frozenset({"course_bridge"}), frozenset({"course_synthesis"})
+
+    return (
+        FormSpec("comb_symbolic_eval", d_cost=1.2, d_spread=5.5, d_min=0.0, d_max=8.0, base_weight=0.94, tags=frozenset({"symbolic", "direct"})),
+        FormSpec("comb_single_pool_select", d_cost=4.0, d_spread=5.0, d_min=0.0, d_max=9.5, base_weight=0.67, tags=frozenset({"word_problem", "single_group"})),
+        FormSpec("comb_multi_term_or_product", d_cost=9.0, d_spread=8.5, d_min=3.0, d_max=18.5, base_weight=0.77, tags=frozenset({"word_problem", "product_rule"})),
+        FormSpec("comb_constrained_selection", d_cost=11.5, d_spread=9.5, d_min=3.5, d_max=21.0, base_weight=0.78, tags=frozenset({"word_problem", "constraint"})),
+        FormSpec("comb_course_bridge", d_cost=12.5, d_spread=10.5, d_min=4.0, d_max=22.0, base_weight=0.80, skill_relation="recent_coreq", required_skills=skills, tags=b_tags),
+        FormSpec("comb_casework_or_complement", d_cost=17.5, d_spread=9.5, d_min=8.0, d_max=27.5, base_weight=0.86, tags=frozenset({"word_problem", "casework", "complement"})),
+        FormSpec("comb_partition_groups", d_cost=21.5, d_spread=7.0, d_min=11.5, d_max=None, base_weight=0.80, tags=frozenset({"word_problem", "partition"})),
+        FormSpec("comb_high_d_multi_constraint", d_cost=25.5, d_spread=5.0, d_min=16.5, d_max=None, base_weight=0.84, tags=frozenset({"word_problem", "multi_constraint"})),
+        FormSpec("comb_high_d_course_synthesis", d_cost=32.0, d_spread=12.0, d_min=15.5, d_max=None, base_weight=1.22, skill_relation="recent_coreq", required_skills=skills, tags=s_tags),
+    )
+
+
+_COMBINATION_FORMS = _build_combination_forms()
+_COMBINATION_FORMS_BY_COURSE = {c: _build_combination_forms(c) for c in ("geo", "a2")}
+_COMBINATION_FORMS_BY_COURSE["general"] = _COMBINATION_FORMS
+_POLYGON_NAMES: dict[int, str] = {6: "hexagon", 7: "heptagon", 8: "octagon", 9: "nonagon", 10: "decagon", 12: "dodecagon"}
+_COMB_EVAL_STEMS: tuple[str, ...] = ("Find the exact value of", "Compute the exact value of", "Determine the exact value of")
+
+
+def _pick_batch_mode(modes: Sequence[str], rng: random.Random, settings: dict, key: str) -> str:
+    used = settings.get("_batch_used_contexts")
+    if isinstance(used, dict):
+        seen = used.setdefault(key, set())
+        pick = rng.choice([m for m in modes if m not in seen] or list(modes))
+        seen.add(pick)
+        return pick
+    return rng.choice(modes)
+
+
+class CombinationsFramework(StatisticsFramework):
+    """Compositional 9-FormSpec combinations engine with course-gated bridges."""
+
+    def build_metadata(self, settings: dict) -> dict[str, Any]:
+        return {}
+
+    def build_question_metadata(self, settings: dict, *, prompt_latex: str, prompt_text: str, answer: str | None) -> dict[str, Any]:
+        meta = settings.pop("_last_item_meta", None)
+        return dict(meta) if isinstance(meta, dict) else {}
+
+    def _build_form(
+        self, form_id: str, *, d: float, core_d: float, material_d: float, course: str, rng: random.Random, settings: dict,
+    ) -> tuple[str, str, int, str, str]:
+        from ..word_problems.contexts import (
+            NAMED_SELECTION_CONTEXTS, PARTITION_CONTEXTS, QUALITY_BATCH_CONTEXTS,
+            SINGLE_GROUP_SELECTION_CONTEXTS, THREE_GROUP_CONTEXTS, TWO_GROUP_CONTEXTS, pick_context,
+        )
+
+        m = max(0.0, float(material_d))
+        n_lo = min(8, 4 + int(m / 2.8))
+        n_hi = min(14, max(n_lo + 3, 7 + int(m * 0.85)))
+
+        if form_id == "comb_symbolic_eval":
+            style = _pick_batch_mode(["c_sub", "binom", "func"], rng, settings, "comb_sym_style")
+            stem = rng.choice(_COMB_EVAL_STEMS)
+            mode = _pick_batch_mode(["symmetry", "direct"] if d >= 1.5 else ["direct"], rng, settings, "comb_sym_mode")
+            used_pairs = settings.get("_batch_used_contexts", {}).setdefault("comb_sym_pairs", set()) if isinstance(settings.get("_batch_used_contexts"), dict) else None
+            for _ in range(12):
+                if mode == "symmetry":
+                    n = rng.randint(max(5, n_lo), min(12, max(8, n_hi + 1)))
+                    r, sub = n - rng.randint(1, min(3, (n - 1) // 2)), f"symmetry_{style}"
+                elif d < 2.2:
+                    n = rng.randint(5, 9)
+                    r, sub = max(1, min(n, rng.choice([1, 2, n - 1, n] if d < 1.0 else [1, 2, 3, n - 1]))), f"direct_{style}"
+                else:
+                    n = rng.randint(max(5, n_lo), min(14, max(10, n_hi + 1)))
+                    r, sub = rng.randint(2, min(4, n - 2)), f"direct_{style}"
+                key = (n, min(r, n - r))
+                if used_pairs is None or key not in used_pairs:
+                    if used_pairs is not None:
+                        used_pairs.add(key)
+                    break
+            tx, pt = _comb_pair_notation(n, r, style)
+            return rf"\text{{{stem} }} {tx}.", f"{stem} {pt}.", math.comb(n, r), sub, sub
+
+        if form_id == "comb_single_pool_select":
+            branch = _pick_batch_mode(["single_pool", "single_pool", "pair_counting"], rng, settings, "comb_single_branch")
+            if branch == "single_pool":
+                ctx = pick_context(SINGLE_GROUP_SELECTION_CONTEXTS, rng, settings=settings, pool_key="comb_single")
+                n = rng.randint(5, 9) if d <= 2.5 else rng.randint(max(6, n_lo + 1), min(14, max(9, n_hi)))
+                r = rng.randint(2, min(3, n - 1)) if d <= 2.5 else rng.randint(2, min(4, n - 1))
+                pd = ctx.pool_phrase.format(n=n)
+                s = rng.choice((
+                    f"{ctx.actor} is choosing {r} {ctx.item_plural} from {pd}. How many different {ctx.selection_noun} are possible?",
+                    f"{ctx.actor} needs to {ctx.verb} {r} {ctx.item_plural} from {pd}. How many different groups of {r} {ctx.item_plural} can be formed?",
+                    f"From {pd}, how many different subsets of {r} {ctx.item_plural} can {ctx.actor[0].lower() + ctx.actor[1:]} {ctx.verb}?",
+                ))
+                return rf"\text{{{s}}}", s, math.comb(n, r), "single_pool", ctx.context_id
+            n = rng.randint(5, 9) if d <= 2.5 else rng.randint(max(6, n_lo + 1), min(18, max(10, n_hi + 3)))
+            pair_sub = _pick_batch_mode(["handshakes", "tournament", "network", "flavors", "duets", "routes"], rng, settings, "comb_pair_ctx")
+            pair_map = {
+                "handshakes": f"At a conference of {n} delegates, each delegate shakes hands exactly once with every other delegate. How many handshakes take place in all?",
+                "tournament": f"In a round-robin chess league with {n} players, every player plays each other player exactly once. How many matches are played?",
+                "network": f"A lab connects {n} computers so that every pair of computers has one direct cable between them. How many cables are required?",
+                "flavors": f"An ice cream shop offers {n} distinct toppings. How many different two-topping pairs can a customer select?",
+                "duets": f"A choir has {n} singers. How many different two-singer duets can be formed?",
+                "routes": f"A regional transit map links {n} towns so that every pair of towns shares one direct shuttle route. How many shuttle routes are there?",
+            }
+            s = pair_map[pair_sub]
+            return rf"\text{{{s}}}", s, math.comb(n, 2), "pair_counting", f"pair_{pair_sub}"
+
+        if form_id == "comb_multi_term_or_product":
+            pool = ["arith_combo", "two_group", "cards_subset"] + (["three_group"] if d >= 9.0 else [])
+            branch = _pick_batch_mode(pool, rng, settings, "comb_multi_branch")
+            if branch == "arith_combo":
+                style = _pick_batch_mode(["c_sub", "binom", "func"], rng, settings, "comb_arith_style")
+                op = _pick_batch_mode(["prod", "sum", "diff", "quot"], rng, settings, "comb_arith_op")
+                stem = rng.choice(_COMB_EVAL_STEMS)
+                arith_hi, r_cap = min(11, max(7, n_hi - 1)), (3 if m < 2.5 else 4)
+                if op == "quot":
+                    r = rng.randint(2, 3 if m < 3.0 else 4)
+                    mult = rng.randint(2, 3 if (m < 3.0 or r >= 4) else 4)
+                    n = mult * r + r - 1
+                    t1, p1 = _comb_pair_notation(n, r, style)
+                    t2, p2 = _comb_pair_notation(n, r - 1, style)
+                    return rf"\text{{{stem} }} \frac{{{t1}}}{{{t2}}}.", f"{stem} {p1} / {p2}.", mult, "arith_combo", f"arith_quot_{style}"
+                if op == "diff":
+                    n1 = rng.randint(7, arith_hi)
+                    r1 = rng.randint(3, min(r_cap, n1 - 1))
+                    n2, r2 = rng.randint(5, n1 - 1), rng.randint(2, min(3, n1 - 2))
+                    while math.comb(n1, r1) <= math.comb(n2, r2):
+                        n1 += 1
+                    ans, l_op, t_op = math.comb(n1, r1) - math.comb(n2, r2), "-", "-"
+                else:
+                    lo = 4 if op == "prod" else 5
+                    hi = min(8, arith_hi) if op == "prod" else arith_hi
+                    n1, n2 = rng.randint(lo, hi), rng.randint(lo, hi)
+                    cap = min(3, n1 - 1) if op == "prod" else min(r_cap, n1 - 1)
+                    r1, r2 = rng.randint(2, cap), rng.randint(2, min(3 if op == "prod" else r_cap, n2 - 1))
+                    ans = math.comb(n1, r1) * math.comb(n2, r2) if op == "prod" else math.comb(n1, r1) + math.comb(n2, r2)
+                    l_op, t_op = (r"\cdot", "*") if op == "prod" else ("+", "+")
+                t1, p1 = _comb_pair_notation(n1, r1, style)
+                t2, p2 = _comb_pair_notation(n2, r2, style)
+                return rf"\text{{{stem} }} {t1} {l_op} {t2}.", f"{stem} {p1} {t_op} {p2}.", ans, "arith_combo", f"arith_{op}_{style}"
+            if branch == "two_group":
+                ctx = pick_context(TWO_GROUP_CONTEXTS, rng, settings=settings, pool_key="comb_two_group")
+                n1, n2 = rng.randint(max(5, n_lo), min(11, max(8, n_hi))), rng.randint(max(4, n_lo), min(10, max(7, n_hi)))
+                r1, r2 = rng.randint(2, min(4, n1 - 1)), rng.randint(1, min(3, n2 - 1))
+                pa, pb = _count_noun(r1, ctx.a_singular, ctx.a_plural), _count_noun(r2, ctx.b_singular, ctx.b_plural)
+                s = (
+                    f"A {ctx.group_noun} of {r1 + r2} is {ctx.verb_choose} from {n1} {ctx.a_plural} and {n2} {ctx.b_plural}. How many {ctx.group_noun}s consist of {pa} and {pb}?"
+                    if rng.choice([True, False]) else
+                    f"From {n1} {ctx.a_plural} and {n2} {ctx.b_plural}, how many ways can a {ctx.group_noun} be formed by selecting {pa} and {pb}?"
+                )
+                return rf"\text{{{s}}}", s, math.comb(n1, r1) * math.comb(n2, r2), "two_group_product", ctx.context_id
+            if branch == "three_group":
+                ctx3 = pick_context(THREE_GROUP_CONTEXTS, rng, settings=settings, pool_key="comb_three_group")
+                n1, n2, n3 = rng.randint(4, 8), rng.randint(4, 8), rng.randint(4, 8)
+                r1, r2, r3 = rng.randint(2, min(3, n1 - 1)), rng.randint(2, min(3, n2 - 1)), rng.randint(1, min(3, n3 - 1))
+                s = (
+                    f"A {ctx3.group_noun} is {ctx3.verb_choose} from {n1} {ctx3.a_plural}, {n2} {ctx3.b_plural}, and {n3} {ctx3.c_plural}. "
+                    f"How many ways can it be formed with {_count_noun(r1, ctx3.a_singular, ctx3.a_plural)}, "
+                    f"{_count_noun(r2, ctx3.b_singular, ctx3.b_plural)}, and {_count_noun(r3, ctx3.c_singular, ctx3.c_plural)}?"
+                )
+                return rf"\text{{{s}}}", s, math.comb(n1, r1) * math.comb(n2, r2) * math.comb(n3, r3), "three_group_product", ctx3.context_id
+            card_sub = _pick_batch_mode(["suit_split", "rank_and_rest", "same_suit", "face_and_nonface"], rng, settings, "comb_cards_prod")
+            if card_sub == "suit_split":
+                (_, s1_pl), (_, s2_pl) = rng.sample(_CARD_SUITS, 2)
+                r1, r2 = rng.choice([(2, 2), (1, 3), (3, 1), (1, 2), (2, 1)])
+                s, ans = f"How many {r1 + r2}-card hands from a standard 52-card deck contain exactly {_count_noun(r1, s1_pl[:-1], s1_pl)} and {_count_noun(r2, s2_pl[:-1], s2_pl)}?", math.comb(13, r1) * math.comb(13, r2)
+            elif card_sub == "rank_and_rest":
+                rk_sing, rk_pl = rng.choice(_CARD_RANKS)
+                rk_b, k, r_tot = rk_sing.split()[-1], rng.randint(1, 2), rng.choice([3, 4])
+                s, ans = f"How many {r_tot}-card hands from a standard 52-card deck contain exactly {_count_noun(k, rk_b, rk_pl)} and {_count_noun(r_tot - k, f'non-{rk_b}', f'non-{rk_b}s')}?", math.comb(4, k) * math.comb(48, r_tot - k)
+            elif card_sub == "same_suit":
+                r_tot = rng.choice([3, 4])
+                if rng.choice([True, False]):
+                    s, ans = f"How many {r_tot}-card hands from a standard 52-card deck consist entirely of cards from the same suit?", 4 * math.comb(13, r_tot)
+                else:
+                    _, s_pl = rng.choice(_CARD_SUITS)
+                    s, ans = f"How many {r_tot}-card hands from a standard 52-card deck consist entirely of {s_pl}?", math.comb(13, r_tot)
+            else:
+                k, r_tot = rng.randint(1, 2), rng.choice([3, 4])
+                s, ans = f"How many {r_tot}-card hands from a standard 52-card deck contain exactly {_count_noun(k, 'face card', 'face cards')} and {_count_noun(r_tot - k, 'non-face card', 'non-face cards')}?", math.comb(12, k) * math.comb(40, r_tot - k)
+            return rf"\text{{{s}}}", s, ans, "cards_product", f"cards_{card_sub}"
+
+        if form_id == "comb_constrained_selection":
+            ctx_n = pick_context(NAMED_SELECTION_CONTEXTS, rng, settings=settings, pool_key="comb_named")
+            names = list(ctx_n.names)
+            rng.shuffle(names)
+            p1, p2, p3 = names[0], names[1], names[2]
+            mode = _pick_batch_mode(["include", "exclude", "both", "neither", "inc_exc", "never_together"], rng, settings, "comb_const_mode")
+            if mode in ("include", "exclude", "inc_exc", "never_together") and rng.random() < 0.35:
+                ctx_g = pick_context(TWO_GROUP_CONTEXTS, rng, settings=settings, pool_key="comb_two_group")
+                n1, n2 = rng.randint(6, 9), rng.randint(4, 8)
+                r1 = rng.randint(3 if mode == "never_together" else 2, min(4, n1 - 3))
+                r2 = rng.randint(1, min(3, n2 - 1))
+                named_list = p1 if mode in ("include", "exclude") else f"{p1} and {p2}"
+                hdr = f"{_indef_article_word(ctx_g.group_noun, capitalize=True)} consisting of {_count_noun(r1, ctx_g.a_singular, ctx_g.a_plural)} and {_count_noun(r2, ctx_g.b_singular, ctx_g.b_plural)} is {ctx_g.verb_choose} from {n1} {ctx_g.a_plural} (including {named_list}) and {n2} {ctx_g.b_plural}."
+                if mode == "include":
+                    s, ans = f"{hdr} How many {ctx_g.group_noun}s include {p1}?", math.comb(n1 - 1, r1 - 1) * math.comb(n2, r2)
+                elif mode == "exclude":
+                    s, ans = f"{hdr} How many {ctx_g.group_noun}s exclude {p1}?", math.comb(n1 - 1, r1) * math.comb(n2, r2)
+                elif mode == "inc_exc":
+                    s, ans = f"{hdr} How many {ctx_g.group_noun}s include {p1} and exclude {p2}?", math.comb(n1 - 2, r1 - 1) * math.comb(n2, r2)
+                else:
+                    s, ans = f"{hdr} If {p1} and {p2} will not serve together, how many {ctx_g.group_noun}s are possible?", (math.comb(n1, r1) - math.comb(n1 - 2, r1 - 2)) * math.comb(n2, r2)
+                return rf"\text{{{s}}}", s, ans, f"constrained_two_group_{mode}", f"{ctx_g.context_id}+{ctx_n.context_id}"
+            n = rng.randint(max(8, n_lo + 2), min(14, max(11, n_hi + 2)))
+            r = rng.randint(3, min(5, n - 4))
+            g_cap, g_lo = _indef_article_word(ctx_n.group_noun, capitalize=True), _indef_article_word(ctx_n.group_noun)
+            if mode == "include":
+                s, ans = f"From {n} {ctx_n.member_plural} (including {p1}), {g_lo} of {r} is {ctx_n.verb_choose}. How many {ctx_n.group_noun}s include {p1}?", math.comb(n - 1, r - 1)
+            elif mode == "exclude":
+                s, ans = f"From {n} {ctx_n.member_plural} (including {p1}), {g_lo} of {r} is {ctx_n.verb_choose}. How many {ctx_n.group_noun}s exclude {p1}?", math.comb(n - 1, r)
+            elif mode == "both":
+                s, ans = f"{g_cap} of {r} is {ctx_n.verb_choose} from {n} {ctx_n.member_plural} (including {p1} and {p2}). How many {ctx_n.group_noun}s include both {p1} and {p2}?", math.comb(n - 2, r - 2)
+            elif mode == "neither":
+                s, ans = f"{g_cap} of {r} is {ctx_n.verb_choose} from {n} {ctx_n.member_plural} (including {p1} and {p2}). How many {ctx_n.group_noun}s contain neither {p1} nor {p2}?", math.comb(n - 2, r)
+            elif mode == "inc_exc":
+                if rng.choice([True, False]) and n - 3 >= r + 1:
+                    s, ans = f"{g_cap} of {r} is {ctx_n.verb_choose} from {n} {ctx_n.member_plural} (including {p1}, {p2}, and {p3}). How many {ctx_n.group_noun}s include both {p1} and {p2} and exclude {p3}?", math.comb(n - 3, r - 2)
+                else:
+                    s, ans = f"From {n} {ctx_n.member_plural} (including {p1} and {p2}), {g_lo} of {r} is {ctx_n.verb_choose}. How many {ctx_n.group_noun}s include {p1} and exclude {p2}?", math.comb(n - 2, r - 1)
+            else:
+                s, ans = f"{g_cap} of {r} is {ctx_n.verb_choose} from {n} {ctx_n.member_plural} (including {p1} and {p2}). If {p1} and {p2} cannot both be on the {ctx_n.group_noun}, how many different {ctx_n.group_noun}s are possible?", math.comb(n, r) - math.comb(n - 2, r - 2)
+            return rf"\text{{{s}}}", s, ans, f"constrained_{mode}", ctx_n.context_id
+
+        if form_id == "comb_course_bridge":
+            if course == "geo":
+                sub = _pick_batch_mode(["collinear", "parallel"] if d > 13.0 else ["polygon_circle", "collinear", "parallel"], rng, settings, "comb_geo_bridge")
+                if sub == "polygon_circle":
+                    g_sub = _pick_batch_mode(["diagonals", "circle_chords", "circle_triangles", "circle_quads", "chord_intersections"], rng, settings, "comb_geo_poly_sub")
+                    if g_sub == "diagonals":
+                        n = rng.randint(7, 26)
+                        poly = _POLYGON_NAMES.get(n)
+                        s = f"How many diagonals does a {f'convex {poly} ({n} sides)' if poly else f'convex {n}-gon'} have?"
+                        return rf"\text{{{s}}}", s, math.comb(n, 2) - n, "comb_geo_polygon_circle", "geo_diagonals"
+                    if g_sub == "circle_chords":
+                        n = rng.randint(7, 22)
+                        s = f"There are {n} distinct points marked on a circle. How many line-segment chords connect pairs of these points?"
+                        return rf"\text{{{s}}}", s, math.comb(n, 2), "comb_geo_polygon_circle", "geo_circle_chords"
+                    if g_sub == "circle_triangles":
+                        n = rng.randint(6, 16)
+                        s = f"There are {n} distinct points marked on a circle. How many different triangles can be formed using three of these points as vertices?"
+                        return rf"\text{{{s}}}", s, math.comb(n, 3), "comb_geo_polygon_circle", "geo_circle_triangles"
+                    if g_sub == "circle_quads":
+                        n = rng.randint(6, 16)
+                        s = f"There are {n} distinct points marked on a circle. How many different convex quadrilaterals can be formed with vertices among these points?"
+                        return rf"\text{{{s}}}", s, math.comb(n, 4), "comb_geo_polygon_circle", "geo_circle_quads"
+                    n = rng.randint(6, 15)
+                    s = f"There are {n} points marked on a circle, and every pair is joined by a chord with no three chords concurrent inside the circle. How many interior intersection points do the chords form?"
+                    return rf"\text{{{s}}}", s, math.comb(n, 4), "comb_geo_polygon_circle", "geo_chord_intersections"
+                if sub == "collinear":
+                    k = rng.randint(3, 6)
+                    n = rng.randint(max(8, k + 4), 16)
+                    if _pick_batch_mode(["triangles", "lines"], rng, settings, "comb_geo_col_kind") == "triangles":
+                        s = f"There are {n} points in a plane, of which {k} are collinear and no other three are collinear. How many different triangles can be formed using three of these points as vertices?"
+                        return rf"\text{{{s}}}", s, math.comb(n, 3) - math.comb(k, 3), "comb_geo_collinear", "geo_collinear_triangles"
+                    s = f"There are {n} points in a plane, of which {k} lie on the same line and no other three are collinear. How many distinct lines are determined by pairs of these points?"
+                    return rf"\text{{{s}}}", s, math.comb(n, 2) - math.comb(k, 2) + 1, "comb_geo_collinear", "geo_collinear_lines"
+                if _pick_batch_mode(["grid", "two_lines"], rng, settings, "comb_geo_par_kind") == "grid":
+                    ml, nl = rng.randint(4, 10), rng.randint(4, 10)
+                    s = rng.choice((
+                        f"A family of {ml} parallel lines is intersected by another family of {nl} parallel lines not parallel to the first. How many parallelograms are formed?",
+                        f"A grid is formed by {ml} parallel horizontal lines intersected by {nl} parallel slanted lines. How many parallelograms are formed?",
+                        f"In a plane, {ml} parallel lines in one direction cross {nl} parallel lines in another direction. How many parallelograms are formed?",
+                    ))
+                    return rf"\text{{{s}}}", s, math.comb(ml, 2) * math.comb(nl, 2), "comb_geo_parallel", "geo_parallel_grid"
+                a, b = rng.randint(4, 10), rng.randint(4, 10)
+                s = rng.choice((
+                    f"Two parallel lines have {a} marked points on the first line and {b} marked points on the second line. How many triangles can be formed with vertices at three of these points?",
+                    f"On two parallel horizontal lines, {a} distinct points lie on the upper line and {b} distinct points lie on the lower line. How many triangles can be formed using three of these points as vertices?",
+                    f"Parallel line m has {a} marked points and parallel line n has {b} marked points. How many triangles can be formed with three of these points as vertices?",
+                ))
+                return rf"\text{{{s}}}", s, math.comb(a + b, 3) - math.comb(a, 3) - math.comb(b, 3), "comb_geo_parallel", "geo_two_parallel_lines"
+
+            sub = _pick_batch_mode(["quad_inverse", "ratio_chain"] if d >= 13.0 else ["symmetry_chain", "quad_inverse", "ratio_chain"], rng, settings, "comb_a2_bridge")
+            style = _pick_batch_mode(["c_sub", "binom", "func"], rng, settings, "comb_a2_style")
+            if sub == "symmetry_chain":
+                a = rng.randint(2, 5)
+                b = rng.randint(a + 1, 8)
+                n = a + b
+                c = rng.choice([v for v in range(2, min(6, n)) if v not in (a, b)])
+                t1, p1 = _comb_pair_notation("n", a, style)
+                t2, p2 = _comb_pair_notation("n", b, style)
+                t3, p3 = _comb_pair_notation("n", c, style)
+                return rf"\text{{If }} {t1} = {t2} \text{{ for an integer }} n \ge {b}\text{{, find }} {t3}.", f"If {p1} = {p2} for an integer n >= {b}, find {p3}.", math.comb(n, c), "comb_a2_symmetry_chain", f"a2_sym_{style}"
+            if sub == "quad_inverse":
+                n, r = rng.randint(6, 16), rng.choice([3, 4, 5])
+                k = math.comb(n, 2)
+                q_ctx = _pick_batch_mode(["symbolic", "tournament", "handshakes", "cables", "gifts"], rng, settings, "comb_a2_quad_ctx")
+                if q_ctx == "symbolic":
+                    t_eq, p_eq = _comb_pair_notation("n", 2, style)
+                    t_ask, p_ask = _comb_pair_notation("n", r, style)
+                    return rf"\text{{If }} {t_eq} = {k} \text{{ for an integer }} n \ge 2\text{{, find }} {t_ask}.", f"If {p_eq} = {k} for an integer n >= 2, find {p_ask}.", math.comb(n, r), "comb_a2_quad_inverse", f"a2_quad_{style}"
+                quad_map = {
+                    "tournament": f"In a round-robin tournament, every pair of teams plays one match, for a total of {k} matches. How many different {r}-team groups can be chosen from the teams in the tournament?",
+                    "handshakes": f"At a summit, every pair of delegates shakes hands once, for a total of {k} handshakes. How many different {r}-delegate subcommittees can be formed?",
+                    "cables": f"In a computer lab, every pair of workstations is linked by one direct cable, using {k} cables in total. How many different {r}-workstation test clusters can be chosen?",
+                    "gifts": f"In a club, every pair of members exchanges one greeting card, for a total of {k} exchanges. How many different {r}-member planning committees can be selected?",
+                }
+                s = quad_map[q_ctx]
+                return rf"\text{{{s}}}", s, math.comb(n, r), "comb_a2_quad_inverse", f"a2_quad_{q_ctx}"
+            rk = _pick_batch_mode(["3_2", "4_3", "shifted_2_1"] + (["2_1"] if d < 12.0 else []), rng, settings, "comb_a2_ratio_kind")
+            if rk == "shifted_2_1":
+                mult = rng.randint(3, 8)
+                n = 2 * mult - 1
+                r_ask = rng.choice([v for v in (2, 3, 4) if v <= n - 1])
+                t_hi, p_hi = _comb_pair_notation("n + 1", 2, style)
+                t_lo, p_lo = _comb_pair_notation("n", 1, style)
+                t_ask, p_ask = _comb_pair_notation("n", r_ask, style)
+                return rf"\text{{If }} \frac{{{t_hi}}}{{{t_lo}}} = {mult} \text{{ for an integer }} n \ge 2\text{{, find }} {t_ask}.", f"If {p_hi} / {p_lo} = {mult} for an integer n >= 2, find {p_ask}.", math.comb(n, r_ask), "comb_a2_ratio_chain", f"a2_ratio_shift_{style}"
+            hi = 2 if rk == "2_1" else (3 if rk == "3_2" else 4)
+            mult = rng.randint(3, 8) if hi == 2 else (rng.randint(2, 6) if hi == 3 else rng.randint(2, 4))
+            n = hi * mult + (hi - 1)
+            r_ask = rng.choice([2, 3, 4, 5])
+            t_hi, p_hi = _comb_pair_notation("n", hi, style)
+            t_lo, p_lo = _comb_pair_notation("n", hi - 1, style)
+            t_ask, p_ask = _comb_pair_notation("n", r_ask, style)
+            return rf"\text{{If }} {t_hi} = {mult} \cdot {t_lo} \text{{ for an integer }} n \ge {hi}\text{{, find }} {t_ask}.", f"If {p_hi} = {mult} * {p_lo} for an integer n >= {hi}, find {p_ask}.", math.comb(n, r_ask), "comb_a2_ratio_chain", f"a2_ratio_{hi}_{style}"
+
+        if form_id == "comb_casework_or_complement":
+            pool_cc = ["case_two", "comp_groups", "comp_cards"] if d >= 20.0 else ["case_two", "case_quality", "comp_groups", "comp_cards"]
+            branch = _pick_batch_mode(pool_cc, rng, settings, "comb_case_comp")
+            if branch == "case_two":
+                ctx = pick_context(TWO_GROUP_CONTEXTS, rng, settings=settings, pool_key="comb_two_group")
+                r = rng.choice([5, 6]) if d >= 20.0 else rng.choice([4, 5])
+                n2 = rng.randint(r, 8)
+                if rng.choice([True, False]):
+                    k = max(2, r - 2 if (core_d >= 11.0 or d >= 20.0) else r - 1)
+                    n1 = rng.randint(max(5, k + 2), 9)
+                    s = f"A {ctx.group_noun} of {r} is {ctx.verb_choose} from {n1} {ctx.a_plural} and {n2} {ctx.b_plural}. How many {ctx.group_noun}s include at least {k} {ctx.a_plural}?"
+                    ans = sum(math.comb(n1, j) * math.comb(n2, r - j) for j in range(k, min(r, n1) + 1) if 0 <= r - j <= n2)
+                else:
+                    k = 2 if (core_d >= 11.0 and r >= 4) else 1
+                    n1 = rng.randint(max(5, k + 1), 8)
+                    s = f"A {ctx.group_noun} of {r} is {ctx.verb_choose} from {n1} {ctx.a_plural} and {n2} {ctx.b_plural}. How many {ctx.group_noun}s include at most {_count_noun(k, ctx.a_singular, ctx.a_plural)}?"
+                    ans = sum(math.comb(n1, j) * math.comb(n2, r - j) for j in range(0, min(k, n1) + 1) if 0 <= r - j <= n2)
+                return rf"\text{{{s}}}", s, ans, "casework_sum", ctx.context_id
+            if branch == "case_quality":
+                ctx_q = pick_context(QUALITY_BATCH_CONTEXTS, rng, settings=settings, pool_key="quality_batch")
+                r = rng.choice([3, 4])
+                good, bad = rng.randint(max(6, r + 1), 10), rng.randint(3, 5)
+                k_bad = 1 if r == 3 else rng.choice([1, 2])
+                s = f"{ctx_q.container_article} contains {good} {ctx_q.good_adj} {ctx_q.item_plural} and {bad} {ctx_q.bad_adj} {ctx_q.item_plural}. How many ways can {r} {ctx_q.item_plural} be {ctx_q.verb_select} so that at most {_count_noun(k_bad, ctx_q.item_singular, ctx_q.item_plural)} {'is' if k_bad == 1 else 'are'} {ctx_q.bad_adj}?"
+                ans = sum(math.comb(bad, j) * math.comb(good, r - j) for j in range(0, min(k_bad, bad) + 1) if 0 <= r - j <= good)
+                return rf"\text{{{s}}}", s, ans, "casework_sum", ctx_q.context_id
+            if branch == "comp_groups":
+                c_sub = _pick_batch_mode(["three_group_diff", "quality_bad1"] if d >= 20.0 else ["two_group_both", "three_group_diff", "quality_bad1"], rng, settings, "comb_comp_sub")
+                if c_sub == "two_group_both":
+                    ctx = pick_context(TWO_GROUP_CONTEXTS, rng, settings=settings, pool_key="comb_two_group")
+                    n1, n2 = rng.randint(5, 9), rng.randint(5, 9)
+                    r = rng.randint(3, min(5, n1, n2))
+                    s = f"A {ctx.group_noun} of {r} is {ctx.verb_choose} from {n1} {ctx.a_plural} and {n2} {ctx.b_plural}. How many {ctx.group_noun}s include at least 1 {ctx.a_singular} and at least 1 {ctx.b_singular}?"
+                    return rf"\text{{{s}}}", s, math.comb(n1 + n2, r) - math.comb(n1, r) - math.comb(n2, r), "complement_counting", ctx.context_id
+                if c_sub == "three_group_diff":
+                    ctx3 = pick_context(THREE_GROUP_CONTEXTS, rng, settings=settings, pool_key="comb_three_group")
+                    r = rng.choice([4, 5]) if d >= 20.0 else rng.choice([3, 4])
+                    n1, n2, n3 = rng.randint(r, 7), rng.randint(r, 7), rng.randint(r, 7)
+                    s = f"A {ctx3.group_noun} of {r} is {ctx3.verb_choose} from {n1} {ctx3.a_plural}, {n2} {ctx3.b_plural}, and {n3} {ctx3.c_plural}. How many {ctx3.group_noun}s include at least two different types (not all {ctx3.a_plural}, all {ctx3.b_plural}, or all {ctx3.c_plural})?"
+                    return rf"\text{{{s}}}", s, math.comb(n1 + n2 + n3, r) - math.comb(n1, r) - math.comb(n2, r) - math.comb(n3, r), "complement_counting", ctx3.context_id
+                ctx_q = pick_context(QUALITY_BATCH_CONTEXTS, rng, settings=settings, pool_key="quality_batch")
+                good, bad, r = rng.randint(7, 10), rng.randint(3, 6), rng.choice([4, 5, 6] if d >= 20.0 else [4, 5])
+                s = f"{ctx_q.container_article} contains {good} {ctx_q.good_adj} {ctx_q.item_plural} and {bad} {ctx_q.bad_adj} {ctx_q.item_plural}. How many ways can {r} {ctx_q.item_plural} be {ctx_q.verb_select} so that at least 1 {ctx_q.item_singular} is {ctx_q.bad_adj}?"
+                return rf"\text{{{s}}}", s, math.comb(good + bad, r) - math.comb(good, r), "complement_counting", ctx_q.context_id
+            r_tot = rng.choice([4, 5, 6])
+            comp_cats = (
+                ("face card", "face cards", 12),
+                ("heart", "hearts", 13),
+                ("spade", "spades", 13),
+                ("diamond", "diamonds", 13),
+                ("club", "clubs", 13),
+                ("ace", "aces", 4),
+                ("king", "kings", 4),
+                ("queen", "queens", 4),
+                ("jack", "jacks", 4),
+                ("honor card (10, J, Q, K, or A)", "honor cards (10, J, Q, K, or A)", 20),
+            )
+            c_mode = _pick_batch_mode(["at_most_1", "at_least_2"] if d >= 20.0 else ["at_least_1", "at_most_1", "at_least_2"], rng, settings, "comb_cards_comp_mode")
+            cat_idx = int(_pick_batch_mode([str(i) for i in range(len(comp_cats))], rng, settings, "comb_cards_comp_cat"))
+            c_sing, c_pl, c_sz = comp_cats[cat_idx]
+            if c_mode == "at_least_1":
+                s, ans = f"How many {r_tot}-card hands from a standard 52-card deck contain at least 1 {c_sing}?", math.comb(52, r_tot) - math.comb(52 - c_sz, r_tot)
+            elif c_mode == "at_most_1":
+                s, ans = f"How many {r_tot}-card hands from a standard 52-card deck contain at most 1 {c_sing}?", math.comb(52 - c_sz, r_tot) + c_sz * math.comb(52 - c_sz, r_tot - 1)
+            else:
+                s, ans = f"How many {r_tot}-card hands from a standard 52-card deck contain at least 2 {c_pl}?", math.comb(52, r_tot) - math.comb(52 - c_sz, r_tot) - c_sz * math.comb(52 - c_sz, r_tot - 1)
+            return rf"\text{{{s}}}", s, ans, "cards_complement", f"cards_{c_mode}_{c_pl.split()[0]}"
+
+        if form_id == "comb_partition_groups":
+            ctx = pick_context(PARTITION_CONTEXTS, rng, settings=settings, pool_key="comb_partition")
+            part_pool = (
+                ["labeled_three", "labeled_three", "unlabeled_two", "unlabeled_two", "unlabeled_mixed"]
+                if d < 21.2
+                else ["unlabeled_three", "unlabeled_three", "unlabeled_mixed", "unlabeled_mixed", "unlabeled_two"]
+            )
+            part_sub = _pick_batch_mode(part_pool, rng, settings, "comb_part_struct")
+            if part_sub == "labeled_three":
+                a, b, c = rng.randint(3, 5), rng.randint(3, 5), rng.randint(2, 4)
+                n = a + b + c
+                s = rng.choice((
+                    f"In how many ways can {n} {ctx.member_plural} be {ctx.verb_into} {ctx.labeled_names[0]} ({a} {ctx.member_plural}), {ctx.labeled_names[1]} ({b} {ctx.member_plural}), and {ctx.labeled_names[2]} ({c} {ctx.member_plural})?",
+                    f"How many ways are there to assign {n} {ctx.member_plural} to three distinct groups: {ctx.labeled_names[0]} ({a} {ctx.member_plural}), {ctx.labeled_names[1]} ({b} {ctx.member_plural}), and {ctx.labeled_names[2]} ({c} {ctx.member_plural})?",
+                    f"A coordinator must split {n} {ctx.member_plural} into {ctx.labeled_names[0]} ({a} {ctx.member_plural}), {ctx.labeled_names[1]} ({b} {ctx.member_plural}), and {ctx.labeled_names[2]} ({c} {ctx.member_plural}). How many such assignments are possible?",
+                ))
+                ans = math.comb(n, a) * math.comb(n - a, b)
+                sub_name = "partition_labeled"
+            elif part_sub == "unlabeled_two":
+                k = rng.randint(4, 7) if d < 21.2 else rng.randint(5, 8)
+                n = 2 * k
+                s = rng.choice((
+                    f"In how many ways can {n} {ctx.member_plural} be {ctx.verb_into} two unlabeled {ctx.unlabeled_group_plural} of {k} {ctx.member_plural} each?",
+                    f"How many ways can {n} {ctx.member_plural} be partitioned into two indistinguishable {ctx.unlabeled_group_plural}, each containing {k} {ctx.member_plural}?",
+                    f"From {n} {ctx.member_plural}, how many different pairings into two unlabeled {ctx.unlabeled_group_plural} of {k} {ctx.member_plural} each can be formed?",
+                ))
+                ans = math.comb(n, k) // 2
+                sub_name = "partition_unlabeled_two"
+            elif part_sub == "unlabeled_three":
+                k = rng.randint(2, 6)
+                n = 3 * k
+                s = rng.choice((
+                    f"In how many ways can {n} {ctx.member_plural} be {ctx.verb_into} three unlabeled {ctx.unlabeled_group_plural} of {k} {ctx.member_plural} each?",
+                    f"How many ways can {n} {ctx.member_plural} be partitioned into three indistinguishable {ctx.unlabeled_group_plural}, each containing {k} {ctx.member_plural}?",
+                    f"From {n} {ctx.member_plural}, how many different groupings into three unlabeled {ctx.unlabeled_group_plural} of {k} {ctx.member_plural} each can be formed?",
+                ))
+                ans = (math.comb(n, k) * math.comb(n - k, k)) // 6
+                sub_name = "partition_unlabeled_three"
+            else:
+                a = rng.randint(3, 5) if d < 21.2 else rng.randint(3, 6)
+                c = rng.choice([v for v in (2, 3, 4, 5, 6) if v != a])
+                n = 2 * a + c
+                s = rng.choice((
+                    f"In how many ways can {n} {ctx.member_plural} be {ctx.verb_into} two unlabeled {ctx.unlabeled_group_plural} of {a} {ctx.member_plural} each and one labeled {ctx.reserve_group_singular} of {c} {ctx.member_plural}?",
+                    f"How many ways can {n} {ctx.member_plural} be split into two indistinguishable {ctx.unlabeled_group_plural} of {a} {ctx.member_plural} each plus a distinct {ctx.reserve_group_singular} of {c} {ctx.member_plural}?",
+                    f"From {n} {ctx.member_plural}, how many ways can you form two unlabeled {ctx.unlabeled_group_plural} of {a} {ctx.member_plural} each and one named {ctx.reserve_group_singular} of {c} {ctx.member_plural}?",
+                ))
+                ans = (math.comb(n, c) * math.comb(2 * a, a)) // 2
+                sub_name = "partition_unlabeled_mixed"
+            return rf"\text{{{s}}}", s, ans, sub_name, f"{part_sub}:{ctx.context_id}"
+
+        if form_id == "comb_high_d_multi_constraint":
+            branch = _pick_batch_mode(["double_min_3", "named_min", "cards_ie"], rng, settings, "comb_high_multi")
+            if branch == "double_min_3":
+                ctx3 = pick_context(THREE_GROUP_CONTEXTS, rng, settings=settings, pool_key="comb_three_group")
+                if d < 21.2:
+                    r, n1, n2, n3 = rng.choice([6, 7]), rng.randint(4, 6), rng.randint(4, 6), rng.randint(3, 5)
+                else:
+                    r, n1, n2, n3 = rng.choice([7, 8, 9]), rng.randint(5, 7), rng.randint(5, 7), rng.randint(4, 6)
+                s = f"{_indef_article_word(ctx3.group_noun, capitalize=True)} of {r} is {ctx3.verb_choose} from {n1} {ctx3.a_plural}, {n2} {ctx3.b_plural}, and {n3} {ctx3.c_plural}. How many {ctx3.group_noun}s include at least 2 {ctx3.a_plural}, at least 2 {ctx3.b_plural}, and at least 1 {ctx3.c_singular}?"
+                ans = sum(math.comb(n1, i) * math.comb(n2, j) * math.comb(n3, r - i - j) for i in range(2, min(n1, r - 3) + 1) for j in range(2, min(n2, r - i - 1) + 1) if 1 <= r - i - j <= n3)
+                return rf"\text{{{s}}}", s, ans, "multi_const_3group", f"3group_min_{ctx3.context_id}"
+            if branch == "named_min":
+                ctx_g = pick_context(TWO_GROUP_CONTEXTS, rng, settings=settings, pool_key="comb_two_group")
+                ctx_n = pick_context(NAMED_SELECTION_CONTEXTS, rng, settings=settings, pool_key="comb_named")
+                p1, p2 = rng.sample(list(ctx_n.names), 2)
+                if d < 21.2:
+                    r, k = rng.choice([4, 5]), 2
+                    n1, n2 = rng.randint(5, 7), rng.randint(4, 7)
+                else:
+                    r = rng.choice([5, 6, 7])
+                    k = rng.choice([2, 3])
+                    n1, n2 = rng.randint(6, 9), rng.randint(5, 8)
+                if rng.choice([True, False]):
+                    s = f"A {ctx_g.group_noun} of {r} is {ctx_g.verb_choose} from {n1} {ctx_g.a_plural} (including {p1} and {p2}) and {n2} {ctx_g.b_plural}. How many {ctx_g.group_noun}s include at least {k} {ctx_g.b_plural} and do not include both {p1} and {p2}?"
+                    ans = sum((math.comb(n1, j) - (math.comb(n1 - 2, j - 2) if j >= 2 else 0)) * math.comb(n2, r - j) for j in range(0, min(n1, r - k) + 1) if k <= r - j <= n2)
+                    return rf"\text{{{s}}}", s, ans, "multi_const_named_min", f"rival_{ctx_g.context_id}"
+                s = f"A {ctx_g.group_noun} of {r} is {ctx_g.verb_choose} from {n1} {ctx_g.a_plural} (including {p1}) and {n2} {ctx_g.b_plural} (including {p2}). How many {ctx_g.group_noun}s include {p1}, exclude {p2}, and include at least {k} {ctx_g.b_plural}?"
+                ans = sum(math.comb(n2 - 1, sv) * math.comb(n1 - 1, r - 1 - sv) for sv in range(k, min(r - 1, n2 - 1) + 1) if 0 <= r - 1 - sv <= n1 - 1)
+                return rf"\text{{{s}}}", s, ans, "multi_const_named_min", f"inc_exc_{ctx_g.context_id}"
+            ie_sub = _pick_batch_mode(["two_suits", "suit_face", "suit_rank", "two_ranks", "both_colors"], rng, settings, "comb_cards_ie_sub")
+            r_tot = rng.choice([4, 5] if d < 21.2 else [5, 6])
+            if ie_sub == "two_suits":
+                (_, s1_pl), (_, s2_pl) = rng.sample(_CARD_SUITS, 2)
+                s = f"How many {r_tot}-card hands from a standard 52-card deck contain at least 1 {s1_pl[:-1]} and at least 1 {s2_pl[:-1]}?"
+                ans = math.comb(52, r_tot) - 2 * math.comb(39, r_tot) + math.comb(26, r_tot)
+            elif ie_sub == "suit_face":
+                _, s_pl = rng.choice(_CARD_SUITS)
+                cat_idx = int(_pick_batch_mode(["0", "1", "2"], rng, settings, "comb_cards_ie_cat"))
+                cat_label, cat_sz, overlap = (
+                    ("face card", 12, 3),
+                    ("ace", 4, 1),
+                    ("even-numbered card (2, 4, 6, 8, or 10)", 20, 5),
+                )[cat_idx]
+                s = f"How many {r_tot}-card hands from a standard 52-card deck contain at least 1 {s_pl[:-1]} and at least 1 {cat_label}?"
+                ans = math.comb(52, r_tot) - math.comb(39, r_tot) - math.comb(52 - cat_sz, r_tot) + math.comb(39 - (cat_sz - overlap), r_tot)
+            elif ie_sub == "suit_rank":
+                _, s_pl = rng.choice(_CARD_SUITS)
+                rk_s, _ = rng.choice(_CARD_RANKS)
+                s = f"How many {r_tot}-card hands from a standard 52-card deck contain at least 1 {s_pl[:-1]} and at least 1 {rk_s.split()[-1]}?"
+                ans = math.comb(52, r_tot) - math.comb(39, r_tot) - math.comb(48, r_tot) + math.comb(36, r_tot)
+            elif ie_sub == "two_ranks":
+                (r1_s, _), (r2_s, _) = rng.sample(_CARD_RANKS, 2)
+                s = f"How many {r_tot}-card hands from a standard 52-card deck contain at least 1 {r1_s.split()[-1]} and at least 1 {r2_s.split()[-1]}?"
+                ans = math.comb(52, r_tot) - 2 * math.comb(48, r_tot) + math.comb(44, r_tot)
+            else:
+                r_tot = rng.choice([5, 6] if d < 21.2 else [5, 6, 7])
+                c_min = 1 if (d < 21.2 and rng.random() < 0.7) else rng.choice([1, 2])
+                s = f"How many {r_tot}-card hands from a standard 52-card deck contain at least {_count_noun(c_min, 'red card', 'red cards')} and at least {_count_noun(c_min, 'black card', 'black cards')}?"
+                if c_min == 1:
+                    ans = math.comb(52, r_tot) - 2 * math.comb(26, r_tot)
+                else:
+                    ans = math.comb(52, r_tot) - 2 * (math.comb(26, r_tot) + 26 * math.comb(26, r_tot - 1))
+            return rf"\text{{{s}}}", s, ans, "multi_const_cards_ie", f"cards_ie_{ie_sub}"
+
+        if course == "geo":
+            geo_pool = (
+                ["ngon_one_side", "one_collinear", "two_parallel_large", "ngon_one_side", "three_parallel"]
+                if d < 21.2
+                else ["ngon_no_sides", "three_parallel", "two_collinear", "ngon_no_sides", "three_parallel", "ngon_one_side"]
+            )
+            sub = _pick_batch_mode(geo_pool, rng, settings, "comb_geo_synth")
+            if sub in ("ngon_no_sides", "ngon_one_side"):
+                n = rng.randint(7, 24)
+                poly = _POLYGON_NAMES.get(n)
+                poly_desc = (
+                    rng.choice((f"convex {poly} ({n} sides)", f"convex {poly} ({n} vertices)"))
+                    if poly
+                    else rng.choice((f"convex {n}-gon", f"convex {n}-sided polygon"))
+                )
+                poly_word = f"convex {poly}" if poly else f"convex {n}-gon"
+                if sub == "ngon_no_sides":
+                    s = rng.choice((
+                        f"How many triangles can be formed using the vertices of a {poly_desc} that share no sides with the polygon?",
+                        f"Using three vertices of a {poly_desc}, how many triangles share none of the polygon's sides?",
+                        f"From the {n} vertices of a {poly_word}, how many triangles have no side in common with the polygon?",
+                    ))
+                    return rf"\text{{{s}}}", s, math.comb(n, 3) - n * (n - 3), "comb_geo_ngon_no_sides", "geo_ngon_no_sides"
+                s = rng.choice((
+                    f"How many triangles formed from the vertices of a {poly_desc} share exactly one side with the polygon?",
+                    f"Using three vertices of a {poly_desc}, how many triangles include exactly one side of the polygon?",
+                    f"From the {n} vertices of a {poly_word}, how many triangles share one and only one side with the polygon?",
+                ))
+                return rf"\text{{{s}}}", s, n * (n - 4), "comb_geo_ngon_one_side", "geo_ngon_one_side"
+            if sub == "one_collinear":
+                k = rng.randint(4, 8)
+                n = rng.randint(max(12, k + 6), 22)
+                s = rng.choice((
+                    f"In a plane, {n} distinct points are plotted so that {k} lie along a single straight line and no other three are collinear. How many triangles can be formed with vertices at three of these points?",
+                    f"Among {n} points in a plane, exactly {k} are collinear while no other three points lie on the same line. How many triangles have vertices among these points?",
+                ))
+                return rf"\text{{{s}}}", s, math.comb(n, 3) - math.comb(k, 3), "comb_geo_one_collinear", "geo_one_collinear_triangles"
+            if sub == "two_parallel_large":
+                a, b = rng.randint(6, 12), rng.randint(6, 12)
+                s = rng.choice((
+                    f"Two parallel lines m and n contain {a} marked points on m and {b} marked points on n. How many triangles can be formed using three of these points as vertices?",
+                    f"Consider {a} points on one line and {b} points on a parallel line. How many triangles can be formed with vertices chosen from these points?",
+                ))
+                return rf"\text{{{s}}}", s, math.comb(a + b, 3) - math.comb(a, 3) - math.comb(b, 3), "comb_geo_two_parallel", "geo_two_parallel_large"
+            if sub == "three_parallel":
+                a, b, c = rng.randint(3, 8), rng.randint(3, 8), rng.randint(3, 8)
+                s = f"Three parallel lines have {a} marked points on the first line, {b} marked points on the second line, and {c} marked points on the third line, with no three points on different lines collinear. How many triangles can be formed using three of these points as vertices?"
+                return rf"\text{{{s}}}", s, math.comb(a + b + c, 3) - math.comb(a, 3) - math.comb(b, 3) - math.comb(c, 3), "comb_geo_three_parallel", "geo_three_parallel_lines"
+            a, b, c = rng.randint(3, 7), rng.randint(3, 7), rng.randint(2, 6)
+            n = a + b + c
+            s = f"There are {n} points in a plane: {a} lie on one line, {b} lie on a second parallel line, and {c} additional points lie off both lines, with no other three points collinear. How many different triangles can be formed using three of these points as vertices?"
+            return rf"\text{{{s}}}", s, math.comb(n, 3) - math.comb(a, 3) - math.comb(b, 3), "comb_geo_two_collinear", "geo_two_collinear_subsets"
+
+        style = _pick_batch_mode(["c_sub", "binom", "func"], rng, settings, "comb_a2_synth_style")
+        a2_pool = (
+            ["quad_linear", "pascal_diff", "quad_linear", "pascal_diff", "adj_sum_sq"]
+            if d < 21.2
+            else ["adj_sum_sq", "pascal_sum", "adj_sum_sq", "pascal_sum", "quad_linear", "pascal_diff"]
+        )
+        sub = _pick_batch_mode(a2_pool, rng, settings, "comb_a2_synth_sub")
+        if sub == "adj_sum_sq":
+            n = rng.randint(6, 14) if d < 21.2 else rng.randint(8, 18)
+            r_ask = rng.choice([3, 4] if d < 21.2 else [3, 4, 5])
+            k = math.comb(n, 2) + math.comb(n - 1, 2)
+            t1, p1 = _comb_pair_notation("n", 2, style)
+            t2, p2 = _comb_pair_notation("n - 1", 2, style)
+            ta, pa = _comb_pair_notation("n", r_ask, style)
+            return rf"\text{{If }} {t1} + {t2} = {k} \text{{ for an integer }} n \ge 2\text{{, find }} {ta}.", f"If {p1} + {p2} = {k} for an integer n >= 2, find {pa}.", math.comb(n, r_ask), "comb_a2_adj_sum_sq", f"a2_adj_sum_{style}"
+        if sub == "quad_linear":
+            c = rng.choice([1, 2, 3]) if d < 21.2 else rng.choice([2, 3, 4, 5])
+            n = rng.randint(6, 13) if d < 21.2 else rng.randint(7, 16)
+            r_ask = rng.choice([3, 4] if d < 21.2 else [3, 4, 5])
+            k = math.comb(n, 2) + c * n
+            t1, p1 = _comb_pair_notation("n", 2, style)
+            ta, pa = _comb_pair_notation("n", r_ask, style)
+            ct = "n" if c == 1 else f"{c}n"
+            return rf"\text{{If }} {t1} + {ct} = {k} \text{{ for an integer }} n \ge 2\text{{, find }} {ta}.", f"If {p1} + {ct} = {k} for an integer n >= 2, find {pa}.", math.comb(n, r_ask), "comb_a2_quad_linear", f"a2_quad_lin_{style}"
+        if sub == "pascal_diff":
+            n = rng.randint(7, 14) if d < 21.2 else rng.randint(8, 18)
+            r_ask = rng.choice([3, 4] if d < 21.2 else [3, 4, 5])
+            k = math.comb(n + 1, 3) - math.comb(n, 3)
+            t1, p1 = _comb_pair_notation("n + 1", 3, style)
+            t2, p2 = _comb_pair_notation("n", 3, style)
+            ta, pa = _comb_pair_notation("n", r_ask, style)
+            return rf"\text{{If }} {t1} - {t2} = {k} \text{{ for an integer }} n \ge 3\text{{, find }} {ta}.", f"If {p1} - {p2} = {k} for an integer n >= 3, find {pa}.", math.comb(n, r_ask), "comb_a2_pascal_diff", f"a2_pascal_diff_{style}"
+        n = rng.randint(6, 13) if d < 21.2 else rng.randint(7, 16)
+        r_ask = rng.choice([3, 4, 5])
+        k = math.comb(n, 2) + math.comb(n, 3)
+        t1, p1 = _comb_pair_notation("n", 2, style)
+        t2, p2 = _comb_pair_notation("n", 3, style)
+        ta, pa = _comb_pair_notation("n", r_ask, style)
+        return rf"\text{{If }} {t1} + {t2} = {k} \text{{ for an integer }} n \ge 3\text{{, find }} {ta}.", f"If {p1} + {p2} = {k} for an integer n >= 3, find {pa}.", math.comb(n, r_ask), "comb_a2_pascal_sum", f"a2_pascal_sum_{style}"
+
+    def build_prompt(self, settings: dict) -> tuple[str, str, str | None]:
+        from .form_selector import build_form_metadata, resolve_rng, resolve_skill_policy, select_form, split_difficulty_budget
+
+        include_answer = bool(settings.get("include_answer_key", False))
+        d = _stats_continuous_d(settings)
+        if d is None:
+            d = {"easy": 2.0, "medium": 10.0, "hard": 20.0}.get(str(settings.get("difficulty_tier", "medium")).strip().lower(), 8.0)
+
+        topic_id = str(settings.get("_topic_id") or "").lower()
+        course, recent_coreqs = (
+            ("geo", ("geo_counting",)) if topic_id.startswith("geo_")
+            else (("a2", ("a2_algebra_comb",)) if topic_id.startswith("a2_") else ("general", ()))
+        )
+        rng = resolve_rng(settings, salt=f"combinations:{course}:d={d:.3f}")
+        policy = resolve_skill_policy(settings, default_skills=("combinatorics",), recent_coreqs=recent_coreqs)
+        split = split_difficulty_budget(d, rng=rng, allow_composition=bool(recent_coreqs))
+        form = select_form(_COMBINATION_FORMS_BY_COURSE[course], d=d, rng=rng, skill_policy=policy, settings=settings)
+        prompt_latex, prompt_text, total_ways, sub_form, context_id = self._build_form(
+            form.form_id, d=d, core_d=split.core_d, material_d=split.material_d, course=course, rng=rng, settings=settings,
+        )
+        settings["_last_item_meta"] = build_form_metadata(
+            form,
+            split,
+            sub_form=sub_form,
+            context_id=context_id,
+            prompt_latex=prompt_latex,
+            answer_latex=str(total_ways),
+            extra={"course": course, "skill_relation": form.skill_relation, "skill_tags": sorted(form.tags | form.required_skills)},
+        )
+        return prompt_latex, prompt_text, (str(total_ways) if include_answer else None)
+
+

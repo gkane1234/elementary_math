@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
+from fractions import Fraction
 import math
 import re
 from typing import Any
@@ -77,7 +78,9 @@ def _expand_nested_command(s: str, cmd: str, nargs: int, replacer) -> str:
     return s
 
 
-def latex_to_sympy(tex: str, *, positive_vars: bool = False) -> sp.Expr:
+def latex_to_sympy(
+    tex: str, *, positive_vars: bool = False, mixed_numbers: bool = False
+) -> sp.Expr:
     """Parse clean textbook LaTeX math into a SymPy expression."""
     s = str(tex or "").strip()
     s = s.replace("{,}", "")
@@ -87,6 +90,12 @@ def latex_to_sympy(tex: str, *, positive_vars: bool = False) -> sp.Expr:
     s = re.sub(r"\\lvert\s*(.*?)\s*\\rvert", r"Abs(\1)", s)
     s = s.replace(r"\cdot", "*").replace(r"\times", "*").replace(r"\div", "/")
     s = re.sub(r"\\pi(?![A-Za-z])", "pi", s)
+    if mixed_numbers:
+        s = re.sub(
+            r"(?<![A-Za-z0-9_}])(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}",
+            r"((\1)+\\frac{\2}{\3})",
+            s,
+        )
     # Convert ^{...} -> ^(...) before expanding \frac / \sqrt.
     while re.search(r"\^\{[^{}]*\}", s):
         s = re.sub(r"\^\{([^{}]+)\}", r"^(\1)", s)
@@ -735,4 +744,425 @@ def verify_radical_function_evaluation(inst: QuestionInstance) -> None:
     assert sp.simplify(expected - got) == 0, (inst.prompt_latex, x_val, expected, inst.answer_latex)
     for n, inner in _iter_radicals(inst.answer_latex):
         _assert_simplified_radicand(inner, n, inst.answer_latex)
+
+
+# ---------------------------------------------------------------------------
+# Fractions, Decimals & Percents exact Fraction/Decimal verifiers
+# ---------------------------------------------------------------------------
+
+
+def _assert_reduced_fraction_str(tex: str, *, allow_mixed: bool = True) -> None:
+    s = tex.strip()
+    m_mix = re.fullmatch(r"-?(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}", s)
+    if m_mix:
+        assert allow_mixed, f"Mixed number not allowed here: {tex!r}"
+        whole, num, den = int(m_mix.group(1)), int(m_mix.group(2)), int(m_mix.group(3))
+        assert whole >= 1 and 0 < num < den and math.gcd(num, den) == 1, (
+            f"Unreduced or improper mixed number: {tex!r}"
+        )
+        return
+    m_frac = re.fullmatch(r"-?\\frac\{(\d+)\}\{(\d+)\}", s)
+    if m_frac:
+        num, den = int(m_frac.group(1)), int(m_frac.group(2))
+        assert den > 1 and num > 0 and math.gcd(num, den) == 1, (
+            f"Unreduced fraction or denominator <= 1: {tex!r}"
+        )
+        return
+    m_int = re.fullmatch(r"-?\d+", s)
+    assert m_int is not None, f"Expected reduced integer, fraction, or mixed number: {tex!r}"
+
+
+def parse_rational_or_mixed_latex(tex: str) -> Fraction:
+    """Parse integer, fraction, mixed number, terminating/repeating decimal, or percent into Fraction."""
+    s = str(tex or "").strip()
+    s = s.replace("{,}", "").replace(",", "")
+    s = s.replace(r"\left(", "(").replace(r"\right)", ")")
+    s = s.replace(r"\text{", "").rstrip("}") if s.startswith(r"\text{") and s.endswith("}") else s
+    s = s.strip()
+    # Strip surrounding parens if balanced
+    if s.startswith("(") and s.endswith(")"):
+        s = s[1:-1].strip()
+    # Strip trailing % or \%
+    is_pct = False
+    if s.endswith(r"\%"):
+        is_pct = True
+        s = s[:-2].strip()
+    elif s.endswith("%"):
+        is_pct = True
+        s = s[:-1].strip()
+
+    neg = False
+    if s.startswith("-"):
+        neg = True
+        s = s[1:].strip()
+
+    val: Fraction | None = None
+    # Mixed number: w \frac{a}{b}
+    m_mix = re.fullmatch(r"(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}", s)
+    if m_mix:
+        w, a, b = int(m_mix.group(1)), int(m_mix.group(2)), int(m_mix.group(3))
+        assert b > 0, f"Zero denominator in {tex!r}"
+        val = Fraction(w * b + a, b)
+
+    # Pure fraction: \frac{a}{b} (also handle -\frac{a}{b} or \frac{-a}{b})
+    if val is None:
+        m_frac = re.fullmatch(r"\\frac\{(-?\d+)\}\{(-?\d+)\}", s)
+        if m_frac:
+            a, b = int(m_frac.group(1)), int(m_frac.group(2))
+            assert b != 0, f"Zero denominator in {tex!r}"
+            val = Fraction(a, b)
+
+    # Repeating decimal: a.b\overline{c}
+    if val is None:
+        m_rep = re.fullmatch(r"(\d+)\.(\d*)\\overline\{(\d+)\}", s)
+        if m_rep:
+            whole_s, nonrep_s, rep_s = m_rep.group(1), m_rep.group(2), m_rep.group(3)
+            m_len = len(nonrep_s)
+            k_len = len(rep_s)
+            nonrep_int = int(whole_s + nonrep_s)
+            all_int = int(whole_s + nonrep_s + rep_s)
+            val = Fraction(all_int - nonrep_int, (10 ** m_len) * (10 ** k_len - 1))
+
+    # Terminating decimal or integer
+    if val is None:
+        if re.fullmatch(r"\d+(?:\.\d+)?|\.\d+", s):
+            dec = Decimal(s)
+            val = Fraction(dec)
+
+    if val is None:
+        raise ValueError(f"Could not parse rational/mixed/decimal/percent LaTeX: {tex!r}")
+
+    if neg:
+        val = -val
+    if is_pct:
+        val /= 100
+    return val
+
+
+def _sympy_exact_to_fraction(expr: sp.Expr) -> Fraction:
+    rat = sp.nsimplify(expr, rational=True)
+    if rat.is_Rational:
+        return Fraction(int(rat.p), int(rat.q))
+    if rat.is_Integer:
+        return Fraction(int(rat), 1)
+    raise AssertionError(f"Expression did not simplify to exact rational: {expr!r}")
+
+
+def _fmt_decimal_clean(val: Decimal) -> str:
+    if val == 0:
+        return "0"
+    s = format(val.normalize(), "f")
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
+
+
+def verify_fraction_simplification_or_equivalence(inst: QuestionInstance) -> None:
+    """Verify lowest-terms fraction simplification or equivalent-fraction missing value."""
+    sub = inst.sub_form
+    if sub == "find_equivalent":
+        a, b = int(inst.knobs["a"]), int(inst.knobs["b"])
+        target_den = int(inst.knobs["target_den"])
+        expected_num = (a * target_den) // b
+        assert a * target_den == expected_num * b
+        got = int(inst.answer_latex.strip())
+        assert got == expected_num, (inst.prompt_latex, inst.answer_latex, expected_num)
+        return
+
+    prompt_expr = latex_to_sympy(extract_math_after_colon(inst.prompt_latex), mixed_numbers=False)
+    expected = _sympy_exact_to_fraction(prompt_expr)
+    _assert_reduced_fraction_str(inst.answer_latex, allow_mixed=False)
+    got = parse_rational_or_mixed_latex(inst.answer_latex)
+    assert got == expected, (inst.prompt_latex, inst.answer_latex, expected)
+
+
+def verify_mixed_improper_conversion(inst: QuestionInstance) -> None:
+    """Verify exact value preservation and required target form (mixed vs improper)."""
+    p_val = parse_rational_or_mixed_latex(extract_math_after_colon(inst.prompt_latex))
+    a_s = inst.answer_latex.strip()
+    if inst.sub_form == "improper_to_mixed":
+        m = re.fullmatch(r"-?(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}", a_s)
+        assert m is not None, f"Expected mixed number answer, got {a_s!r}"
+        w, r, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        assert w >= 1 and 0 < r < d and math.gcd(r, d) == 1, f"Invalid/unreduced mixed number: {a_s!r}"
+    elif inst.sub_form == "mixed_to_improper":
+        m = re.fullmatch(r"-?\\frac\{(\d+)\}\{(\d+)\}", a_s)
+        assert m is not None, f"Expected improper fraction answer, got {a_s!r}"
+        n, d = int(m.group(1)), int(m.group(2))
+        assert d > 1 and n > d and math.gcd(n, d) == 1, f"Invalid/unreduced improper fraction: {a_s!r}"
+    else:
+        raise AssertionError(f"Unknown mixed/improper sub_form: {inst.sub_form!r}")
+    a_val = parse_rational_or_mixed_latex(a_s)
+    assert a_val == p_val, (inst.prompt_latex, inst.answer_latex, p_val, a_val)
+
+
+def verify_reduced_fraction_arithmetic(inst: QuestionInstance) -> None:
+    """Verify exact rational arithmetic with reduced answer matching lowest-terms convention."""
+    expr_tex = extract_math_after_colon(inst.prompt_latex)
+    # Guard negative mixed numbers in prompt: replace leading `-w\frac{r}{d}` with `-(w + r/d)`
+    expr_sym = latex_to_sympy(expr_tex, mixed_numbers=True)
+    expected = _sympy_exact_to_fraction(expr_sym)
+    allow_mixed = "mixed number" in inst.prompt_text.lower()
+    _assert_reduced_fraction_str(inst.answer_latex, allow_mixed=allow_mixed)
+    got = parse_rational_or_mixed_latex(inst.answer_latex)
+    assert got == expected, (inst.prompt_latex, inst.answer_latex, expected, got)
+
+
+def verify_fraction_word_or_geometry(inst: QuestionInstance) -> None:
+    """Independently recompute exact Fraction answers for fraction division & geometry models."""
+    op = str(inst.knobs["op"])
+    if op == "div":
+        a = Fraction(inst.knobs["a"])
+        b = Fraction(inst.knobs["b"])
+        expected = a / b
+    elif op == "rect_area":
+        l_val = Fraction(inst.knobs["length"])
+        w_val = Fraction(inst.knobs["width"])
+        expected = l_val * w_val
+    elif op == "rect_side":
+        area = Fraction(inst.knobs["area"])
+        known = Fraction(inst.knobs["known_side"])
+        expected = area / known
+    elif op == "rect_perim":
+        l_val = Fraction(inst.knobs["length"])
+        w_val = Fraction(inst.knobs["width"])
+        expected = 2 * (l_val + w_val)
+    elif op == "tri_area":
+        base = Fraction(inst.knobs["base"])
+        height = Fraction(inst.knobs["height"])
+        expected = Fraction(1, 2) * base * height
+    elif op == "tri_dim":
+        area = Fraction(inst.knobs["area"])
+        known = Fraction(inst.knobs["known_dim"])
+        expected = (2 * area) / known
+    elif op == "prism_vol":
+        l_val = Fraction(inst.knobs["length"])
+        w_val = Fraction(inst.knobs["width"])
+        h_val = Fraction(inst.knobs["height"])
+        expected = l_val * w_val * h_val
+    elif op == "prism_edge":
+        vol = Fraction(inst.knobs["volume"])
+        w_val = Fraction(inst.knobs["width"])
+        h_val = Fraction(inst.knobs["height"])
+        expected = vol / (w_val * h_val)
+    elif op == "prism_cubes":
+        l_val = Fraction(inst.knobs["length"])
+        w_val = Fraction(inst.knobs["width"])
+        h_val = Fraction(inst.knobs["height"])
+        u_val = Fraction(inst.knobs["cube_edge"])
+        expected = (l_val / u_val) * (w_val / u_val) * (h_val / u_val)
+        assert expected.denominator == 1, f"Unit-cube count not integer: {expected}"
+    else:
+        raise AssertionError(f"Unknown fraction word/geometry op: {op!r}")
+
+    for needle in inst.knobs.get("prompt_tokens", ()):
+        assert str(needle) in inst.prompt_text, f"Missing token {needle!r} in {inst.prompt_text!r}"
+
+    if inst.knobs.get("has_diagram"):
+        svg = str(inst.extra_metadata.get("diagram_svg") or "")
+        assert "<svg" in svg, f"Missing SVG diagram for {inst.archetype_id}"
+
+    _assert_reduced_fraction_str(inst.answer_latex, allow_mixed=True)
+    got = parse_rational_or_mixed_latex(inst.answer_latex)
+    assert got == expected, (inst.prompt_latex, inst.answer_latex, expected, got)
+
+
+def verify_decimal_place_value_or_rounding(inst: QuestionInstance) -> None:
+    """Verify decimal place naming, word-to-decimal conversion, rounding, and ordering."""
+    sub = inst.sub_form
+    if sub == "round_decimal":
+        raw_val = Decimal(str(inst.knobs["value"]))
+        quant = Decimal(str(inst.knobs["quant"]))
+        expected = raw_val.quantize(quant, rounding=ROUND_HALF_UP)
+        assert inst.answer_latex.strip() == _fmt_decimal_clean(expected), (
+            inst.prompt_latex,
+            inst.answer_latex,
+            expected,
+        )
+    elif sub == "order_decimals":
+        a = Decimal(str(inst.knobs["a"]))
+        b = Decimal(str(inst.knobs["b"]))
+        exp_sym = "<" if a < b else (">" if a > b else "=")
+        assert inst.answer_latex.strip() == exp_sym, (a, b, inst.answer_latex)
+    elif sub == "word_to_decimal":
+        expected = Decimal(str(inst.knobs["value"]))
+        assert Decimal(inst.answer_latex.strip()) == expected, (inst.prompt_latex, inst.answer_latex, expected)
+    elif sub == "name_place_digit":
+        val_s = str(inst.knobs["value"]).lstrip("-")
+        expected_digit = str(inst.knobs["expected_digit"])
+        assert inst.answer_latex.strip() == expected_digit, (val_s, inst.answer_latex, expected_digit)
+    else:
+        raise AssertionError(f"Unknown decimal place-value sub_form: {sub!r}")
+
+
+def verify_exact_decimal_arithmetic(inst: QuestionInstance) -> None:
+    """Verify exact Decimal +, -, *, / arithmetic and optional diagram presence."""
+    op = str(inst.knobs["op"])
+    operands = [Decimal(str(x)) for x in inst.knobs["operands"]]
+    assert len(operands) >= 2
+    if op == "+":
+        expected = sum(operands, Decimal(0))
+    elif op == "-":
+        expected = operands[0]
+        for v in operands[1:]:
+            expected -= v
+    elif op == "*":
+        expected = Decimal(1)
+        for v in operands:
+            expected *= v
+    elif op == "/":
+        assert len(operands) == 2 and operands[1] != 0
+        expected = operands[0] / operands[1]
+        if inst.knobs.get("round_quant"):
+            expected = expected.quantize(Decimal(str(inst.knobs["round_quant"])), rounding=ROUND_HALF_UP)
+    else:
+        raise AssertionError(f"Unknown decimal op: {op!r}")
+
+    ans_s = inst.answer_latex.strip()
+    assert ans_s == _fmt_decimal_clean(expected) or Decimal(ans_s) == expected, (
+        inst.prompt_latex,
+        ans_s,
+        expected,
+    )
+    assert ans_s != "-0", f"Negative zero in answer: {ans_s!r}"
+    for tok in inst.knobs.get("prompt_tokens", ()):
+        assert str(tok) in inst.prompt_text, f"Missing operand {tok!r} in {inst.prompt_text!r}"
+    if inst.knobs.get("has_diagram"):
+        svg = str(inst.extra_metadata.get("diagram_svg") or "")
+        assert "<svg" in svg, f"Missing SVG diagram for {inst.archetype_id}"
+
+
+def verify_fraction_decimal_conversion(inst: QuestionInstance) -> None:
+    """Verify exact fraction <-> decimal conversions (including repeating bars) and ordering."""
+    sub = inst.sub_form
+    if sub == "order_frac_and_dec":
+        a = Fraction(str(inst.knobs["a"]))
+        b = Fraction(str(inst.knobs["b"]))
+        exp_sym = "<" if a < b else (">" if a > b else "=")
+        assert inst.answer_latex.strip() == exp_sym, (a, b, inst.answer_latex)
+        return
+    expected = Fraction(str(inst.knobs["expected_frac"]))
+    if sub == "frac_to_dec_round":
+        quant = Decimal(str(inst.knobs["quant"]))
+        dec_val = (Decimal(expected.numerator) / Decimal(expected.denominator)).quantize(
+            quant, rounding=ROUND_HALF_UP
+        )
+        assert inst.answer_latex.strip() == _fmt_decimal_clean(dec_val), (
+            inst.prompt_latex,
+            inst.answer_latex,
+            dec_val,
+        )
+        return
+    if sub in ("dec_to_frac", "mixed_dec_to_frac"):
+        _assert_reduced_fraction_str(inst.answer_latex, allow_mixed=(sub == "mixed_dec_to_frac"))
+    got = parse_rational_or_mixed_latex(inst.answer_latex)
+    assert got == expected, (inst.prompt_latex, inst.answer_latex, expected, got)
+
+
+def verify_percent_conversion_or_model(inst: QuestionInstance) -> None:
+    """Verify exact Fraction equality for percent/fraction/decimal conversions & visual models."""
+    expected = Fraction(str(inst.knobs["expected_frac"]))
+    target = str(inst.knobs["target_kind"])
+    a_s = inst.answer_latex.strip()
+    if target == "percent":
+        assert a_s.endswith(r"\%"), f"Expected trailing \\% in {a_s!r}"
+        got = parse_rational_or_mixed_latex(a_s)
+    elif target == "decimal":
+        assert "%" not in a_s and r"\frac" not in a_s, f"Expected decimal answer, got {a_s!r}"
+        got = parse_rational_or_mixed_latex(a_s)
+    elif target == "fraction":
+        _assert_reduced_fraction_str(a_s, allow_mixed=True)
+        got = parse_rational_or_mixed_latex(a_s)
+    elif target == "part_value":
+        got = parse_rational_or_mixed_latex(a_s)
+    else:
+        raise AssertionError(f"Unknown percent target_kind: {target!r}")
+    assert got == expected, (inst.prompt_latex, inst.answer_latex, expected, got)
+    if inst.knobs.get("has_diagram"):
+        svg = str(inst.extra_metadata.get("diagram_svg") or "")
+        assert "<svg" in svg, f"Missing SVG diagram for {inst.archetype_id}"
+
+
+def verify_percent_application(inst: QuestionInstance) -> None:
+    """Independently recompute exact Decimal answers for percent equations, change, retail, and I=Prt."""
+    kind = str(inst.knobs["kind"])
+    a_s = inst.answer_latex.strip()
+    is_rate_ans = bool(inst.knobs.get("is_percent_answer", False))
+    if is_rate_ans:
+        assert a_s.endswith(r"\%"), f"Expected percent answer ending in \\%, got {a_s!r}"
+        got = Decimal(a_s[:-2].strip())
+    else:
+        got = Decimal(a_s)
+
+    if kind == "part_rate_base":
+        ask = str(inst.knobs["ask"])
+        part = Decimal(str(inst.knobs["part"]))
+        rate = Decimal(str(inst.knobs["rate"]))
+        base = Decimal(str(inst.knobs["base"]))
+        assert part == (rate / Decimal(100)) * base, (part, rate, base)
+        expected = {"part": part, "rate": rate, "base": base}[ask]
+    elif kind == "percent_change":
+        old = Decimal(str(inst.knobs["old"]))
+        new = Decimal(str(inst.knobs["new"]))
+        rate = Decimal(str(inst.knobs["rate"]))
+        ask = str(inst.knobs["ask"])
+        if ask == "rate":
+            expected = (abs(new - old) / old) * Decimal(100)
+        elif ask == "new":
+            direction = Decimal(1) if new >= old else Decimal(-1)
+            expected = old * (Decimal(1) + direction * rate / Decimal(100))
+        elif ask == "old":
+            direction = Decimal(1) if new >= old else Decimal(-1)
+            assert new == old * (Decimal(1) + direction * rate / Decimal(100)), (old, new, rate)
+            expected = old
+        else:
+            raise AssertionError(f"Unknown percent_change ask: {ask!r}")
+    elif kind == "markup_discount_tax":
+        base = Decimal(str(inst.knobs["base"]))
+        rate = Decimal(str(inst.knobs["rate"]))
+        mode = str(inst.knobs["mode"])
+        if mode == "amount":
+            expected = base * rate / Decimal(100)
+        elif mode == "sale_price":
+            expected = base * (Decimal(1) - rate / Decimal(100))
+        elif mode == "final_with_markup_or_tax":
+            expected = base * (Decimal(1) + rate / Decimal(100))
+        elif mode == "discount_then_tax":
+            tax_rate = Decimal(str(inst.knobs["tax_rate"]))
+            sale = base * (Decimal(1) - rate / Decimal(100))
+            expected = sale * (Decimal(1) + tax_rate / Decimal(100))
+        elif mode == "rate":
+            amount = Decimal(str(inst.knobs["amount"]))
+            expected = (amount / base) * Decimal(100)
+        else:
+            raise AssertionError(f"Unknown retail mode: {mode!r}")
+    elif kind == "simple_interest":
+        p = Decimal(str(inst.knobs["principal"]))
+        r = Decimal(str(inst.knobs["rate"]))
+        t_years = Decimal(str(inst.knobs["t_years"]))
+        interest = p * (r / Decimal(100)) * t_years
+        ask = str(inst.knobs["ask"])
+        if ask == "interest":
+            expected = interest
+        elif ask == "total_balance":
+            expected = p + interest
+        elif ask == "principal":
+            expected = p
+        elif ask == "rate":
+            expected = r
+        elif ask == "time":
+            expected = t_years
+        else:
+            raise AssertionError(f"Unknown simple_interest ask: {ask!r}")
+    else:
+        raise AssertionError(f"Unknown percent application kind: {kind!r}")
+
+    if inst.knobs.get("round_quant"):
+        expected = expected.quantize(Decimal(str(inst.knobs["round_quant"])), rounding=ROUND_HALF_UP)
+
+    assert got == expected, (inst.prompt_latex, inst.answer_latex, expected)
+    assert "$" not in inst.prompt_latex and r"\$" not in inst.prompt_latex, (
+        f"Avoid literal dollar sign in prompt_latex: {inst.prompt_latex!r}"
+    )
+
 

@@ -2,9 +2,11 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { QuestionDiagramFromMetadata } from "@/components/QuestionDiagram";
 import { QuestionGraphFromMetadata } from "@/components/QuestionGraph";
 import { InlineLatex, QuestionPrompt } from "@/components/QuestionPrompt";
 import { fetchArchetypeCatalog, generateArchetypeSamples } from "@/lib/archetype-api";
+import { hasAnswerDiagram, hasRenderableDiagram } from "@/lib/diagram-metadata";
 import {
   DEFAULT_SCORING_CONSTANTS,
   adjustGraphForBranching,
@@ -1106,6 +1108,8 @@ export function ArchetypeDevExplorer() {
                     const oPct = (activeDetail.computation_subscore / total) * 100;
                     const xPct = (activeDetail.cross_coupling_subscore / total) * 100;
                     const showGraphs = hasGraphMetadata(q.extra_metadata);
+                    const showDiagrams = hasRenderableDiagram(q.extra_metadata);
+                    const showAnsDiagram = hasAnswerDiagram(q.extra_metadata);
                     return (
                       <div key={`${q.index}-${q.seed}`} className="arch-question-card">
                         <div className="arch-question-head">
@@ -1150,6 +1154,24 @@ export function ArchetypeDevExplorer() {
                               <div className="arch-graph-box">
                                 <span>Answer graph</span>
                                 <QuestionGraphFromMetadata
+                                  metadata={q.extra_metadata}
+                                  variant="answer"
+                                />
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
+
+                        {showDiagrams ? (
+                          <div className="arch-question-graphs">
+                            <div className="arch-graph-box">
+                              <span>Prompt diagram</span>
+                              <QuestionDiagramFromMetadata metadata={q.extra_metadata} />
+                            </div>
+                            {showAnswers && showAnsDiagram ? (
+                              <div className="arch-graph-box">
+                                <span>Answer diagram</span>
+                                <QuestionDiagramFromMetadata
                                   metadata={q.extra_metadata}
                                   variant="answer"
                                 />

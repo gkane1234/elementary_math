@@ -109,11 +109,16 @@ def test_roadmap_classifies_all_catalog_topics() -> None:
     assert by_dom["number_theory"]["remaining_catalog_topics"] == 0
     assert by_dom["exponents_and_radicals"]["migrated_catalog_topics"] == 27
     assert by_dom["exponents_and_radicals"]["remaining_catalog_topics"] == 0
+    assert by_dom["fractions_decimals_percents"]["migrated_catalog_topics"] == 35
+    assert by_dom["fractions_decimals_percents"]["archetype_only_topics"] == 1  # pa_complex_fractions
+    assert by_dom["fractions_decimals_percents"]["remaining_catalog_topics"] == 0
     assert classify_topic_domain("g6_least_common_multiple") == "number_theory"
     assert classify_topic_domain("quadratic_factoring") == "factoring"
     assert classify_topic_domain("pc_limits_at_infinity") == "calculus"
     assert classify_topic_domain("pc_angles_and_angle_measure") == "trigonometry_and_vectors"
     assert classify_topic_domain("pc_binomial_theorem") == "polynomials_and_rationals"
+    assert classify_topic_domain("pc_partial_fraction_decomposition") == "polynomials_and_rationals"
+    assert classify_topic_domain("pa_markup_discount_and_tax") == "fractions_decimals_percents"
     assert classify_topic_domain("a2_beginning_algebra_order_of_operations") == "arithmetic_and_expressions"
     assert classify_topic_domain("a2_sequences_and_series_arithmetic_and_geometric_mean") == "exponentials_logs_sequences"
     assert classify_topic_domain("geo_review_simplifying_square_roots") == "exponents_and_radicals"
@@ -243,7 +248,7 @@ def test_archetype_inventory_profiles_topic_difficulty_placements(
     for dom in GLOBAL_ARCHETYPE_REGISTRY.all_domains():
         assert f"`{dom}`" in cat_text
     all_archs = GLOBAL_ARCHETYPE_REGISTRY.all_archetypes()
-    assert len(all_archs) == 47
+    assert len(all_archs) == 80
     for arch in all_archs:
         assert f"`{arch.archetype_id}`" in cat_text
 
@@ -267,7 +272,7 @@ def test_all_archetypes_have_verified_source_exemplars() -> None:
                 )
 
     all_archs = GLOBAL_ARCHETYPE_REGISTRY.all_archetypes()
-    assert len(all_archs) == 47
+    assert len(all_archs) == 80
     for arch in all_archs:
         assert arch.source_refs, f"{arch.archetype_id} missing source_refs"
         for ref in arch.source_refs:

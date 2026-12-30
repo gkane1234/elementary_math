@@ -73,6 +73,57 @@ _CURATED_STANDARD_EXEMPLARS: dict[str, dict[str, str]] = {
             "(e.g., $(3.2 \\times 10^{5}) + (4.5 \\times 10^{4})$)."
         ),
     },
+    "CCSS:6.NS.A.1": {
+        "citation": "CCSS 6.NS.A.1 (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/NS/A/1/",
+        "prompt_markdown": (
+            "Interpret and compute quotients of fractions, and solve word problems involving "
+            "division of fractions by fractions (e.g., using visual fraction models and equations "
+            "to find how much is in each group or what fraction one quantity is of another)."
+        ),
+    },
+    "CCSS:6.NS.B.3": {
+        "citation": "CCSS 6.NS.B.3 (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/NS/B/3/",
+        "prompt_markdown": (
+            "Fluently add, subtract, multiply, and divide multi-digit decimals using the standard "
+            "algorithm for each operation, relating place-value charts, area models, and power-of-10 "
+            "equivalent fractions."
+        ),
+    },
+    "CCSS:6.G.A.1": {
+        "citation": "CCSS 6.G.A.1 (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/G/A/1/",
+        "prompt_markdown": (
+            "Find the area of right triangles, other triangles, special quadrilaterals, and polygons "
+            "by composing into rectangles or decomposing into triangles and other shapes with "
+            "fractional side lengths."
+        ),
+    },
+    "CCSS:6.G.A.2": {
+        "citation": "CCSS 6.G.A.2 (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/G/A/2/",
+        "prompt_markdown": (
+            "Find the volume of a right rectangular prism with fractional edge lengths by packing it "
+            "with unit cubes of the appropriate unit fraction edge lengths, and show that the volume "
+            "is the same as multiplying the edge lengths $V = l w h$."
+        ),
+    },
+    "CCSS:6.RP.A.3c": {
+        "citation": "CCSS 6.RP.A.3c (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/RP/A/3/",
+        "prompt_markdown": (
+            "Find a percent of a quantity as a rate per $100$ (e.g., $30\\%$ of a quantity means "
+            "$\\frac{30}{100}$ times the quantity); solve problems involving finding the whole, "
+            "given a part and the percent, using $10 \\times 10$ grids, percent bars, and equivalent "
+            "fractions."
+        ),
+    },
 }
 
 _INLINE_MATH_SPLIT_RE = re.compile(r"(\$[^$]+\$)")
@@ -81,6 +132,7 @@ _EMPTY_FENCE_PAIRS: tuple[tuple[str, str, str, str, str, str], ...] = (
     (r"\left[\right.", r"\left.\right]", r"\left[", r"\right]", "[", "]"),
     (r"\left|\right.", r"\left.\right|", r"\left|", r"\right|", "|", "|"),
 )
+_PLAIN_CURRENCY_PCT_RE = re.compile(r"(?:\uff04|\\text\{[^{}]*\}|\\%|[\d.,\s\-])+")
 
 
 def clean_openstax_prompt_markdown(text: str) -> str:
@@ -90,7 +142,7 @@ def clean_openstax_prompt_markdown(text: str) -> str:
     out: list[str] = []
     for idx, part in enumerate(parts):
         if idx % 2 == 1:
-            m = part[1:-1].replace("\u2212", "-").replace("\u2013", "-")
+            m = part[1:-1].replace("\u2212", "-").replace("\u2013", "-").replace(r"\$", "\uff04")
             for open_tok, close_tok, clean_open, clean_close, plain_open, plain_close in _EMPTY_FENCE_PAIRS:
                 n_open = m.count(open_tok)
                 n_close = m.count(close_tok)
@@ -102,9 +154,22 @@ def clean_openstax_prompt_markdown(text: str) -> str:
             m = re.sub(r"\\sqrt\{([^{}]+?)\s*([.,;])\s*\}", r"\\sqrt{\1}\2", m)
             m = re.sub(r"\s+", " ", m).strip()
             trailing = ""
-            if m and m[-1] in ".,;":
+            if m and m[-1] in ".,;?":
                 trailing = m[-1]
                 m = m[:-1].rstrip()
+            if (
+                ("\uff04" in m or r"\%" in m or r"\text{" in m)
+                and _PLAIN_CURRENCY_PCT_RE.fullmatch(m)
+                and re.search(r"\d", m)
+            ):
+                plain = re.sub(r"\\text\{([^{}]*)\}", r"\1", m)
+                plain = plain.replace(r"\%", "%")
+                plain = re.sub(r"\s+", " ", plain).strip()
+                plain = re.sub(r"\uff04\s+", "\uff04", plain)
+                plain = re.sub(r"(\d)\s*([.,])\s*(\d)", r"\1\2\3", plain)
+                plain = re.sub(r"(\d)\s*%", r"\1%", plain)
+                out.append(f"{plain}{trailing}")
+                continue
             m = re.sub(r"\b([fghFGH])\s+\(", r"\1(", m)
             m = re.sub(r"\s+,", ",", m)
             m = m.replace("( ", "(").replace(" )", ")")
@@ -118,11 +183,11 @@ def clean_openstax_prompt_markdown(text: str) -> str:
                 out.append(trailing)
         else:
             prose = part
-            prose = re.sub(r"\s+([.,;])", r"\1", prose)
+            prose = re.sub(r"\s+([.,;?])", r"\1", prose)
             out.append(prose)
 
     cleaned = "".join(out)
-    cleaned = re.sub(r"\s+([.,;])", r"\1", cleaned)
+    cleaned = re.sub(r"\s+([.,;?])", r"\1", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     if r"\$" in cleaned:
         raise ValueError(f"Unexpected escaped dollar in cleaned prompt: {cleaned!r}")

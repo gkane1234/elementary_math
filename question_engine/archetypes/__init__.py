@@ -36,6 +36,13 @@ from .factoring import (
     FACTORING_TOPIC_SPECS,
     register_factoring_archetypes,
 )
+from .fractions_decimals_percents import (
+    FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES,
+    FRACTIONS_DECIMALS_PERCENTS_DOMAIN_PACK,
+    FRACTIONS_DECIMALS_PERCENTS_MODIFIERS,
+    FRACTIONS_DECIMALS_PERCENTS_TOPIC_SPECS,
+    register_fractions_decimals_percents_archetypes,
+)
 from .harness import (
     ArchetypeAuditResult,
     DomainAuditResult,
@@ -98,6 +105,7 @@ from .schema import (
 register_factoring_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 register_number_theory_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 register_exponents_and_radicals_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
+register_fractions_decimals_percents_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 
 
 def has_archetypes_for_topic(type_id: str) -> bool:
@@ -130,6 +138,10 @@ __all__ = [
     "FACTORING_DOMAIN_PACK",
     "FACTORING_MODIFIERS",
     "FACTORING_TOPIC_SPECS",
+    "FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES",
+    "FRACTIONS_DECIMALS_PERCENTS_DOMAIN_PACK",
+    "FRACTIONS_DECIMALS_PERCENTS_MODIFIERS",
+    "FRACTIONS_DECIMALS_PERCENTS_TOPIC_SPECS",
     "GLOBAL_ARCHETYPE_REGISTRY",
     "GraphScoreBreakdown",
     "ModifierDef",
@@ -170,6 +182,7 @@ __all__ = [
     "recommend_topic_cutoffs",
     "register_exponents_and_radicals_archetypes",
     "register_factoring_archetypes",
+    "register_fractions_decimals_percents_archetypes",
     "register_number_theory_archetypes",
     "render_domain_inventory_markdown",
     "render_master_archetype_catalog_markdown",

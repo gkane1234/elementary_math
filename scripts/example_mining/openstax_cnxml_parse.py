@@ -203,10 +203,11 @@ def _extract_prompt_and_latex(
             raw_mml = _serialize_mathml(node)
             latex = mathml_to_latex(raw_mml)
             if latex:
+                safe_latex = latex.replace(r"\$", "\uff04").replace("$", "\uff04")
                 latex_bits.append(latex)
-                text_parts.append(f" ${latex}$ ")
+                text_parts.append(f" ${safe_latex}$ ")
             else:
-                fallback = _norm_ws("".join(node.itertext()))
+                fallback = _norm_ws("".join(node.itertext())).replace("$", "\uff04")
                 text_parts.append(f" {fallback or '[math]'} ")
             return
         if tag == "newline":
@@ -219,11 +220,11 @@ def _extract_prompt_and_latex(
             return
 
         if node.text:
-            text_parts.append(node.text)
+            text_parts.append(node.text.replace("$", "\uff04"))
         for child in node:
             walk(child)
             if child.tail:
-                text_parts.append(child.tail)
+                text_parts.append(child.tail.replace("$", "\uff04"))
         if tag in {"para", "item", "row", "entry", "title", "caption"}:
             text_parts.append(" ")
 

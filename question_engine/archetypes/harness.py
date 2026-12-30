@@ -110,6 +110,18 @@ def _instance_from_question(q) -> QuestionInstance:
         knobs=meta.get("knobs") or {},
         sub_form=str(meta.get("sub_form") or ""),
         context_id=str(meta.get("context_id") or ""),
+        extra_metadata={
+            k: meta[k]
+            for k in (
+                "graph_spec",
+                "answer_graph_spec",
+                "graph_role",
+                "coordinate_plane",
+                "diagram_svg",
+                "diagram_spec",
+            )
+            if k in meta
+        },
     )
 
 

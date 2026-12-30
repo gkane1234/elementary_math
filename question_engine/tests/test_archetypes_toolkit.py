@@ -18,8 +18,10 @@ from question_engine.archetypes import (
     ChallengeNode,
     TopicSpec,
     audit_domain,
+    build_archetype_inventory,
     classify_topic_domain,
     generate_for_topic_from_archetypes,
+    load_source_exemplars,
     profile_topic,
     recommend_topic_cutoffs,
     skills_above_stage,
@@ -105,12 +107,16 @@ def test_roadmap_classifies_all_catalog_topics() -> None:
     assert by_dom["factoring"]["remaining_catalog_topics"] == 0
     assert by_dom["number_theory"]["migrated_catalog_topics"] == 8
     assert by_dom["number_theory"]["remaining_catalog_topics"] == 0
+    assert by_dom["exponents_and_radicals"]["migrated_catalog_topics"] == 27
+    assert by_dom["exponents_and_radicals"]["remaining_catalog_topics"] == 0
     assert classify_topic_domain("g6_least_common_multiple") == "number_theory"
     assert classify_topic_domain("quadratic_factoring") == "factoring"
     assert classify_topic_domain("pc_limits_at_infinity") == "calculus"
     assert classify_topic_domain("pc_angles_and_angle_measure") == "trigonometry_and_vectors"
     assert classify_topic_domain("pc_binomial_theorem") == "polynomials_and_rationals"
     assert classify_topic_domain("a2_beginning_algebra_order_of_operations") == "arithmetic_and_expressions"
+    assert classify_topic_domain("a2_sequences_and_series_arithmetic_and_geometric_mean") == "exponentials_logs_sequences"
+    assert classify_topic_domain("geo_review_simplifying_square_roots") == "exponents_and_radicals"
 
 
 def test_single_type_id_handle_generate_supports_archetype_only_topics() -> None:
@@ -193,3 +199,99 @@ def test_preview_cli_modes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -
 
     assert preview_archetypes.main(["--domain", "number_theory", "--audit"]) == 0
     assert "Shift Check [PASS]" in capsys.readouterr().out
+
+
+def test_archetype_inventory_profiles_topic_difficulty_placements(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    entries = build_archetype_inventory(domains=["exponents_and_radicals"])
+    assert len(entries) == 23
+    by_id = {e.archetype_id: e for e in entries}
+    for entry in entries:
+        assert entry.source_refs
+        assert all(
+            ("fs-id" in ref) or (":Example_" in ref) or ref.startswith("CCSS:")
+            for ref in entry.source_refs
+        ), f"Expected item-level provenance on {entry.archetype_id}: {entry.source_refs}"
+        assert len(entry.topic_placements) >= 1
+
+    exp_entry = by_id["exp_product_quotient_power_laws"]
+    placements = {p.type_id: p for p in exp_entry.topic_placements}
+    early = placements["properties_of_exponents"]
+    late = placements["a2_radical_functions_and_rational_exponents_the_properties_of_exponents"]
+    assert early.active_regions == ("easy", "medium", "hard")
+    assert "too_easy" in late.region_ranges
+    assert "hard" not in late.active_regions
+
+    out_cat = tmp_path / "nt_catalog.md"
+    assert (
+        preview_archetypes.main([
+            "--catalog",
+            "--domain", "number_theory",
+            "--out", str(out_cat),
+        ])
+        == 0
+    )
+    capsys.readouterr()
+    nt_text = out_cat.read_text(encoding="utf-8")
+    assert "Archetype × Topic Difficulty Placement" in nt_text
+    assert "num_gcf_integers" in nt_text
+
+    repo_catalog = Path(__file__).resolve().parents[2] / "ARCHETYPE_CATALOG.md"
+    assert repo_catalog.is_file()
+    cat_text = repo_catalog.read_text(encoding="utf-8")
+    for dom in GLOBAL_ARCHETYPE_REGISTRY.all_domains():
+        assert f"`{dom}`" in cat_text
+    all_archs = GLOBAL_ARCHETYPE_REGISTRY.all_archetypes()
+    assert len(all_archs) == 47
+    for arch in all_archs:
+        assert f"`{arch.archetype_id}`" in cat_text
+
+
+def test_all_archetypes_have_verified_source_exemplars() -> None:
+    import re
+
+    exemplars = load_source_exemplars()
+    for dom in GLOBAL_ARCHETYPE_REGISTRY.all_domains():
+        pack = GLOBAL_ARCHETYPE_REGISTRY.get_domain_pack(dom)
+        assert pack.mined_sections, f"{dom} must declare mined_sections"
+        for sec in pack.mined_sections:
+            assert re.fullmatch(r"[a-z0-9-]+:\d+-\d+", sec), f"Bad mined_sections entry: {sec!r}"
+        for arch in pack.archetypes:
+            for ref in arch.source_refs:
+                if ref.startswith("CCSS:"):
+                    continue
+                book, ch_sec, _item_id = ref.split(":")
+                assert f"{book}:{ch_sec}" in pack.mined_sections, (
+                    f"{arch.archetype_id}: ref {ref!r} not in {dom}.mined_sections"
+                )
+
+    all_archs = GLOBAL_ARCHETYPE_REGISTRY.all_archetypes()
+    assert len(all_archs) == 47
+    for arch in all_archs:
+        assert arch.source_refs, f"{arch.archetype_id} missing source_refs"
+        for ref in arch.source_refs:
+            assert ref in exemplars, f"Missing source exemplar for {arch.archetype_id}: {ref}"
+            ex = exemplars[ref]
+            assert ex.citation.strip(), f"Empty citation for {ref}"
+            assert ex.prompt_markdown.strip(), f"Empty prompt_markdown for {ref}"
+            assert r"\left(\right." not in ex.prompt_markdown, f"Empty fence in {ref}"
+            assert r"\left.\right)" not in ex.prompt_markdown, f"Empty fence in {ref}"
+            assert r"\$" not in ex.prompt_markdown, f"Escaped dollar in {ref}"
+            for idx, part in enumerate(re.split(r"(\$[^$]+\$)", ex.prompt_markdown)):
+                if idx % 2 == 1:
+                    assert "\u2212" not in part, f"Unicode minus inside math in {ref}: {part}"
+
+    repo_catalog = Path(__file__).resolve().parents[2] / "ARCHETYPE_CATALOG.md"
+    cat_text = repo_catalog.read_text(encoding="utf-8")
+    assert "Exact Source Question(s) Emulated" in cat_text
+    assert "Mined OpenStax sections" in cat_text
+    assert r"\$" not in cat_text
+    assert r"\left(\right." not in cat_text
+    assert "Hot dogs are sold in packages of ten" in cat_text
+    assert "9 x^{2} - 12 x y + 4 y^{2} - 49" in cat_text
+    assert r"\sqrt{q - 2} + 3 = \sqrt{4 q + 1}" in cat_text
+    assert "Estimate each root between two consecutive whole numbers" in cat_text
+    assert r"For the function $f(x) = \sqrt{2 x - 1}$" in cat_text
+
+

@@ -6,6 +6,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
 import question_engine.types  # noqa: F401 — register question types
+from question_engine.api.archetypes_handler import (
+    handle_archetype_catalog,
+    handle_archetype_generate,
+)
 from question_engine.api_handler import handle_generate, handle_question_types
 
 app = FastAPI(title="Gmath API")
@@ -28,3 +32,15 @@ async def generate(request: Request) -> Response:
 @app.get("/api/question-types")
 async def question_types() -> Response:
     return _from_handler(*handle_question_types())
+
+
+@app.get("/api/archetypes/catalog")
+async def archetypes_catalog() -> Response:
+    return _from_handler(*handle_archetype_catalog())
+
+
+@app.post("/api/archetypes/generate")
+async def archetypes_generate(request: Request) -> Response:
+    payload = await request.json()
+    return _from_handler(*handle_archetype_generate(payload))
+

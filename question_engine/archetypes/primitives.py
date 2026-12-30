@@ -56,7 +56,7 @@ _RAW_SKILLS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     (3, "arithmetic_and_expressions", ("signed_integers", "order_of_operations", "algebraic_expressions")),
     (3, "linear_equations_inequalities", ("linear_equations", "linear_inequalities")),
     (3, "ratios_proportions_rates", ("proportions_rates",)),
-    (3, "exponents_and_radicals", ("exponent_rules", "scientific_notation")),
+    (3, "exponents_and_radicals", ("exponent_rules", "scientific_notation", "perfect_squares_roots")),
     (3, "linear_functions_graphing", ("coordinate_plane",)),
     (3, "geometry", ("geometry_angles_triangles", "pythagorean_theorem")),
     (3, "probability_combinatorics_stats", ("probability_basics",)),
@@ -67,14 +67,14 @@ _RAW_SKILLS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     (4, "polynomials_and_rationals", ("polynomials",)),
     (4, "quadratics_and_complex", ("quadratics", "quadratic_formula", "completing_the_square")),
     (4, "factoring", ("grouping", "special_products", "zero_product", "two_variable_factoring", "prime_irreducible")),
-    (4, "exponents_and_radicals", ("radicals",)),
+    (4, "exponents_and_radicals", ("radicals", "rationalize_denominator", "radical_equations", "distance_midpoint")),
     (4, "exponentials_logs_sequences", ("exponential_growth_decay",)),
     (4, "functions_and_conics", ("functions_domain_range",)),
     # Stage 5: algebra_2 / geometry
     (5, "factoring", ("sum_diff_cubes", "quadratic_form", "grouping_3x1", "factor_theorem", "rational_zero_theorem")),
     (5, "quadratics_and_complex", ("complex_numbers",)),
     (5, "polynomials_and_rationals", ("higher_degree_equations", "rational_expressions", "rational_equations")),
-    (5, "exponents_and_radicals", ("radical_equations",)),
+    (5, "exponents_and_radicals", ("higher_index_roots", "rational_exponents", "two_radical_squaring", "radical_functions")),
     (5, "systems_and_matrices", ("systems_3x3", "matrices")),
     (5, "exponentials_logs_sequences", ("logarithms", "exponential_equations", "sequences_series")),
     (5, "functions_and_conics", ("conics",)),
@@ -219,7 +219,7 @@ def op_factor_pair_search(prod_val: int, sum_val: int) -> NodeSpec:
 
 
 def op_power_root(
-    power: int, max_coeff: int, *, fractional: bool = False
+    power: int, max_coeff: int, *, fractional: bool = False, skill: str | None = None
 ) -> NodeSpec:
     w = (
         0.60
@@ -227,9 +227,9 @@ def op_power_root(
         + 0.28 * math.log2(1 + max(1, abs(max_coeff)))
         + (1.20 if fractional else 0.0)
     )
-    skill = "fractions" if fractional else "special_products"
+    eff_skill = skill if skill is not None else ("fractions" if fractional else "special_products")
     stage = 3 if power == 2 else 4
-    return ("op:power_root", skill, w, stage)
+    return ("op:power_root", eff_skill, w, stage)
 
 
 def op_synthetic_trials(
@@ -361,6 +361,80 @@ def op_combinatorial_eval(n: int, r: int, *, ordered: bool = False) -> NodeSpec:
     return ("op:combinatorial_eval", "combinatorics", w, 5)
 
 
+def op_exponent_laws(
+    n_laws: int,
+    n_vars: int,
+    max_abs_exp: int,
+    *,
+    fractional_exp: bool = False,
+    max_coeff_power: int = 1,
+) -> NodeSpec:
+    w = (
+        0.60
+        + 0.30 * max(1, n_laws)
+        + 0.28 * max(0, n_vars - 1)
+        + 0.18 * math.log2(1 + max(1, max_abs_exp))
+        + 0.22 * math.log2(1 + max(1, max_coeff_power))
+        + (0.65 if fractional_exp else 0.0)
+    )
+    return (
+        "op:exponent_laws",
+        "rational_exponents" if fractional_exp else "exponent_rules",
+        w,
+        5 if fractional_exp else 3,
+    )
+
+
+def op_sci_notation_shift(
+    shift_places: int, sig_digits: int, *, renormalize: bool = False
+) -> NodeSpec:
+    w = (
+        0.55
+        + 0.16 * abs(shift_places)
+        + 0.18 * max(1, sig_digits - 1)
+        + (0.55 if renormalize else 0.0)
+    )
+    return ("op:sci_notation_shift", "scientific_notation", w, 3)
+
+
+def op_decimal_mantissa_arith(sig_digits: int, *, kind: str = "mul") -> NodeSpec:
+    bonus = {"add_sub": 0.15, "mul": 0.45, "div": 0.65}.get(kind, 0.25)
+    w = 0.55 + bonus + 0.24 * max(1, sig_digits)
+    return ("op:decimal_mantissa_arith", "decimals", w, 2)
+
+
+def op_rationalize_conjugate(a: int, b: int, rad: int, num_terms: int = 1) -> NodeSpec:
+    w = 1.15 + 0.35 * max(0, num_terms - 1) + 0.24 * math.log2(1 + a * a + b * b * rad)
+    return ("op:rationalize_conjugate", "rationalize_denominator", w, 4)
+
+
+def op_isolate_and_power(
+    index: int, rhs_mag: int, *, expand_binomial_rhs: bool = False
+) -> NodeSpec:
+    w = (
+        0.70
+        + 0.35 * max(0, index - 2)
+        + 0.24 * math.log2(1 + max(1, abs(rhs_mag) ** index))
+        + (0.95 if expand_binomial_rhs else 0.0)
+    )
+    return ("op:isolate_and_power", "radical_equations", w, 4)
+
+
+def op_domain_check_candidates(n_candidates: int, index: int = 2) -> NodeSpec:
+    w = 0.55 + 0.35 * max(1, n_candidates) + (0.20 if index % 2 == 0 else 0.0)
+    return ("op:domain_check_candidates", "radical_equations", w, 4)
+
+
+def op_coord_delta_or_avg(coords: Sequence[int], *, mode: str = "distance") -> NodeSpec:
+    max_c = max((abs(c) for c in coords), default=1)
+    w = (
+        (0.85 if mode == "distance" else 0.60)
+        + 0.22 * math.log2(1 + max_c)
+        + 0.15 * sum(1 for c in coords if c < 0)
+    )
+    return ("op:coord_delta_or_avg", "distance_midpoint", w, 4)
+
+
 # ---------------------------------------------------------------------------
 # Shared Misconception Traps (kind="trap")
 # ---------------------------------------------------------------------------
@@ -378,8 +452,20 @@ TRAP_PAIRWISE_PRODUCT_FOR_LCM: NodeSpec = ("trap:pairwise_product_for_lcm", "num
 TRAP_GCF_VS_LCM_CONFUSION: NodeSpec = ("trap:gcf_vs_lcm_confusion", "number_theory", 2.4, 2)
 
 TRAP_INEQUALITY_SIGN_FLIP: NodeSpec = ("trap:inequality_sign_flip", "linear_inequalities", 2.4, 3)
-TRAP_EXTRANEOUS_DOMAIN_ROOT: NodeSpec = ("trap:extraneous_domain_root", "radical_equations", 2.8, 5)
+TRAP_EXTRANEOUS_DOMAIN_ROOT: NodeSpec = ("trap:extraneous_domain_root", "radical_equations", 2.8, 4)
 TRAP_DIVIDE_BY_ZERO_RESTRICTION: NodeSpec = ("trap:divide_by_zero_restriction", "rational_expressions", 2.5, 5)
+
+TRAP_NEGATIVE_EXPONENT_SIGN: NodeSpec = ("trap:negative_exponent_sign", "exponent_rules", 2.2, 3)
+TRAP_ZERO_EXPONENT_ONE: NodeSpec = ("trap:zero_exponent_one", "exponent_rules", 1.8, 3)
+TRAP_POWER_TO_COEFF_DISTRIBUTION: NodeSpec = ("trap:power_to_coeff_distribution", "exponent_rules", 2.1, 3)
+TRAP_SCI_NOTATION_DIRECTION: NodeSpec = ("trap:sci_notation_direction", "scientific_notation", 2.0, 3)
+TRAP_ADD_EXPONENTS_IN_SCI_SUM: NodeSpec = ("trap:add_exponents_in_sci_sum", "scientific_notation", 2.3, 3)
+TRAP_ADD_RADICANDS_DIRECTLY: NodeSpec = ("trap:add_radicands_directly", "radicals", 2.3, 4)
+TRAP_BINOMIAL_SQUARE_DROP_MIDDLE: NodeSpec = ("trap:binomial_square_drop_middle", "radicals", 2.4, 4)
+TRAP_PRINCIPAL_ROOT_NEGATIVE_RHS: NodeSpec = ("trap:principal_root_negative_rhs", "radical_equations", 2.6, 4)
+TRAP_EVEN_NUMERATOR_TWO_BRANCHES: NodeSpec = ("trap:even_numerator_two_branches", "rational_exponents", 2.6, 5)
+TRAP_ODD_ROOT_FALSE_RESTRICTION: NodeSpec = ("trap:odd_root_false_restriction", "radical_functions", 2.2, 5)
+TRAP_SUBTRACT_INSTEAD_OF_AVERAGE_MIDPOINT: NodeSpec = ("trap:subtract_instead_of_average_midpoint", "distance_midpoint", 2.0, 4)
 
 
 # ---------------------------------------------------------------------------
@@ -421,6 +507,21 @@ MOD_NONSTANDARD_EQUATION_LHS_RHS = ModifierDef(
 MOD_THREE_OPERANDS = ModifierDef(
     "mod_three_operands",
     description="Extend binary integer operation (GCF/LCM) to 3 operands.",
+)
+MOD_NEGATIVE_EXPONENTS = ModifierDef(
+    "mod_negative_exponents",
+    description="Include negative exponents requiring reciprocal normalization.",
+    skills_added=frozenset({"exponent_rules"}),
+)
+MOD_VARIABLE_RADICAND = ModifierDef(
+    "mod_variable_radicand",
+    description="Include positive variable powers inside the radicand.",
+    skills_added=frozenset({"radicals"}),
+)
+MOD_HIGHER_INDEX_RADICAL = ModifierDef(
+    "mod_higher_index_radical",
+    description="Use cube roots or fourth roots (index n in {3, 4}) instead of square roots.",
+    skills_added=frozenset({"higher_index_roots"}),
 )
 
 

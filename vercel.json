@@ -20,6 +20,14 @@
       "destination": { "service": "pyapi" }
     },
     {
+      "source": "/api/archetypes/catalog",
+      "destination": { "service": "pyapi" }
+    },
+    {
+      "source": "/api/archetypes/generate",
+      "destination": { "service": "pyapi" }
+    },
+    {
       "source": "/(.*)",
       "destination": { "service": "web" }
     }

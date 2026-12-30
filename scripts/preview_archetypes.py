@@ -4,13 +4,17 @@ Usage:
   PYTHONPATH=. python3 scripts/preview_archetypes.py --domain all --audit
   PYTHONPATH=. python3 scripts/preview_archetypes.py --domain number_theory --calibrate
   PYTHONPATH=. python3 scripts/preview_archetypes.py --domain factoring --markdown-report --out /tmp/report.md
+  PYTHONPATH=. python3 scripts/preview_archetypes.py --catalog --domain all --out ARCHETYPE_CATALOG.md
+  PYTHONPATH=. python3 scripts/preview_archetypes.py --sync-sources
   PYTHONPATH=. python3 scripts/preview_archetypes.py --roadmap
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
+import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,13 +25,169 @@ import question_engine.types  # noqa: F401
 from question_engine.api.handler import QUESTION_TYPES
 from question_engine.archetypes import (
     GLOBAL_ARCHETYPE_REGISTRY,
+    SOURCE_EXEMPLARS_PATH,
     audit_domain,
+    build_archetype_inventory,
     generate_for_topic_from_archetypes,
     profile_topic,
     recommend_topic_cutoffs,
+    render_domain_inventory_markdown,
+    render_master_archetype_catalog_markdown,
     summarize_migration_roadmap,
 )
 from scripts.ci_pr_samples import render_latex_for_gfm
+
+_BOOK_SHORT_TITLES: dict[str, str] = {
+    "prealgebra-2e": "OpenStax Prealgebra 2e",
+    "elementary-algebra-2e": "OpenStax Elem. Algebra 2e",
+    "intermediate-algebra-2e": "OpenStax Int. Algebra 2e",
+    "college-algebra-2e": "OpenStax College Algebra 2e",
+    "precalculus-2e": "OpenStax Precalculus 2e",
+}
+
+_KIND_LABELS: dict[str, str] = {
+    "example": "Example",
+    "checkpoint": "Try It",
+    "section_exercise": "Exercise",
+    "other_exercise": "Exercise",
+}
+
+_CURATED_STANDARD_EXEMPLARS: dict[str, dict[str, str]] = {
+    "CCSS:6.NS.B.4": {
+        "citation": "CCSS 6.NS.B.4 (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/NS/B/4/",
+        "prompt_markdown": (
+            "Find the greatest common factor of two whole numbers less than or equal to 100 "
+            "and the least common multiple of two whole numbers less than or equal to 12 "
+            "(equal-kit partitioning & synchronized-cycle word problems)."
+        ),
+    },
+    "CCSS:8.EE.A.4": {
+        "citation": "CCSS 8.EE.A.4 (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/8/EE/A/4/",
+        "prompt_markdown": (
+            "Perform operations with numbers expressed in scientific notation, including "
+            "problems where both decimal and scientific notation are used "
+            "(e.g., $(3.2 \\times 10^{5}) + (4.5 \\times 10^{4})$)."
+        ),
+    },
+}
+
+_INLINE_MATH_SPLIT_RE = re.compile(r"(\$[^$]+\$)")
+_EMPTY_FENCE_PAIRS: tuple[tuple[str, str, str, str, str, str], ...] = (
+    (r"\left(\right.", r"\left.\right)", r"\left(", r"\right)", "(", ")"),
+    (r"\left[\right.", r"\left.\right]", r"\left[", r"\right]", "[", "]"),
+    (r"\left|\right.", r"\left.\right|", r"\left|", r"\right|", "|", "|"),
+)
+
+
+def clean_openstax_prompt_markdown(text: str) -> str:
+    """Normalize extracted OpenStax text and inline LaTeX for clean GFM rendering."""
+    raw = str(text or "")
+    parts = _INLINE_MATH_SPLIT_RE.split(raw)
+    out: list[str] = []
+    for idx, part in enumerate(parts):
+        if idx % 2 == 1:
+            m = part[1:-1].replace("\u2212", "-").replace("\u2013", "-")
+            for open_tok, close_tok, clean_open, clean_close, plain_open, plain_close in _EMPTY_FENCE_PAIRS:
+                n_open = m.count(open_tok)
+                n_close = m.count(close_tok)
+                if n_open == n_close and n_open > 0:
+                    m = m.replace(open_tok, clean_open).replace(close_tok, clean_close)
+                elif n_open or n_close:
+                    m = m.replace(open_tok, plain_open).replace(close_tok, plain_close)
+            m = re.sub(r"\\left\(\(([^()]+)\)\\right\)", r"(\1)", m)
+            m = re.sub(r"\\sqrt\{([^{}]+?)\s*([.,;])\s*\}", r"\\sqrt{\1}\2", m)
+            m = re.sub(r"\s+", " ", m).strip()
+            trailing = ""
+            if m and m[-1] in ".,;":
+                trailing = m[-1]
+                m = m[:-1].rstrip()
+            m = re.sub(r"\b([fghFGH])\s+\(", r"\1(", m)
+            m = re.sub(r"\s+,", ",", m)
+            m = m.replace("( ", "(").replace(" )", ")")
+            m = m.replace(r"\left( ", r"\left(").replace(r" \right)", r"\right)")
+            m = re.sub(r"\(\s*-\s+", "(-", m)
+            m = re.sub(r",\s*-\s+", ", -", m)
+            m = re.sub(r"\s+", " ", m).strip()
+            if m:
+                out.append(f"${m}${trailing}")
+            elif trailing:
+                out.append(trailing)
+        else:
+            prose = part
+            prose = re.sub(r"\s+([.,;])", r"\1", prose)
+            out.append(prose)
+
+    cleaned = "".join(out)
+    cleaned = re.sub(r"\s+([.,;])", r"\1", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if r"\$" in cleaned:
+        raise ValueError(f"Unexpected escaped dollar in cleaned prompt: {cleaned!r}")
+    return cleaned
+
+
+def sync_source_exemplars(*, out_path: Path = SOURCE_EXEMPLARS_PATH) -> dict[str, dict[str, str]]:
+    """Extract verbatim source questions for all registered archetypes into JSON."""
+    from scripts.example_mining.openstax_cnxml_parse import list_book_sections, parse_section_cnxml
+
+    all_refs = sorted({
+        ref
+        for arch in GLOBAL_ARCHETYPE_REGISTRY.all_archetypes()
+        for ref in arch.source_refs
+    })
+    book_cache: dict[str, list] = {}
+    sec_cache: dict[tuple[str, int, int], object] = {}
+    payload: dict[str, dict[str, str]] = {}
+
+    for ref in all_refs:
+        if ref in _CURATED_STANDARD_EXEMPLARS:
+            payload[ref] = dict(_CURATED_STANDARD_EXEMPLARS[ref])
+            continue
+        parts = ref.split(":")
+        if len(parts) != 3:
+            raise ValueError(f"Unsupported non-OpenStax source_ref without curated entry: {ref!r}")
+        book, chap_sec, item_id = parts
+        ch, sc = (int(x) for x in chap_sec.split("-"))
+        if book not in book_cache:
+            book_cache[book] = list_book_sections(book)
+        sec = next((s for s in book_cache[book] if s.chapter == ch and s.section == sc), None)
+        if sec is None:
+            raise ValueError(f"Could not find section {book} {ch}.{sc} for ref {ref!r}")
+        key = (book, ch, sc)
+        if key not in sec_cache:
+            sec_cache[key] = parse_section_cnxml(
+                sec.cnxml_path,
+                book=book,
+                slug=sec.slug,
+                title_override=sec.title,
+            )
+        inv = sec_cache[key]
+        hit = next(
+            (it for it in inv.items if it.item_id == item_id or it.source_anchor == item_id),
+            None,
+        )
+        if hit is None:
+            raise ValueError(f"Could not resolve OpenStax item {ref!r} inside {sec.slug}")
+        prompt_md = clean_openstax_prompt_markdown(hit.prompt_text)
+        if not prompt_md:
+            raise ValueError(f"Resolved OpenStax item {ref!r} produced empty prompt_markdown")
+        book_label = _BOOK_SHORT_TITLES.get(book, book)
+        kind_label = _KIND_LABELS.get(hit.kind, hit.kind.title())
+        payload[ref] = {
+            "citation": f"{book_label} §{ch}.{sc} ({kind_label})",
+            "kind": hit.kind,
+            "source_url": f"https://openstax.org/books/{book}/pages/{sec.slug}#{item_id}",
+            "prompt_markdown": prompt_md,
+        }
+
+    out_path.write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    return payload
 
 
 def _resolve_domains(raw: str, *, default_all: bool = False) -> list[str]:
@@ -137,6 +297,8 @@ def _build_markdown_report(
     count: int,
     seed: int,
     no_prime: bool,
+    *,
+    include_inventory: bool = True,
 ) -> str:
     lines: list[str] = []
     if not type_ids:
@@ -144,6 +306,10 @@ def _build_markdown_report(
             type_ids.extend(GLOBAL_ARCHETYPE_REGISTRY.all_topics(domain=dom))
     lines.append("## Archetype Engine v2 Report\n")
     lines.append(f"Domains: {', '.join(f'`{d}`' for d in domains)} — {len(type_ids)} topic(s), {count} untruncated draws per region.\n")
+    if include_inventory:
+        inv_entries = build_archetype_inventory(domains=domains)
+        for dom in domains:
+            lines.append(render_domain_inventory_markdown(dom, inv_entries, heading_level=3))
     for tid in type_ids:
         spec = GLOBAL_ARCHETYPE_REGISTRY.get_topic_spec(tid)
         lines.append(f"### `{tid}` (stage=`{spec.learner_stage}`, B=`{spec.prompt_branching_factor}`, cutoffs=`{spec.cutoffs}`)\n")
@@ -205,13 +371,32 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-prime", action="store_true", help="Disable mod_prime_irreducible opt-out.")
     parser.add_argument("--audit", action="store_true", help="Run full DomainPack audit harness.")
     parser.add_argument("--calibrate", action="store_true", help="Profile S(q;l) and recommend cutoffs.")
+    parser.add_argument("--catalog", action="store_true", help="Render master Archetype Inventory & Difficulty Placement markdown.")
+    parser.add_argument("--sync-sources", action="store_true", help="Extract verbatim OpenStax source questions into source_exemplars.json.")
+    parser.add_argument("--no-inventory", action="store_true", help="Omit archetype inventory tables from --markdown-report.")
     parser.add_argument("--markdown-report", action="store_true", help="Render GFM LaTeX PR report.")
-    parser.add_argument("--out", default="", help="Optional output file path for --markdown-report.")
+    parser.add_argument("--out", default="", help="Optional output file path for --markdown-report, --catalog, or --sync-sources.")
     parser.add_argument("--roadmap", action="store_true", help="Print 615-topic domain migration roadmap.")
     args = parser.parse_args(argv)
 
     if args.roadmap:
         return _run_roadmap()
+    if args.sync_sources:
+        out_path = Path(args.out) if args.out else SOURCE_EXEMPLARS_PATH
+        synced = sync_source_exemplars(out_path=out_path)
+        print(f"Synced {len(synced)} source exemplars to {out_path}")
+        return 0
+    if args.catalog:
+        md = render_master_archetype_catalog_markdown(
+            domains=_resolve_domains(args.domain, default_all=True),
+            all_catalog_type_ids=QUESTION_TYPES.keys(),
+        )
+        if args.out:
+            Path(args.out).write_text(md, encoding="utf-8")
+            print(f"Wrote {args.out} ({len(md)} chars)")
+        else:
+            print(md)
+        return 0
     if args.audit:
         return _run_audit(_resolve_domains(args.domain, default_all=True))
     if args.calibrate:
@@ -222,7 +407,15 @@ def main(argv: list[str] | None = None) -> int:
     domains = _resolve_domains(args.domain, default_all=False)
 
     if args.markdown_report:
-        md = _build_markdown_report(domains, type_ids, regions, args.count, args.seed, args.no_prime)
+        md = _build_markdown_report(
+            domains,
+            type_ids,
+            regions,
+            args.count,
+            args.seed,
+            args.no_prime,
+            include_inventory=not args.no_inventory,
+        )
         if args.out:
             Path(args.out).write_text(md, encoding="utf-8")
             print(f"Wrote {args.out} ({len(md)} chars)")

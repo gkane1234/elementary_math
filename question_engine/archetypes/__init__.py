@@ -10,6 +10,25 @@ from .calibration import (
     profile_topic,
     recommend_topic_cutoffs,
 )
+from .catalog import (
+    SOURCE_EXEMPLARS_PATH,
+    ArchetypeInventoryEntry,
+    SourceExemplar,
+    TopicArchetypePlacement,
+    build_archetype_inventory,
+    load_source_exemplars,
+    profile_archetype_inventory_entry,
+    render_domain_inventory_markdown,
+    render_master_archetype_catalog_markdown,
+    resolve_source_exemplars,
+)
+from .exponents_and_radicals import (
+    EXPONENTS_RADICALS_ARCHETYPES,
+    EXPONENTS_RADICALS_DOMAIN_PACK,
+    EXPONENTS_RADICALS_MODIFIERS,
+    EXPONENTS_RADICALS_TOPIC_SPECS,
+    register_exponents_and_radicals_archetypes,
+)
 from .factoring import (
     FACTORING_ARCHETYPES,
     FACTORING_DOMAIN_PACK,
@@ -78,6 +97,7 @@ from .schema import (
 # Register built-in domain packs on package import.
 register_factoring_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 register_number_theory_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
+register_exponents_and_radicals_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 
 
 def has_archetypes_for_topic(type_id: str) -> bool:
@@ -87,6 +107,7 @@ def has_archetypes_for_topic(type_id: str) -> bool:
 __all__ = [
     "ACTIVE_REGIONS",
     "ArchetypeAuditResult",
+    "ArchetypeInventoryEntry",
     "ArchetypeRegistry",
     "ArchetypeScoreProfile",
     "ArchetypeTopicRule",
@@ -101,6 +122,10 @@ __all__ = [
     "CrossTopicShiftPair",
     "DomainAuditResult",
     "DomainPack",
+    "EXPONENTS_RADICALS_ARCHETYPES",
+    "EXPONENTS_RADICALS_DOMAIN_PACK",
+    "EXPONENTS_RADICALS_MODIFIERS",
+    "EXPONENTS_RADICALS_TOPIC_SPECS",
     "FACTORING_ARCHETYPES",
     "FACTORING_DOMAIN_PACK",
     "FACTORING_MODIFIERS",
@@ -118,9 +143,12 @@ __all__ = [
     "RHO_SIMULTANEOUS",
     "RecommendedCutoffs",
     "SKILL_CATALOG",
+    "SOURCE_EXEMPLARS_PATH",
     "STAGE_LABELS",
     "SkillDef",
+    "SourceExemplar",
     "StepTraceBuilder",
+    "TopicArchetypePlacement",
     "TopicRegionAuditResult",
     "TopicScoreProfile",
     "TopicSpec",
@@ -128,17 +156,24 @@ __all__ = [
     "audit_cross_topic_region_shift",
     "audit_domain",
     "audit_topic_regions",
+    "build_archetype_inventory",
     "chunking_discount",
     "classify_topic_domain",
     "generate_for_topic_from_archetypes",
     "get_skill_stage",
     "has_archetypes_for_topic",
     "infer_learner_stage_from_type_id",
+    "load_source_exemplars",
     "profile_archetype",
+    "profile_archetype_inventory_entry",
     "profile_topic",
     "recommend_topic_cutoffs",
+    "register_exponents_and_radicals_archetypes",
     "register_factoring_archetypes",
     "register_number_theory_archetypes",
+    "render_domain_inventory_markdown",
+    "render_master_archetype_catalog_markdown",
+    "resolve_source_exemplars",
     "resolve_target_region",
     "score_challenge_graph",
     "skills_above_stage",

@@ -174,17 +174,25 @@ export function evaluateGraphFunction(expression: string, x: number): number | n
     return Number.isFinite(value) ? value : null;
   }
 
-  // a*sqrt(x±h)+k
-  const sqrtMatch = normalized.match(
-    /^(-?\d+(?:\.\d+)?)?\*?sqrt\(x([+-]\d+(?:\.\d+)?)?\)([+-]\d+(?:\.\d+)?)?$/,
+  // a*sqrt(±x±h)+k  or  a*cbrt(±x±h)+k
+  const radMatch = normalized.match(
+    /^([+-]?(?:\d+(?:\.\d+)?)?)?\*?(sqrt|cbrt)\((-?)x([+-]\d+(?:\.\d+)?)?\)([+-]\d+(?:\.\d+)?)?$/,
   );
-  if (sqrtMatch) {
-    const scale = sqrtMatch[1] !== undefined ? Number(sqrtMatch[1]) : 1;
-    const shift = sqrtMatch[2] !== undefined ? Number(sqrtMatch[2]) : 0;
-    const tail = sqrtMatch[3] !== undefined ? Number(sqrtMatch[3]) : 0;
-    const inside = x + shift;
-    if (inside < 0) return null;
-    const value = scale * Math.sqrt(inside) + tail;
+  if (radMatch) {
+    const scaleRaw = radMatch[1];
+    const scale =
+      scaleRaw === undefined || scaleRaw === "" || scaleRaw === "+"
+        ? 1
+        : scaleRaw === "-"
+          ? -1
+          : Number(scaleRaw);
+    const fn = radMatch[2];
+    const xSign = radMatch[3];
+    const shift = radMatch[4] !== undefined ? Number(radMatch[4]) : 0;
+    const tail = radMatch[5] !== undefined ? Number(radMatch[5]) : 0;
+    const inside = (xSign === "-" ? -x : x) + shift;
+    if (fn === "sqrt" && inside < 0) return null;
+    const value = scale * (fn === "cbrt" ? Math.cbrt(inside) : Math.sqrt(inside)) + tail;
     return Number.isFinite(value) ? value : null;
   }
 

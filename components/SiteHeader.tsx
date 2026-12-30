@@ -14,7 +14,7 @@ import { fetchEntitlement } from "@/lib/payment";
 
 export function SiteHeader() {
   const pathname = usePathname();
-  const onGenerate = pathname === GENERATOR_PATH;
+  const onGenerate = pathname === GENERATOR_PATH || pathname.startsWith("/dev");
   const [entitled, setEntitled] = useState(false);
   const [authConfigured, setAuthConfigured] = useState(true);
   const [error, setError] = useState("");

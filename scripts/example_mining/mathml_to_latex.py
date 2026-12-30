@@ -38,11 +38,27 @@ def _presentation_only(mathml: str) -> str:
     return str(math)
 
 
+_REDUNDANT_DBL_PAREN = re.compile(r"\\left\(\(([^()]+)\)\\right\)")
+_EMPTY_FENCE_PAIRS: tuple[tuple[str, str, str, str, str, str], ...] = (
+    (r"\left(\right.", r"\left.\right)", r"\left(", r"\right)", "(", ")"),
+    (r"\left[\right.", r"\left.\right]", r"\left[", r"\right]", "[", "]"),
+    (r"\left|\right.", r"\left.\right|", r"\left|", r"\right|", "|", "|"),
+)
+
+
 def _cleanup_latex(latex: str) -> str:
-    s = latex
+    s = latex.replace("\u2212", "-")
     s = _LIM_UNDERSET.sub(r"\\lim_{\1}", s)
     s = _FENCE_FUNC.sub(r"(\1)", s)
     s = _ABS_FENCE.sub(r"\\left|\1\\right|", s)
+    for open_tok, close_tok, clean_open, clean_close, plain_open, plain_close in _EMPTY_FENCE_PAIRS:
+        n_open = s.count(open_tok)
+        n_close = s.count(close_tok)
+        if n_open == n_close and n_open > 0:
+            s = s.replace(open_tok, clean_open).replace(close_tok, clean_close)
+        elif n_open or n_close:
+            s = s.replace(open_tok, plain_open).replace(close_tok, plain_close)
+    s = _REDUNDANT_DBL_PAREN.sub(r"(\1)", s)
     s = s.replace(r"\rightarrow", r"\to")
     for name in ("sin", "cos", "tan", "sec", "csc", "cot", "ln", "log", "exp"):
         s = s.replace(rf"\text{{{name}}}", rf"\{name}")

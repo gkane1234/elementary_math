@@ -41,10 +41,10 @@ _KEYWORD_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("geometry", ("geo_",)),
     ("probability_combinatorics_stats", ("probabilit", "combination", "permutation", "sample_space", "statistic", "mean", "median")),
     ("systems_and_matrices", ("system", "matric", "determinant")),
-    ("polynomials_and_rationals", ("rational_expression", "rational_function", "polynomial", "binomial_theorem", "remainder_theorem", "fundamental_theorem_of_algebra")),
+    ("polynomials_and_rationals", ("rational_expression", "rational_function", "polynomial", "binomial_theorem", "remainder_theorem", "fundamental_theorem_of_algebra", "partial_fraction")),
     ("functions_and_conics", ("conic", "circle", "ellipse", "hyperbola", "parabola", "general_functions", "relations", "functions_operations", "piecewise_function", "power_function", "transformations_of_graphs", "inverses", "average_rates_of_change")),
     ("ratios_proportions_rates", ("ratio", "proportion", "rate", "variation")),
-    ("fractions_decimals_percents", ("fraction", "decimal", "percent")),
+    ("fractions_decimals_percents", ("fraction", "decimal", "percent", "markup", "discount")),
     ("linear_functions_graphing", ("slope", "graphing_linear", "writing_linear")),
     ("linear_equations_inequalities", ("equation", "inequalit")),
 )

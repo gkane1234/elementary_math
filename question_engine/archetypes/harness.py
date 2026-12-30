@@ -118,6 +118,7 @@ def _instance_from_question(q) -> QuestionInstance:
                 "graph_role",
                 "coordinate_plane",
                 "diagram_svg",
+                "answer_diagram_svg",
                 "diagram_spec",
             )
             if k in meta

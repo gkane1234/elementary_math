@@ -25,11 +25,11 @@ def test_catalog_endpoint_is_fast_and_complete():
     assert elapsed < 2.0, f"Catalog should stay probe-free and fast, took {elapsed:.2f}s"
 
     data = json.loads(body)
-    assert data["totals"]["archetypes"] == 47
-    assert data["totals"]["domains"] == 3
-    assert data["totals"]["topics"] == 52
-    assert data["totals"]["source_exemplars"] == 111
-    assert len(data["archetypes"]) == 47
+    assert data["totals"]["archetypes"] == 80
+    assert data["totals"]["domains"] == 4
+    assert data["totals"]["topics"] == 88
+    assert data["totals"]["source_exemplars"] == 187
+    assert len(data["archetypes"]) == 80
     assert len(data["stages"]) == 7
     assert len(data["roadmap"]) == 17
 
@@ -160,7 +160,7 @@ def test_fastapi_routes_wire_archetypes_endpoints():
 
     r_cat = asyncio.run(archetypes_catalog())
     assert r_cat.status_code == 200
-    assert json.loads(r_cat.body)["totals"]["archetypes"] == 47
+    assert json.loads(r_cat.body)["totals"]["archetypes"] == 80
 
     r_gen = asyncio.run(
         archetypes_generate(
@@ -176,3 +176,21 @@ def test_fastapi_routes_wire_archetypes_endpoints():
     )
     assert r_gen.status_code == 200
     assert len(json.loads(r_gen.body)["questions"]) == 2
+
+    r_diag = asyncio.run(
+        archetypes_generate(
+            _FakeRequest(
+                {
+                    "archetype_id": "dec_add_visual_model",
+                    "count": 2,
+                    "seed": 17,
+                    "include_profile": False,
+                }
+            )
+        )
+    )
+    assert r_diag.status_code == 200
+    diag_qs = json.loads(r_diag.body)["questions"]
+    assert len(diag_qs) == 2
+    for q in diag_qs:
+        assert "<svg" in str(q["extra_metadata"].get("diagram_svg") or "")

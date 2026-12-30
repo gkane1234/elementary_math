@@ -57,6 +57,7 @@ _RAW_SKILLS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     (3, "linear_equations_inequalities", ("linear_equations", "linear_inequalities")),
     (3, "ratios_proportions_rates", ("proportions_rates",)),
     (3, "exponents_and_radicals", ("exponent_rules", "scientific_notation", "perfect_squares_roots")),
+    (3, "fractions_decimals_percents", ("complex_fractions", "percent_applications")),
     (3, "linear_functions_graphing", ("coordinate_plane",)),
     (3, "geometry", ("geometry_angles_triangles", "pythagorean_theorem")),
     (3, "probability_combinatorics_stats", ("probability_basics",)),
@@ -435,6 +436,69 @@ def op_coord_delta_or_avg(coords: Sequence[int], *, mode: str = "distance") -> N
     return ("op:coord_delta_or_avg", "distance_midpoint", w, 4)
 
 
+def op_decimal_place_round(
+    total_digits: int, frac_places: int, *, carry_cascade: bool = False
+) -> NodeSpec:
+    w = (
+        0.55
+        + 0.16 * max(1, int(total_digits))
+        + 0.24 * max(0, int(frac_places))
+        + (0.55 if carry_cascade else 0.0)
+    )
+    return ("op:decimal_place_round", "decimals", w, 2)
+
+
+def op_decimal_arith(
+    sig_digits_list: Sequence[int],
+    frac_places_list: Sequence[int],
+    *,
+    kind: str = "add_sub",
+    shift_places: int = 0,
+    node_id: str = "op:decimal_arith",
+) -> NodeSpec:
+    tot_sig = sum(max(1, int(d)) for d in sig_digits_list)
+    max_fp = max((max(0, int(p)) for p in frac_places_list), default=0)
+    ragged = len({max(0, int(p)) for p in frac_places_list}) > 1
+    kind_bonus = {"add_sub": 0.25 if ragged else 0.0, "mul": 0.35, "div": 0.50}.get(kind, 0.2)
+    w = (
+        0.65
+        + kind_bonus
+        + 0.18 * tot_sig
+        + 0.20 * max_fp
+        + 0.28 * max(0, int(shift_places))
+        + 0.25 * max(0, len(sig_digits_list) - 2)
+    )
+    return (node_id, "decimals", w, 2)
+
+
+def op_percent_convert(
+    sig_digits: int, *, repeating_or_mixed: bool = False, denom: int = 100
+) -> NodeSpec:
+    w = (
+        0.60
+        + 0.22 * max(1, int(sig_digits))
+        + (0.55 if repeating_or_mixed else 0.0)
+        + 0.14 * math.log2(1 + max(2, abs(int(denom))))
+    )
+    return ("op:percent_convert", "percents", w, 2)
+
+
+def op_percent_application(
+    magnitudes: Sequence[int | float],
+    *,
+    multi_step: bool = False,
+    solve_for_base_or_rate: bool = False,
+) -> NodeSpec:
+    max_mag = max((abs(float(m)) for m in magnitudes), default=10.0)
+    w = (
+        0.85
+        + 0.18 * math.log2(1.0 + max_mag)
+        + (0.75 if multi_step else 0.0)
+        + (0.55 if solve_for_base_or_rate else 0.0)
+    )
+    return ("op:percent_application", "percents", w, 2)
+
+
 # ---------------------------------------------------------------------------
 # Shared Misconception Traps (kind="trap")
 # ---------------------------------------------------------------------------
@@ -450,6 +514,18 @@ TRAP_EXTRANEOUS_NEGATIVE_ROOT: NodeSpec = ("trap:extraneous_negative_root", "wor
 TRAP_PSEUDO_PRIME_ODD_COMPOSITE: NodeSpec = ("trap:pseudo_prime_odd_composite", "number_theory", 2.2, 2)
 TRAP_PAIRWISE_PRODUCT_FOR_LCM: NodeSpec = ("trap:pairwise_product_for_lcm", "number_theory", 2.0, 2)
 TRAP_GCF_VS_LCM_CONFUSION: NodeSpec = ("trap:gcf_vs_lcm_confusion", "number_theory", 2.4, 2)
+
+TRAP_ADD_DENOMINATORS_DIRECTLY: NodeSpec = ("trap:add_denominators_directly", "fractions", 2.1, 2)
+TRAP_MIXED_NUMBER_BORROW_OR_IMPROPER: NodeSpec = ("trap:mixed_number_borrow_or_improper", "fractions", 2.2, 2)
+TRAP_RECIPROCAL_WRONG_OPERAND: NodeSpec = ("trap:reciprocal_wrong_operand", "fractions", 2.1, 2)
+TRAP_DECIMAL_MISALIGN_RAGGED: NodeSpec = ("trap:decimal_misalign_ragged", "decimals", 2.0, 2)
+TRAP_DECIMAL_PRODUCT_LEADING_ZEROS: NodeSpec = ("trap:decimal_product_leading_zeros", "decimals", 2.1, 2)
+TRAP_DECIMAL_DIVISOR_SHIFT: NodeSpec = ("trap:decimal_divisor_shift", "decimals", 2.2, 2)
+TRAP_ROUNDING_NINE_CARRY: NodeSpec = ("trap:rounding_nine_carry", "decimals", 1.9, 2)
+TRAP_PERCENT_DECIMAL_SHIFT_DIRECTION: NodeSpec = ("trap:percent_decimal_shift_direction", "percents", 2.0, 2)
+TRAP_PERCENT_CHANGE_WRONG_BASE: NodeSpec = ("trap:percent_change_wrong_base", "percent_applications", 2.3, 3)
+TRAP_DISCOUNT_AMOUNT_VS_SALE_PRICE: NodeSpec = ("trap:discount_amount_vs_sale_price", "percent_applications", 2.1, 3)
+TRAP_INTEREST_TIME_IN_MONTHS: NodeSpec = ("trap:interest_time_in_months", "percent_applications", 2.2, 3)
 
 TRAP_INEQUALITY_SIGN_FLIP: NodeSpec = ("trap:inequality_sign_flip", "linear_inequalities", 2.4, 3)
 TRAP_EXTRANEOUS_DOMAIN_ROOT: NodeSpec = ("trap:extraneous_domain_root", "radical_equations", 2.8, 4)
@@ -506,7 +582,17 @@ MOD_NONSTANDARD_EQUATION_LHS_RHS = ModifierDef(
 )
 MOD_THREE_OPERANDS = ModifierDef(
     "mod_three_operands",
-    description="Extend binary integer operation (GCF/LCM) to 3 operands.",
+    description="Extend binary operation (GCF/LCM/fraction/decimal) to 3 operands.",
+)
+MOD_SIGNED_NUMBERS = ModifierDef(
+    "mod_signed_numbers",
+    description="Include negative signed rational or decimal operands requiring sign rules.",
+    skills_added=frozenset({"signed_integers"}),
+)
+MOD_MIXED_NUMBERS = ModifierDef(
+    "mod_mixed_numbers",
+    description="Include mixed-number operands requiring improper-fraction conversion or borrowing.",
+    skills_added=frozenset({"fractions"}),
 )
 MOD_NEGATIVE_EXPONENTS = ModifierDef(
     "mod_negative_exponents",

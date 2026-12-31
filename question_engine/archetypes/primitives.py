@@ -48,14 +48,14 @@ _RAW_SKILLS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     # Stage 2: grade_6
     (2, "number_theory", ("number_theory", "divisibility", "prime_factorization", "gcf_lcm")),
     (2, "fractions_decimals_percents", ("fractions", "decimals", "percents")),
-    (2, "ratios_proportions_rates", ("ratios_proportions",)),
+    (2, "ratios_proportions_rates", ("ratios_proportions", "unit_rates")),
     (2, "word_problems", ("word_problem",)),
     (2, "geometry", ("geometry_area_volume",)),
     (2, "probability_combinatorics_stats", ("statistics_basics",)),
     # Stage 3: pre_algebra
     (3, "arithmetic_and_expressions", ("signed_integers", "order_of_operations", "algebraic_expressions")),
     (3, "linear_equations_inequalities", ("linear_equations", "linear_inequalities")),
-    (3, "ratios_proportions_rates", ("proportions_rates",)),
+    (3, "ratios_proportions_rates", ("proportions_rates", "similar_figures", "unit_conversions")),
     (3, "exponents_and_radicals", ("exponent_rules", "scientific_notation", "perfect_squares_roots")),
     (3, "fractions_decimals_percents", ("complex_fractions", "percent_applications")),
     (3, "linear_functions_graphing", ("coordinate_plane",)),
@@ -69,6 +69,7 @@ _RAW_SKILLS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     (4, "quadratics_and_complex", ("quadratics", "quadratic_formula", "completing_the_square")),
     (4, "factoring", ("grouping", "special_products", "zero_product", "two_variable_factoring", "prime_irreducible")),
     (4, "exponents_and_radicals", ("radicals", "rationalize_denominator", "radical_equations", "distance_midpoint")),
+    (4, "ratios_proportions_rates", ("algebraic_proportions", "uniform_motion", "direct_inverse_variation")),
     (4, "exponentials_logs_sequences", ("exponential_growth_decay",)),
     (4, "functions_and_conics", ("functions_domain_range",)),
     # Stage 5: algebra_2 / geometry
@@ -76,6 +77,7 @@ _RAW_SKILLS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     (5, "quadratics_and_complex", ("complex_numbers",)),
     (5, "polynomials_and_rationals", ("higher_degree_equations", "rational_expressions", "rational_equations")),
     (5, "exponents_and_radicals", ("higher_index_roots", "rational_exponents", "two_radical_squaring", "radical_functions")),
+    (5, "ratios_proportions_rates", ("rational_motion_equations", "joint_combined_variation")),
     (5, "systems_and_matrices", ("systems_3x3", "matrices")),
     (5, "exponentials_logs_sequences", ("logarithms", "exponential_equations", "sequences_series")),
     (5, "functions_and_conics", ("conics",)),
@@ -499,6 +501,84 @@ def op_percent_application(
     return ("op:percent_application", "percents", w, 2)
 
 
+def op_ratio_scale_or_reduce(
+    terms: Sequence[int | float],
+    *,
+    scale_factor: int = 1,
+    non_integer_terms: bool = False,
+    node_id: str = "op:ratio_scale_or_reduce",
+) -> NodeSpec:
+    max_t = max((abs(float(t)) for t in terms), default=2.0)
+    w = (
+        0.60
+        + 0.18 * max(0, len(terms) - 2)
+        + 0.20 * math.log2(1.0 + max_t)
+        + 0.18 * math.log2(1 + max(1, abs(int(scale_factor))))
+        + (0.65 if non_integer_terms else 0.0)
+    )
+    return (node_id, "ratios_proportions", w, 2)
+
+
+def op_cross_multiply_proportion(
+    terms: Sequence[int | float],
+    *,
+    binomial_terms: int = 0,
+    node_id: str = "op:cross_multiply_proportion",
+) -> NodeSpec:
+    max_t = max((abs(float(t)) for t in terms), default=2.0)
+    bt = max(0, int(binomial_terms))
+    w = 0.75 + 0.22 * math.log2(1.0 + max_t) + 0.75 * bt
+    return (
+        node_id,
+        "algebraic_proportions" if bt > 0 else "ratios_proportions",
+        w,
+        4 if bt > 0 else 2,
+    )
+
+
+def op_unit_factor_chain(
+    n_steps: int,
+    factors: Sequence[int | float],
+    *,
+    compound_rate: bool = False,
+    node_id: str = "op:unit_factor_chain",
+) -> NodeSpec:
+    multi = int(n_steps) >= 2 or compound_rate
+    w = (
+        0.65
+        + 0.45 * max(0, int(n_steps) - 1)
+        + 0.18 * sum(math.log2(1.0 + abs(float(f))) for f in factors)
+        + (0.65 if compound_rate else 0.0)
+    )
+    return (node_id, "unit_conversions" if multi else "unit_rates", w, 3 if multi else 2)
+
+
+def op_variation_k_solve_eval(
+    magnitudes: Sequence[int | float],
+    *,
+    powers: Sequence[int] = (1,),
+    n_vars: int = 2,
+    fractional_root: bool = False,
+    node_id: str = "op:variation_k_solve_eval",
+) -> NodeSpec:
+    max_p = max((abs(int(p)) for p in powers), default=1)
+    max_m = max((abs(float(m)) for m in magnitudes), default=2.0)
+    w = (
+        0.80
+        + 0.35 * max(0, int(n_vars) - 2)
+        + 0.35 * max(0, max_p - 1)
+        + 0.20 * math.log2(1.0 + max_m)
+        + (0.75 if fractional_root else 0.0)
+    )
+    if fractional_root:
+        skill, stage = "fractional_exponents", 6
+    elif n_vars >= 3 or max_p > 1:
+        skill, stage = "joint_combined_variation", 5
+    else:
+        skill, stage = "direct_inverse_variation", 4
+    return (node_id, skill, w, stage)
+
+
 # ---------------------------------------------------------------------------
 # Shared Misconception Traps (kind="trap")
 # ---------------------------------------------------------------------------
@@ -526,6 +606,15 @@ TRAP_PERCENT_DECIMAL_SHIFT_DIRECTION: NodeSpec = ("trap:percent_decimal_shift_di
 TRAP_PERCENT_CHANGE_WRONG_BASE: NodeSpec = ("trap:percent_change_wrong_base", "percent_applications", 2.3, 3)
 TRAP_DISCOUNT_AMOUNT_VS_SALE_PRICE: NodeSpec = ("trap:discount_amount_vs_sale_price", "percent_applications", 2.1, 3)
 TRAP_INTEREST_TIME_IN_MONTHS: NodeSpec = ("trap:interest_time_in_months", "percent_applications", 2.2, 3)
+
+TRAP_RATIO_ORDER_REVERSAL: NodeSpec = ("trap:ratio_order_reversal", "ratios_proportions", 2.0, 2)
+TRAP_PART_TO_PART_VS_WHOLE: NodeSpec = ("trap:part_to_part_vs_whole", "ratios_proportions", 2.1, 2)
+TRAP_ADDITIVE_RATIO_SCALING: NodeSpec = ("trap:additive_ratio_scaling", "ratios_proportions", 2.2, 2)
+TRAP_RATE_RECIPROCAL_DIRECTION: NodeSpec = ("trap:rate_reciprocal_direction", "unit_rates", 2.1, 2)
+TRAP_UNIT_FACTOR_INVERTED: NodeSpec = ("trap:unit_factor_inverted", "unit_rates", 2.2, 2)
+TRAP_SIMILAR_CORRESPONDENCE_MISMATCH: NodeSpec = ("trap:similar_correspondence_mismatch", "similar_figures", 2.3, 3)
+TRAP_DRT_TIME_UNITS_OR_CURRENT_SIGN: NodeSpec = ("trap:drt_time_units_or_current_sign", "uniform_motion", 2.4, 4)
+TRAP_DIRECT_VS_INVERSE_CONFUSION: NodeSpec = ("trap:direct_vs_inverse_confusion", "direct_inverse_variation", 2.4, 4)
 
 TRAP_INEQUALITY_SIGN_FLIP: NodeSpec = ("trap:inequality_sign_flip", "linear_inequalities", 2.4, 3)
 TRAP_EXTRANEOUS_DOMAIN_ROOT: NodeSpec = ("trap:extraneous_domain_root", "radical_equations", 2.8, 4)
@@ -593,6 +682,16 @@ MOD_MIXED_NUMBERS = ModifierDef(
     "mod_mixed_numbers",
     description="Include mixed-number operands requiring improper-fraction conversion or borrowing.",
     skills_added=frozenset({"fractions"}),
+)
+MOD_FRACTIONAL_OR_DECIMAL_QUANTITIES = ModifierDef(
+    "mod_fractional_or_decimal_quantities",
+    description="Use decimal or fractional/mixed-number terms instead of whole numbers.",
+    skills_added=frozenset({"proportions_rates"}),
+)
+MOD_ROOT_POWER_VARIATION = ModifierDef(
+    "mod_root_power_variation",
+    description="Include square-root or cube-root powers in variation models.",
+    skills_added=frozenset({"fractional_exponents"}),
 )
 MOD_NEGATIVE_EXPONENTS = ModifierDef(
     "mod_negative_exponents",

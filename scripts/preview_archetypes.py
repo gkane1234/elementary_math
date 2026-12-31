@@ -124,6 +124,52 @@ _CURATED_STANDARD_EXEMPLARS: dict[str, dict[str, str]] = {
             "fractions."
         ),
     },
+    "CCSS:6.RP.A.1": {
+        "citation": "CCSS 6.RP.A.1 (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/RP/A/1/",
+        "prompt_markdown": (
+            "Understand the concept of a ratio and use ratio language ($a : b$, $a$ to $b$, "
+            "$\\frac{a}{b}$) to describe part-to-part and part-to-whole relationships between two "
+            "quantities, including tape diagrams."
+        ),
+    },
+    "CCSS:6.RP.A.2": {
+        "citation": "CCSS 6.RP.A.2 (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/RP/A/2/",
+        "prompt_markdown": (
+            "Understand the concept of a unit rate $\\frac{a}{b}$ associated with a ratio $a : b$ "
+            "with $b \\neq 0$, and use rate language in the context of a ratio relationship."
+        ),
+    },
+    "CCSS:6.RP.A.3a": {
+        "citation": "CCSS 6.RP.A.3a (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/RP/A/3/",
+        "prompt_markdown": (
+            "Make tables of equivalent ratios relating quantities with whole-number measurements, "
+            "find missing values in the tables, use double number line diagrams, and compare ratios."
+        ),
+    },
+    "CCSS:6.RP.A.3b": {
+        "citation": "CCSS 6.RP.A.3b (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/RP/A/3/",
+        "prompt_markdown": (
+            "Solve unit rate problems including those involving unit pricing and constant speed, "
+            "and represent constant-rate proportional relationships with equations of the form $y = k x$."
+        ),
+    },
+    "CCSS:6.RP.A.3d": {
+        "citation": "CCSS 6.RP.A.3d (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/RP/A/3/",
+        "prompt_markdown": (
+            "Use ratio reasoning to convert measurement units; manipulate and transform units "
+            "appropriately when multiplying or dividing quantities."
+        ),
+    },
 }
 
 _INLINE_MATH_SPLIT_RE = re.compile(r"(\$[^$]+\$)")

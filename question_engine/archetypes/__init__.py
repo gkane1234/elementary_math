@@ -67,6 +67,13 @@ from .primitives import (
     infer_learner_stage_from_type_id,
     skills_above_stage,
 )
+from .ratios_proportions_rates import (
+    RATIOS_PROPORTIONS_RATES_ARCHETYPES,
+    RATIOS_PROPORTIONS_RATES_DOMAIN_PACK,
+    RATIOS_PROPORTIONS_RATES_MODIFIERS,
+    RATIOS_PROPORTIONS_RATES_TOPIC_SPECS,
+    register_ratios_proportions_rates_archetypes,
+)
 from .roadmap import (
     CANONICAL_DOMAINS,
     classify_topic_domain,
@@ -106,6 +113,7 @@ register_factoring_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 register_number_theory_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 register_exponents_and_radicals_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 register_fractions_decimals_percents_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
+register_ratios_proportions_rates_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 
 
 def has_archetypes_for_topic(type_id: str) -> bool:
@@ -151,6 +159,10 @@ __all__ = [
     "NUMBER_THEORY_TOPIC_SPECS",
     "QuestionArchetype",
     "QuestionInstance",
+    "RATIOS_PROPORTIONS_RATES_ARCHETYPES",
+    "RATIOS_PROPORTIONS_RATES_DOMAIN_PACK",
+    "RATIOS_PROPORTIONS_RATES_MODIFIERS",
+    "RATIOS_PROPORTIONS_RATES_TOPIC_SPECS",
     "RHO_SEQUENTIAL",
     "RHO_SIMULTANEOUS",
     "RecommendedCutoffs",
@@ -184,6 +196,7 @@ __all__ = [
     "register_factoring_archetypes",
     "register_fractions_decimals_percents_archetypes",
     "register_number_theory_archetypes",
+    "register_ratios_proportions_rates_archetypes",
     "render_domain_inventory_markdown",
     "render_master_archetype_catalog_markdown",
     "resolve_source_exemplars",

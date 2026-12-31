@@ -1166,3 +1166,355 @@ def verify_percent_application(inst: QuestionInstance) -> None:
     )
 
 
+# ---------------------------------------------------------------------------
+# Ratios, Proportions, Rates & Variation exact verifiers
+# ---------------------------------------------------------------------------
+
+
+def verify_ratio_or_part_whole(inst: QuestionInstance) -> None:
+    """Verify reduced colon/fraction ratios, part-part-whole, missing table values, and ratio comparisons."""
+    assert "$" not in inst.prompt_latex and r"\$" not in inst.prompt_latex
+    assert "$" not in inst.answer_latex and r"\$" not in inst.answer_latex
+    if inst.knobs.get("has_diagram"):
+        svg = str(inst.extra_metadata.get("diagram_svg") or "")
+        assert "<svg" in svg, f"Missing SVG diagram for {inst.archetype_id}"
+
+    mode = str(inst.knobs["mode"])
+    a_s = inst.answer_latex.strip()
+    if mode == "colon_ratio":
+        exp_a = Fraction(str(inst.knobs["num"]))
+        exp_b = Fraction(str(inst.knobs["den"]))
+        assert exp_b != 0
+        expected = exp_a / exp_b
+        m = re.fullmatch(r"(\d+)\s*:\s*(\d+)", a_s)
+        assert m is not None, f"Expected reduced a:b colon ratio, got {a_s!r}"
+        p, q = int(m.group(1)), int(m.group(2))
+        assert q > 0 and math.gcd(p, q) == 1, f"Unreduced colon ratio: {a_s!r}"
+        assert Fraction(p, q) == expected, (inst.prompt_latex, a_s, expected)
+    elif mode == "fraction_ratio":
+        exp_a = Fraction(str(inst.knobs["num"]))
+        exp_b = Fraction(str(inst.knobs["den"]))
+        assert exp_b != 0
+        expected = exp_a / exp_b
+        _assert_reduced_fraction_str(a_s, allow_mixed=False)
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, a_s, expected)
+    elif mode == "part_value":
+        expected = Fraction(str(inst.knobs["expected"]))
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, a_s, expected)
+    elif mode == "compare_symbol":
+        r1 = Fraction(str(inst.knobs["r1"]))
+        r2 = Fraction(str(inst.knobs["r2"]))
+        exp_sym = "<" if r1 < r2 else (">" if r1 > r2 else "=")
+        assert a_s == exp_sym, (inst.prompt_latex, r1, r2, a_s)
+    elif mode == "greater_ratio":
+        r1 = Fraction(str(inst.knobs["r1"]))
+        r2 = Fraction(str(inst.knobs["r2"]))
+        expected = max(r1, r2)
+        _assert_reduced_fraction_str(a_s, allow_mixed=False)
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, r1, r2, a_s, expected)
+    else:
+        raise AssertionError(f"Unknown ratio verifier mode: {mode!r}")
+
+
+def verify_rate_or_unit_conversion(inst: QuestionInstance) -> None:
+    """Verify unit rates, rate comparisons, y=kx equations, unit factor chains, and temperature conversions."""
+    assert "$" not in inst.prompt_latex and r"\$" not in inst.prompt_latex, (
+        f"Avoid literal dollar sign in prompt_latex: {inst.prompt_latex!r}"
+    )
+    assert "$" not in inst.answer_latex and r"\$" not in inst.answer_latex, (
+        f"Avoid literal dollar sign in answer_latex: {inst.answer_latex!r}"
+    )
+    if inst.knobs.get("has_diagram"):
+        svg = str(inst.extra_metadata.get("diagram_svg") or "")
+        assert "<svg" in svg, f"Missing SVG diagram for {inst.archetype_id}"
+
+    mode = str(inst.knobs["mode"])
+    a_s = inst.answer_latex.strip()
+    if mode == "unit_rate":
+        amount = Fraction(str(inst.knobs["amount"]))
+        units = Fraction(str(inst.knobs["units"]))
+        expected = amount / units
+        if "scale_to" in inst.knobs:
+            expected *= Fraction(str(inst.knobs["scale_to"]))
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, a_s, expected)
+    elif mode == "compare_rates":
+        r1 = Fraction(str(inst.knobs["a1"])) / Fraction(str(inst.knobs["b1"]))
+        r2 = Fraction(str(inst.knobs["a2"])) / Fraction(str(inst.knobs["b2"]))
+        cmp_kind = str(inst.knobs["cmp_kind"])
+        if cmp_kind == "max":
+            expected = max(r1, r2)
+        elif cmp_kind == "min":
+            expected = min(r1, r2)
+        elif cmp_kind == "diff":
+            expected = abs(r1 - r2)
+        else:
+            raise AssertionError(f"Unknown compare_rates cmp_kind: {cmp_kind!r}")
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, a_s, r1, r2, expected)
+    elif mode == "rate_equation":
+        dep_var = str(inst.knobs["dep_var"])
+        indep_var = str(inst.knobs["indep_var"])
+        k_exp = Fraction(str(inst.knobs["k"]))
+        assert "=" in a_s, f"Expected equation in answer_latex: {a_s!r}"
+        lhs_s, rhs_s = a_s.split("=", 1)
+        assert lhs_s.strip() == dep_var, f"Expected LHS {dep_var!r}, got {lhs_s!r}"
+        rhs_expr = latex_to_sympy(rhs_s.strip())
+        sym_x = sp.Symbol(indep_var)
+        expected_expr = sp.Rational(k_exp.numerator, k_exp.denominator) * sym_x
+        assert sp.simplify(rhs_expr - expected_expr) == 0, (inst.prompt_latex, a_s, expected_expr)
+    elif mode == "rate_solve_x":
+        k_exp = Fraction(str(inst.knobs["k"]))
+        y_target = Fraction(str(inst.knobs["y_target"]))
+        expected = y_target / k_exp
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, a_s, expected)
+    elif mode == "unit_convert":
+        expected = Fraction(str(inst.knobs["start"]))
+        for f_str in inst.knobs["factors"]:
+            expected *= Fraction(str(f_str))
+        if "add_after" in inst.knobs:
+            expected += Fraction(str(inst.knobs["add_after"]))
+        if "sub_after" in inst.knobs:
+            expected = abs(expected - Fraction(str(inst.knobs["sub_after"])))
+        if "mult_before" in inst.knobs:
+            expected = (
+                Fraction(str(inst.knobs["start"])) * Fraction(str(inst.knobs["mult_before"]))
+            )
+            for f_str in inst.knobs["factors"]:
+                expected *= Fraction(str(f_str))
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, a_s, expected)
+    elif mode == "temp_convert":
+        direction = str(inst.knobs["direction"])
+        val = Fraction(str(inst.knobs["value"]))
+        if direction == "F_to_C":
+            expected = Fraction(5, 9) * (val - 32)
+        elif direction == "C_to_F":
+            expected = Fraction(9, 5) * val + 32
+        else:
+            raise AssertionError(f"Unknown temp direction: {direction!r}")
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, a_s, expected)
+    else:
+        raise AssertionError(f"Unknown rate/unit verifier mode: {mode!r}")
+
+
+def verify_proportion_or_similar_figures(inst: QuestionInstance) -> None:
+    """Verify proportion truth checks, monomial/binomial proportion solving, word problems, and similar figures."""
+    assert "$" not in inst.prompt_latex and r"\$" not in inst.prompt_latex
+    assert "$" not in inst.answer_latex and r"\$" not in inst.answer_latex
+    if inst.knobs.get("has_diagram"):
+        svg = str(inst.extra_metadata.get("diagram_svg") or "")
+        assert "<svg" in svg, f"Missing SVG diagram for {inst.archetype_id}"
+
+    mode = str(inst.knobs["mode"])
+    a_s = inst.answer_latex.strip()
+    if mode == "verify_tf":
+        a, b = Fraction(str(inst.knobs["a"])), Fraction(str(inst.knobs["b"]))
+        c, d = Fraction(str(inst.knobs["c"])), Fraction(str(inst.knobs["d"]))
+        expected = r"\text{Yes}" if a * d == b * c else r"\text{No}"
+        assert a_s == expected, (inst.prompt_latex, a_s, expected)
+    elif mode == "solve_equation":
+        var_name = str(inst.knobs["var"])
+        eq_tex = extract_math_after_colon(inst.prompt_latex)
+        assert "=" in eq_tex, f"Missing '=' in proportion equation: {eq_tex!r}"
+        lhs_s, rhs_s = eq_tex.split("=", 1)
+        def _exact_dec_to_frac(tex: str) -> str:
+            def _repl(m: re.Match[str]) -> str:
+                f = Fraction(Decimal(m.group(0)))
+                return str(f.numerator) if f.denominator == 1 else rf"\frac{{{f.numerator}}}{{{f.denominator}}}"
+            return re.sub(r"\d+\.\d+", _repl, tex)
+
+        lhs_expr = latex_to_sympy(_exact_dec_to_frac(lhs_s.strip()))
+        rhs_expr = latex_to_sympy(_exact_dec_to_frac(rhs_s.strip()))
+        got_f = parse_rational_or_mixed_latex(a_s)
+        if "/" in a_s or r"\frac" in a_s:
+            _assert_reduced_fraction_str(a_s, allow_mixed=False)
+        got_sp = sp.Rational(got_f.numerator, got_f.denominator)
+        var_sym = sp.Symbol(var_name, positive=False)
+        # Re-parse without positive assumptions so negative solutions verify cleanly.
+        lhs_v = sp.simplify(lhs_expr.subs({s: got_sp for s in lhs_expr.free_symbols}))
+        rhs_v = sp.simplify(rhs_expr.subs({s: got_sp for s in rhs_expr.free_symbols}))
+        assert lhs_v.is_finite and rhs_v.is_finite, (inst.prompt_latex, a_s, lhs_v, rhs_v)
+        assert sp.simplify(lhs_v - rhs_v) == 0, (inst.prompt_latex, a_s, lhs_v, rhs_v)
+        if "expected" in inst.knobs:
+            assert got_f == Fraction(str(inst.knobs["expected"])), (inst.prompt_latex, a_s, inst.knobs["expected"])
+        _ = var_sym
+    elif mode == "scale_word":
+        expected = Fraction(str(inst.knobs["expected"]))
+        a_ref = Fraction(str(inst.knobs["a_ref"]))
+        b_ref = Fraction(str(inst.knobs["b_ref"]))
+        c_val = Fraction(str(inst.knobs["c_val"]))
+        calc = (a_ref * c_val) / b_ref
+        if "delta_base" in inst.knobs:
+            calc = abs(calc - Fraction(str(inst.knobs["delta_base"])))
+        elif "add_base" in inst.knobs:
+            calc = calc + Fraction(str(inst.knobs["add_base"]))
+        assert calc == expected, (a_ref, b_ref, c_val, expected, calc)
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, a_s, expected)
+    elif mode == "similar_side":
+        scale = Fraction(str(inst.knobs["scale"]))
+        base_side = Fraction(str(inst.knobs["base_side"]))
+        expected = base_side * scale
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, a_s, expected)
+    elif mode == "similar_perimeter":
+        scale = Fraction(str(inst.knobs["scale"]))
+        sides = [Fraction(str(s)) for s in inst.knobs["small_sides"]]
+        expected = sum(sides, Fraction(0)) * scale
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, a_s, expected)
+    else:
+        raise AssertionError(f"Unknown proportion verifier mode: {mode!r}")
+
+
+def verify_uniform_motion(inst: QuestionInstance) -> None:
+    """Independently check exact uniform-motion (d = rt) physical equations and positive answers."""
+    assert "$" not in inst.prompt_latex and r"\$" not in inst.prompt_latex
+    kind = str(inst.knobs["kind"])
+    got = parse_rational_or_mixed_latex(inst.answer_latex.strip())
+    assert got > 0, f"Expected positive physical answer, got {got} in {inst.prompt_latex!r}"
+
+    if kind == "single_d":
+        r = Fraction(str(inst.knobs["r"]))
+        t = Fraction(str(inst.knobs["t"]))
+        assert got == r * t, (r, t, got)
+    elif kind == "single_t":
+        d = Fraction(str(inst.knobs["d"]))
+        r = Fraction(str(inst.knobs["r"]))
+        assert got == d / r, (d, r, got)
+    elif kind == "two_leg_avg":
+        d1, d2 = Fraction(str(inst.knobs["d1"])), Fraction(str(inst.knobs["d2"]))
+        t1, t2 = Fraction(str(inst.knobs["t1"])), Fraction(str(inst.knobs["t2"]))
+        assert got == (d1 + d2) / (t1 + t2), (d1, d2, t1, t2, got)
+    elif kind == "meet_time":
+        r1, r2 = Fraction(str(inst.knobs["r1"])), Fraction(str(inst.knobs["r2"]))
+        dist = Fraction(str(inst.knobs["dist"]))
+        assert (r1 + r2) * got == dist, (r1, r2, dist, got)
+    elif kind == "meet_rate":
+        t1, t2 = Fraction(str(inst.knobs["t1"])), Fraction(str(inst.knobs["t2"]))
+        dr = Fraction(str(inst.knobs["dr"]))
+        dist = Fraction(str(inst.knobs["dist"]))
+        r_slow = got
+        assert r_slow * t1 + (r_slow + dr) * t2 == dist, (t1, t2, dr, dist, got)
+    elif kind == "equal_dist_rate":
+        t1, t2 = Fraction(str(inst.knobs["t1"])), Fraction(str(inst.knobs["t2"]))
+        dr = Fraction(str(inst.knobs["dr"]))
+        assert t1 * got == t2 * (got + dr), (t1, t2, dr, got)
+    elif kind == "two_stage_linear":
+        t1, t2 = Fraction(str(inst.knobs["t1"])), Fraction(str(inst.knobs["t2"]))
+        a_mul = Fraction(str(inst.knobs.get("a_mul", "1")))
+        b_add = Fraction(str(inst.knobs["b_add"]))
+        dist = Fraction(str(inst.knobs["dist"]))
+        assert t1 * got + t2 * (a_mul * got + b_add) == dist, (t1, t2, a_mul, b_add, dist, got)
+    elif kind == "wind_equal_time":
+        d1, d2 = Fraction(str(inst.knobs["d1"])), Fraction(str(inst.knobs["d2"]))
+        c = Fraction(str(inst.knobs["current"]))
+        assert got > c > 0, (got, c)
+        assert d1 / (got - c) == d2 / (got + c), (d1, d2, c, got)
+    elif kind == "wind_round_trip":
+        d = Fraction(str(inst.knobs["d"]))
+        c = Fraction(str(inst.knobs["current"]))
+        total_t = Fraction(str(inst.knobs["total_t"]))
+        assert got > c > 0, (got, c)
+        assert d / (got - c) + d / (got + c) == total_t, (d, c, total_t, got)
+    elif kind == "two_leg_total_time":
+        d1, d2 = Fraction(str(inst.knobs["d1"])), Fraction(str(inst.knobs["d2"]))
+        dr = Fraction(str(inst.knobs["dr"]))
+        total_t = Fraction(str(inst.knobs["total_t"]))
+        assert got > 0 and got + dr > 0, (got, dr)
+        assert d1 / got + d2 / (got + dr) == total_t, (d1, d2, dr, total_t, got)
+    else:
+        raise AssertionError(f"Unknown uniform motion kind: {kind!r}")
+
+
+def verify_variation_instance(inst: QuestionInstance) -> None:
+    """Verify exact direct, inverse, power, joint, combined, and root variation equations and evaluations."""
+    assert "$" not in inst.prompt_latex and r"\$" not in inst.prompt_latex
+    k_val = Fraction(str(inst.knobs["k"]))
+    assert k_val != 0
+    num_factors: list[tuple[str, int, str]] = list(inst.knobs["num_factors"])  # (var, pow_num, kind='pow'|'sqrt'|'cbrt')
+    den_factors: list[tuple[str, int, str]] = list(inst.knobs["den_factors"])
+    dep_var = str(inst.knobs["dep_var"])
+
+    def _eval_factor(val: Fraction, p: int, fkind: str) -> Fraction:
+        if fkind == "pow":
+            return val ** p
+        if fkind == "sqrt":
+            rt_n = math.isqrt(val.numerator)
+            rt_d = math.isqrt(val.denominator)
+            assert rt_n * rt_n == val.numerator and rt_d * rt_d == val.denominator
+            return Fraction(rt_n, rt_d) ** p
+        if fkind == "cbrt":
+            def _icbrt(n: int) -> int:
+                s = -1 if n < 0 else 1
+                r = round(abs(n) ** (1.0 / 3.0))
+                while (r + 1) ** 3 <= abs(n):
+                    r += 1
+                while r ** 3 > abs(n):
+                    r -= 1
+                assert r ** 3 == abs(n), f"Not exact cube: {n}"
+                return s * r
+            return Fraction(_icbrt(val.numerator), _icbrt(val.denominator)) ** p
+        raise AssertionError(f"Unknown variation factor kind: {fkind!r}")
+
+    def _eval_model(vals: Mapping[str, Fraction]) -> Fraction:
+        out = k_val
+        for vn, p, fk in num_factors:
+            out *= _eval_factor(vals[vn], p, fk)
+        for vn, p, fk in den_factors:
+            out /= _eval_factor(vals[vn], p, fk)
+        return out
+
+    # Confirm initial tuple satisfies k
+    init_vals = {vn: Fraction(str(v)) for vn, v in inst.knobs["init_inputs"].items()}
+    assert _eval_model(init_vals) == Fraction(str(inst.knobs["init_y"])), (inst.knobs, _eval_model(init_vals))
+
+    ask = str(inst.knobs["ask"])
+    a_s = inst.answer_latex.strip()
+    if ask == "equation":
+        assert "=" in a_s, f"Expected equation answer, got {a_s!r}"
+        lhs_s, rhs_s = a_s.split("=", 1)
+        assert lhs_s.strip() == dep_var, f"Expected LHS {dep_var!r}, got {lhs_s!r}"
+        rhs_expr = latex_to_sympy(rhs_s.strip(), positive_vars=False)
+        for test_idx in (1, 2):
+            subs_map: dict[sp.Symbol, sp.Rational] = {}
+            test_vals: dict[str, Fraction] = {}
+            for pos, (vn, _p, fk) in enumerate(num_factors + den_factors):
+                if fk == "sqrt":
+                    tv = Fraction((test_idx + 1 + pos) ** 2, 1)
+                elif fk == "cbrt":
+                    tv = Fraction((test_idx + 1 + pos) ** 3, 1)
+                else:
+                    tv = Fraction(test_idx + 2 + pos, 1)
+                test_vals[vn] = tv
+                subs_map[sp.Symbol(vn, positive=False)] = sp.Rational(tv.numerator, tv.denominator)
+            exp_y = _eval_model(test_vals)
+            # Substitute matching symbol names regardless of SymPy assumptions
+            got_y = sp.simplify(
+                rhs_expr.subs({s: subs_map[sp.Symbol(s.name, positive=False)] for s in rhs_expr.free_symbols})
+            )
+            exp_sp = sp.Rational(exp_y.numerator, exp_y.denominator)
+            assert sp.simplify(got_y - exp_sp) == 0, (inst.prompt_latex, a_s, test_vals, got_y, exp_sp)
+    elif ask == "eval_y":
+        target_vals = {vn: Fraction(str(v)) for vn, v in inst.knobs["target_inputs"].items()}
+        expected = _eval_model(target_vals)
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, a_s, expected)
+    elif ask == "eval_x":
+        target_y = Fraction(str(inst.knobs["target_y"]))
+        target_var = str(inst.knobs["target_var"])
+        got = parse_rational_or_mixed_latex(a_s)
+        vals = {vn: Fraction(str(v)) for vn, v in inst.knobs.get("other_inputs", {}).items()}
+        vals[target_var] = got
+        assert _eval_model(vals) == target_y, (inst.prompt_latex, a_s, vals, target_y)
+    else:
+        raise AssertionError(f"Unknown variation ask: {ask!r}")
+
+
+

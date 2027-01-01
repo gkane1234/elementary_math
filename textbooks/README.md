@@ -1,8 +1,12 @@
-# Local OpenStax HTML mirrors
+# OpenStax source setup
+
+The [blueprint guide](../docs/curriculum/blueprint-guide.md) defines curriculum coverage and provenance. The seven books below are the current parser defaults. Verify additional collections and editions separately. Keep source revisions with the mining evidence.
+
+## Local mirrors
 
 Polite local cache of OpenStax book pages for example mining. **Not committed** (see root `.gitignore`).
 
-OpenStax textbooks are [CC BY-NC-SA](https://creativecommons.org/licenses/by-nc-sa/4.0/). Cite the canonical URL when mining; paraphrase into cards — do not republish exercise banks.
+Check the license and attribution requirements of each edition and any third-party items. Cite the canonical source when mining. Keep full exercise banks out of version control.
 
 ## Books in this curriculum set
 

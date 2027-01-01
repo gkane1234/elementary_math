@@ -1,5 +1,7 @@
 # Product Roadmap: The Ultimate Teacher's Helper
 
+For curriculum discovery, follow the [project sequence](PROJECT.md) and [current handoff](docs/work/next.json). This roadmap orders product work only.
+
 This is the long-term product vision for elementary_math. Actionable, small-scoped work items live in
 [BACKLOG.md](BACKLOG.md) under **Roadmap**, tagged with IDs like `[R-B3]` that map to the epics below.
 Project Improver works those items one at a time, in order, after the existing question-fix items.
@@ -34,7 +36,7 @@ research-backed spacing and interleaving, and can be adjusted as easily as a doc
 
 ## Already built
 
-See the **Feature inventory** in [README.md](README.md) for file-level detail. Highlights, mapped to the epics below:
+See the [architecture](ARCHITECTURE.md) and [project map](docs/index.md) for file-level detail. Highlights, mapped to the epics below:
 
 | Already built | Related epic |
 |---|---|

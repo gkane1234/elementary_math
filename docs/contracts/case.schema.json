@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Evaluation case",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "case_id", "unit", "generator_revision", "rubric_version", "learner_context", "samples"],
+  "properties": {
+    "version": {"const": 1},
+    "case_id": {"type": "string", "pattern": "\\S"},
+    "unit": {"enum": ["item", "batch", "sweep", "worksheet"]},
+    "generator_revision": {"type": "string", "pattern": "\\S"},
+    "rubric_version": {"type": "string", "pattern": "\\S"},
+    "learner_context": {"type": "string", "pattern": "\\S"},
+    "samples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type_id",
+          "archetype_id",
+          "settings",
+          "seed",
+          "difficulty",
+          "prompt",
+          "answer",
+          "attachments"
+        ],
+        "properties": {
+          "type_id": {"type": "string", "pattern": "\\S"},
+          "archetype_id": {"anyOf": [{"type": "string", "pattern": "\\S"}, {"type": "null"}]},
+          "settings": {"type": "object"},
+          "seed": {"type": "integer"},
+          "difficulty": {"type": "number", "minimum": 0, "maximum": 25},
+          "prompt": {"type": "string", "pattern": "\\S"},
+          "answer": {"type": "string", "pattern": "\\S"},
+          "attachments": {
+            "type": "array",
+            "items": {"type": "string", "pattern": "\\S"},
+            "minItems": 0,
+            "uniqueItems": true
+          }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"unit": {"const": "item"}}},
+      "then": {"properties": {"samples": {"maxItems": 1}}}
+    },
+    {
+      "if": {"properties": {"unit": {"enum": ["batch", "sweep"]}}},
+      "then": {"properties": {"samples": {"minItems": 2}}}
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 [![CI](https://github.com/gkane1234/elementary_math/actions/workflows/pr-verify.yml/badge.svg)](https://github.com/gkane1234/elementary_math/actions/workflows/pr-verify.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Gmath** is a full-stack **Next.js + Python/FastAPI** application that generates customizable, print-ready math worksheets across **615 problem types** from **Grade 6 through Calculus**, with a **continuous difficulty scale.
+**Gmath** is a full-stack **Next.js + Python/FastAPI** application that generates customizable, print-ready math worksheets across **615 catalog entries** from **Grade 6 through Calculus**, with a **continuous difficulty scale**.
 
 **Live app:** [elementary-math.vercel.app](https://elementary-math.vercel.app) *(migrating to `Gmath_Worksheets`)*
 
@@ -11,7 +11,7 @@
 
 ## Key Capabilities
 
-- **615 Problem Types Across 7 Courses:** Grade 6, Pre-Algebra, Algebra 1, Algebra 2, Geometry, Precalculus, and Calculus—each with deterministic seeding, answer keys, and prerequisite-aware progressive topic ramps.
+- **615 Catalog Entries Across 7 Courses:** Grade 6, Pre-Algebra, Algebra 1, Algebra 2, Geometry, Precalculus, and Calculus—each with deterministic seeding, answer keys, and prerequisite-aware progressive topic ramps.
 - **Continuous Difficulty Calibration ($D \in [0, 25]$):** Raising difficulty changes the mathematical structure of the problem (e.g., monic trinomial → non-unit leading coefficient → unsorted multi-step with GCF), and worksheet presets ramp difficulty smoothly across a page.
 - **Typeset Math & Programmatic Diagrams:** Client-side KaTeX rendering plus programmatic SVG geometry figures, number lines, tape diagrams, and coordinate graphs—printable directly from the browser with no server-side LaTeX dependency.
 - **17 Curated Gallery Examples:** Live-generated sample worksheets at `/gallery` covering single-topic lessons, adjacent-topic reviews, and spiral practice.
@@ -19,13 +19,11 @@
   
 ---
 
-## Eval-Driven Agentic QA Workflow
+## Contributing
 
-Maintaining mathematical accuracy and pedagogical quality across 615 generators requires more than unit tests alone. Gmath includes a structured human-in-the-loop agentic improvement loop:
+Start with [PROJECT.md](PROJECT.md) for the curriculum goals and vocabulary, [AGENTS.md](AGENTS.md) for task routing, and the [project map](docs/index.md) for guides and tooling. After Python setup, run `python scripts/project_context.py` for the current curriculum handoff and registry summary.
 
-- **[`BACKLOG.md`](BACKLOG.md)** — Scoped, acceptance-criteria-driven tickets (`agent/<slug>`) targeting specific generator and difficulty-ramp issues.
-- **[`QUALITY_RUBRIC.md`](QUALITY_RUBRIC.md)** & **[`DISAGREEMENT_LOG.md`](DISAGREEMENT_LOG.md)** — Explicit grading criteria (difficulty fidelity, textbook familiarity, prerequisite boundaries) refined from human review overrides.
-- **[`AGENTS.md`](AGENTS.md)** & **[`.github/workflows/pr-verify.yml`](.github/workflows/pr-verify.yml)** — Automated CI running `pytest` (100+ test modules), `tsc --noEmit`, and `scripts/ci_pr_samples.py`, which automatically posts fresh generated sample problems for modified `type_id`s directly onto pull requests.
+Catalog IDs group practice for the worksheet app. The [blueprint workflow](docs/curriculum/blueprint-guide.md) identifies distinct solving strategies from curriculum evidence, including skills missing from those IDs. The [evaluation workflow](docs/evaluation/evaluation-guide.md) separates deterministic verification, independent judging and human feedback.
 
 ---
 
@@ -47,11 +45,11 @@ Maintaining mathematical accuracy and pedagogical quality across 615 generators 
 
 ## Local Development
 
-Run the Python question-engine API and the Next.js frontend in two terminals:
+Use Python 3.12 and Node 22 as in CI. Run the Python question-engine API and the Next.js frontend in two terminals. Stop the development server before a production build because both use `.next/`.
 
 ### Terminal 1 — Python Question Engine
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt pytest
 # macOS / Linux:
 PYTHONPATH=. python3 -m question_engine.dev_server
 # Windows PowerShell:
@@ -60,7 +58,7 @@ PYTHONPATH=. python3 -m question_engine.dev_server
 
 ### Terminal 2 — Next.js Frontend
 ```bash
-npm install
+npm ci
 npm run dev
 # Open http://localhost:3000
 ```

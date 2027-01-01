@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Independent review result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "case_id", "rubric_version", "prompt_version", "reviewer", "verdict", "findings"],
+  "properties": {
+    "version": {"const": 1},
+    "case_id": {"type": "string", "pattern": "\\S"},
+    "rubric_version": {"type": "string", "pattern": "\\S"},
+    "prompt_version": {"type": "string", "pattern": "\\S"},
+    "reviewer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "revision"],
+      "properties": {
+        "kind": {"enum": ["human", "model"]},
+        "id": {"type": "string", "pattern": "\\S"},
+        "revision": {"type": "string", "pattern": "\\S"}
+      }
+    },
+    "verdict": {"enum": ["PASS", "FAIL", "REVIEW"]},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["criterion", "sample_indices", "evidence"],
+        "properties": {
+          "criterion": {"type": "string", "pattern": "\\S"},
+          "sample_indices": {
+            "type": "array",
+            "items": {"type": "integer", "minimum": 1},
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "evidence": {"type": "string", "pattern": "\\S"}
+        }
+      },
+      "minItems": 1
+    }
+  }
+}

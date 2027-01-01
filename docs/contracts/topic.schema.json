@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Curriculum topic decision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "source_id", "disposition", "destination_ids", "evidence", "reason"],
+  "properties": {
+    "version": {"const": 1},
+    "source_id": {"anyOf": [{"type": "string", "pattern": "\\S"}, {"type": "null"}]},
+    "disposition": {"enum": ["keep", "merge", "split", "rename", "retire", "add", "review"]},
+    "destination_ids": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "\\S"},
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "evidence": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "\\S"},
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "reason": {"type": "string", "pattern": "\\S"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"disposition": {"const": "add"}}},
+      "then": {"properties": {"source_id": {"type": "null"}}},
+      "else": {"properties": {"source_id": {"type": "string", "pattern": "\\S"}}}
+    },
+    {
+      "if": {"properties": {"disposition": {"enum": ["keep", "merge", "rename", "add"]}}},
+      "then": {"properties": {"destination_ids": {"minItems": 1, "maxItems": 1}}}
+    },
+    {
+      "if": {"properties": {"disposition": {"const": "split"}}},
+      "then": {"properties": {"destination_ids": {"minItems": 2}}}
+    },
+    {
+      "if": {"properties": {"disposition": {"const": "retire"}}},
+      "then": {"properties": {"destination_ids": {"maxItems": 0}}}
+    }
+  ]
+}

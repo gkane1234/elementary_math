@@ -1,21 +1,40 @@
 # Agent instructions
 
-## Commit requested changes to main
+Read [PROJECT.md](PROJECT.md) for the shared vocabulary, current direction and phase boundaries. Start at the repository root. Follow the user's task and load only the relevant guide. Paths and status are indexed in [docs/index.md](docs/index.md).
 
-When implementing a requested change, commit and push it to main. Do not open a pull request unless the user explicitly asks for one.
+## Select the task
 
-**Exception — open a draft PR instead:** For changes touching authentication, payments/Stripe, database or persistence migrations, privacy/security, CI workflows, or any backlog item marked `human-led`, work on a feature branch and open a **draft pull request** instead of pushing directly to `main` (so CI and Vercel preview checks run and the diff can be reviewed before going live).
+| Task | First read or command |
+|---|---|
+| Resume curriculum work | `python scripts/project_context.py` and the guide in the handoff |
+| Discover or revise archetypes, topics or edges | [Blueprint guide](docs/curriculum/blueprint-guide.md) |
+| Inspect a cluster | `python scripts/project_context.py --domain factoring`, then `--archetype poly_factor_monomial_gcf` or `--topic g6_comparing_ratios` |
+| Implement, verify or calibrate generation | [Generation and difficulty](docs/generation/difficulty-model.md) |
+| Judge samples, handle feedback or improve a generator | [Evaluation guide](docs/evaluation/evaluation-guide.md) |
+| Work on the website | [Architecture](ARCHITECTURE.md), [UX rubric](UX_RUBRIC.md) and [setup](README.md#local-development) |
+| Explicit Project Improver task | [Host-specific workflow](.agents/skills/project-improver/SKILL.md) and its applicable rubric |
 
-## Changes apply to all topics
+## Invariants
 
-When the user asks for a change to question generation, previews, worksheets, variety, formatting, or similar behavior, the change applies to ALL topics unless they explicitly name a subset. Do not implement it only for the example they mentioned (for example Grade 6 ratios, or only calculus derivatives).
+- Generation, preview, worksheet, variety and formatting changes apply to **all topics** unless the user names a subset. An example alone does not narrow scope.
+- For each new domain migration, follow the textbook-first workflow in the blueprint guide. Mine all relevant OpenStax CNXML sections, inspect actual items and objectives, record provenance, disjoint strategies, modifiers and deferrals, then reconcile the legacy inventory. Never derive the blueprint by translating old generators.
+- Keep new blueprints spec-only pending review. Preserve live behavior, seeded reproducibility and existing user work. Do not invent difficulty costs, pad scores or relax tests to meet a target. Report real shortfalls.
+- Keep rubric edits separate and obtain human approval before committing them. Do not change human labels to improve a score.
 
-## Textbook-first archetype migration workflow
+## Verify and hand off
 
-Every new Challenge-Graph v2 domain migration MUST start from real textbook/curriculum questions (never by translating legacy generators):
+Run the checks for the changed path and report what passed, failed or was not run. For domain changes follow the guide's source sync, blueprint audit, graph export and catalog steps. Calibrate and run the domain audit for executable generators. Verify the user-facing path for behavior changes.
 
-1. Run Stage-1 OpenStax CNXML mining (`scripts/mine_openstax_cnxml.py`) across every relevant OpenStax section (`prealgebra-2e`, `elementary-algebra-2e`, `intermediate-algebra-2e`, `college-algebra-2e`, `precalculus-2e`, and Calculus bundles when present) before writing generators.
-2. Inspect all mined examples and learning objectives, cluster them into disjoint atomic `QuestionArchetype` units plus orthogonal `ModifierDef`s, and record every mined section in `DomainPack.mined_sections` (`"book:ch-sec"` tuples) and any intentionally omitted textbook objectives (e.g., calculator decimal rounding) in `DomainPack.deferred_textbook_objectives`.
-3. Reconcile against the 615-topic catalog (adding `CCSS:*` archetypes only for standards OpenStax omits, and adding archetype-only topics when OpenStax covers a real skill absent from the legacy catalog).
-4. Run `scripts/preview_archetypes.py --sync-sources`, `--catalog --domain all --out ARCHETYPE_CATALOG.md`, `--domain <dom> --calibrate`, `--domain <dom> --audit`, and `pytest`.
+- Python suite — `PYTHONPATH=. pytest question_engine/tests packages/polynomial_core/tests -q`
+- Web — `npm run typecheck`, `npm test`, `npm run build`
+- Project guides and contracts — [documentation checks](docs/index.md#checks)
 
+When advancing the curriculum handoff, record the next bounded task, evidence, open decisions and stop condition in [next.json](docs/work/next.json). Do not store conversation transcripts or regenerate unrelated artifacts.
+
+## Delivery
+
+For ordinary requested changes commit and push to main. Open a PR only when explicitly requested or an exception below applies.
+
+- Use a feature branch and **draft PR** for authentication, payments/Stripe, database or persistence migrations, privacy/security, CI workflows or any `human-led` backlog item.
+- Project Improver uses its own `agent/<slug>` branch and draft PR review gate. Never auto-merge that workflow.
+- For generation PRs list affected type IDs in the [sample marker](BACKLOG.md).

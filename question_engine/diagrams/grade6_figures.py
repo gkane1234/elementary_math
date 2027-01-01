@@ -1200,3 +1200,118 @@ def comparing_rates_double_number_lines_svg(
         origin_y=175.0,
     )
     return _svg(body_a + body_b, width=460, height=280)
+
+
+def number_line_points_svg(
+    min_val: float,
+    max_val: float,
+    points: list[tuple[float, str]] | tuple[tuple[float, str], ...],
+    *,
+    tick_step: float = 1.0,
+    sub_ticks: int = 1,
+    hops: list[tuple[float, float, str]] | tuple[tuple[float, float, str], ...] | None = None,
+    title: str | None = None,
+) -> str:
+    """Horizontal signed number line with major/minor ticks, labeled dots, and optional hop arcs."""
+    width = 480
+    has_hops = bool(hops)
+    height = 148 if has_hops else 112
+    x_left, x_right = 36.0, width - 36.0
+    axis_y = 92.0 if has_hops else 60.0
+    span = max(1e-9, float(max_val) - float(min_val))
+
+    def _x(val: float) -> float:
+        return x_left + ((float(val) - float(min_val)) / span) * (x_right - x_left)
+
+    def _fmt_tick(val: float) -> str:
+        rounded = round(val)
+        if abs(val - rounded) < 1e-6:
+            return str(int(rounded))
+        s = f"{val:.2f}".rstrip("0").rstrip(".")
+        return "0" if s in ("-0", "") else s
+
+    parts: list[str] = []
+    if title:
+        parts.append(
+            f'<text x="{width / 2:.1f}" y="20" text-anchor="middle" font-size="13" '
+            f'font-weight="600" fill="#1e293b">{escape(title)}</text>'
+        )
+
+    # Main axis with left & right arrowheads.
+    parts.append(
+        f'<line x1="{x_left - 12:.1f}" y1="{axis_y:.1f}" x2="{x_right + 12:.1f}" y2="{axis_y:.1f}" '
+        f'stroke="#1f2937" stroke-width="2"/>'
+        f'<polygon points="{x_left - 18:.1f},{axis_y:.1f} {x_left - 9:.1f},{axis_y - 4.5:.1f} {x_left - 9:.1f},{axis_y + 4.5:.1f}" fill="#1f2937"/>'
+        f'<polygon points="{x_right + 18:.1f},{axis_y:.1f} {x_right + 9:.1f},{axis_y - 4.5:.1f} {x_right + 9:.1f},{axis_y + 4.5:.1f}" fill="#1f2937"/>'
+    )
+
+    step = max(1e-6, float(tick_step))
+    n_major = int(round(span / step))
+    sub = max(1, int(sub_ticks))
+    label_stride = 1 if n_major <= 14 else (2 if n_major <= 24 else 4)
+
+    for i in range(n_major + 1):
+        val = float(min_val) + i * step
+        tx = _x(val)
+        is_zero = abs(val) < 1e-6
+        t_half = 8.0 if is_zero else 6.0
+        t_w = 2.2 if is_zero else 1.4
+        parts.append(
+            f'<line x1="{tx:.1f}" y1="{axis_y - t_half:.1f}" x2="{tx:.1f}" y2="{axis_y + t_half:.1f}" '
+            f'stroke="#1f2937" stroke-width="{t_w}"/>'
+        )
+        if is_zero or i % label_stride == 0 or i == n_major:
+            fw = "700" if is_zero else "500"
+            parts.append(
+                f'<text x="{tx:.1f}" y="{axis_y + 23:.1f}" text-anchor="middle" '
+                f'font-size="11" font-weight="{fw}" fill="#334155">{escape(_fmt_tick(val))}</text>'
+            )
+        if i < n_major and sub > 1:
+            for j in range(1, sub):
+                sv = val + (step * j) / sub
+                sx = _x(sv)
+                parts.append(
+                    f'<line x1="{sx:.1f}" y1="{axis_y - 3.5:.1f}" x2="{sx:.1f}" y2="{axis_y + 3.5:.1f}" '
+                    f'stroke="#64748b" stroke-width="1"/>'
+                )
+
+    if hops:
+        for h_idx, (start_v, end_v, caption) in enumerate(hops):
+            x1, x2 = _x(start_v), _x(end_v)
+            mid_x = 0.5 * (x1 + x2)
+            arc_h = min(46.0, max(22.0, abs(x2 - x1) * 0.28)) + (h_idx % 2) * 8.0
+            ctrl_y = axis_y - arc_h - 14.0
+            color = "#0d9488" if end_v >= start_v else "#dc2626"
+            parts.append(
+                f'<path d="M {x1:.1f} {axis_y - 5:.1f} Q {mid_x:.1f} {ctrl_y:.1f} {x2:.1f} {axis_y - 6:.1f}" '
+                f'fill="none" stroke="{color}" stroke-width="2"/>'
+            )
+            # Small arrowhead near (x2, axis_y - 6)
+            dx = x2 - mid_x
+            dir_s = 1.0 if dx >= 0 else -1.0
+            parts.append(
+                f'<circle cx="{x2:.1f}" cy="{axis_y - 6:.1f}" r="2.2" fill="{color}"/>'
+                f'<polygon points="{x2:.1f},{axis_y - 5:.1f} {x2 - dir_s * 6:.1f},{axis_y - 12:.1f} {x2 + dir_s * 2:.1f},{axis_y - 13:.1f}" fill="{color}"/>'
+            )
+            if caption:
+                parts.append(
+                    f'<text x="{mid_x:.1f}" y="{axis_y - arc_h * 0.62 - 12:.1f}" text-anchor="middle" '
+                    f'font-size="11" font-weight="600" fill="{color}">{escape(caption)}</text>'
+                )
+
+    palette = ("#2563eb", "#dc2626", "#059669", "#7c3aed", "#d97706")
+    for p_idx, (coord, label) in enumerate(points):
+        px = _x(coord)
+        col = palette[p_idx % len(palette)]
+        parts.append(
+            f'<circle cx="{px:.1f}" cy="{axis_y:.1f}" r="5" fill="{col}" stroke="#fff" stroke-width="1.5"/>'
+        )
+        if label:
+            ly = axis_y - 12.0 if not has_hops else axis_y + 39.0
+            parts.append(
+                f'<text x="{px:.1f}" y="{ly:.1f}" text-anchor="middle" '
+                f'font-size="12" font-weight="700" fill="{col}">{escape(label)}</text>'
+            )
+
+    return _svg("".join(parts), width=width, height=height)
+

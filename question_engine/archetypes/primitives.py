@@ -49,6 +49,7 @@ _RAW_SKILLS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     (2, "number_theory", ("number_theory", "divisibility", "prime_factorization", "gcf_lcm")),
     (2, "fractions_decimals_percents", ("fractions", "decimals", "percents")),
     (2, "ratios_proportions_rates", ("ratios_proportions", "unit_rates")),
+    (2, "arithmetic_and_expressions", ("number_line_opposites_abs", "numeric_exponents_order", "intro_algebraic_expressions")),
     (2, "word_problems", ("word_problem",)),
     (2, "geometry", ("geometry_area_volume",)),
     (2, "probability_combinatorics_stats", ("statistics_basics",)),
@@ -62,6 +63,7 @@ _RAW_SKILLS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     (3, "geometry", ("geometry_angles_triangles", "pythagorean_theorem")),
     (3, "probability_combinatorics_stats", ("probability_basics",)),
     # Stage 4: algebra_1
+    (4, "arithmetic_and_expressions", ("real_number_sets",)),
     (4, "linear_functions_graphing", ("linear_functions",)),
     (4, "systems_and_matrices", ("systems_2x2",)),
     (4, "linear_equations_inequalities", ("absolute_value",)),
@@ -579,6 +581,103 @@ def op_variation_k_solve_eval(
     return (node_id, skill, w, stage)
 
 
+def op_whole_place_or_word(
+    digit_count: int,
+    *,
+    zero_periods: int = 0,
+    carry_chain: int = 0,
+    node_id: str = "op:whole_place_or_word",
+) -> NodeSpec:
+    w = (
+        0.55
+        + 0.14 * max(1, int(digit_count))
+        + 0.35 * max(0, int(zero_periods))
+        + 0.30 * max(0, int(carry_chain))
+    )
+    return (node_id, "place_value", w, 1)
+
+
+def op_long_division_euclid(
+    dividend: int,
+    divisor: int,
+    *,
+    has_zero_in_quotient: bool = False,
+    node_id: str = "op:long_division_euclid",
+) -> NodeSpec:
+    w = (
+        0.70
+        + 0.16 * math.log2(1 + max(1, abs(int(dividend))))
+        + 0.24 * math.log2(1 + max(1, abs(int(divisor))))
+        + (0.55 if has_zero_in_quotient else 0.0)
+    )
+    return (node_id, "whole_numbers", w, 2)
+
+
+def op_number_line_or_order(
+    count: int,
+    magnitudes: Sequence[int | float],
+    *,
+    sub_divisions: int = 1,
+    has_abs: bool = False,
+    node_id: str = "op:number_line_or_order",
+) -> NodeSpec:
+    max_m = max((abs(float(m)) for m in magnitudes), default=1.0)
+    w = (
+        0.55
+        + 0.20 * max(0, int(count) - 1)
+        + 0.16 * math.log2(1.0 + max_m)
+        + (0.35 if int(sub_divisions) > 1 else 0.0)
+        + (0.45 if has_abs else 0.0)
+    )
+    return (node_id, "number_line_opposites_abs", w, 2)
+
+
+def op_pemdas_eval(
+    op_count: int,
+    max_mag: float,
+    *,
+    nesting_depth: int = 0,
+    has_exponents: bool = False,
+    node_id: str = "op:pemdas_eval",
+) -> NodeSpec:
+    nd = max(0, int(nesting_depth))
+    w = (
+        0.60
+        + 0.30 * max(1, int(op_count))
+        + 0.14 * math.log2(1.0 + abs(float(max_mag)))
+        + 0.45 * nd
+        + (0.40 if has_exponents else 0.0)
+    )
+    skill, stage = ("numeric_exponents_order", 2) if nd <= 1 else ("order_of_operations", 3)
+    return (node_id, skill, w, stage)
+
+
+def op_linear_expr_combine_or_distribute(
+    n_terms: int,
+    max_coeff: float,
+    *,
+    n_groups: int = 1,
+    two_var: bool = False,
+    rational_coeffs: bool = False,
+    node_id: str = "op:linear_expr_combine_or_distribute",
+) -> NodeSpec:
+    ng = max(1, int(n_groups))
+    w = (
+        0.60
+        + 0.20 * max(0, int(n_terms) - 2)
+        + 0.16 * math.log2(1.0 + abs(float(max_coeff)))
+        + 0.40 * max(0, ng - 1)
+        + (0.50 if two_var else 0.0)
+        + (0.55 if rational_coeffs else 0.0)
+    )
+    skill, stage = (
+        ("intro_algebraic_expressions", 2)
+        if (not two_var and ng <= 1)
+        else ("algebraic_expressions", 3)
+    )
+    return (node_id, skill, w, stage)
+
+
 # ---------------------------------------------------------------------------
 # Shared Misconception Traps (kind="trap")
 # ---------------------------------------------------------------------------
@@ -594,6 +693,16 @@ TRAP_EXTRANEOUS_NEGATIVE_ROOT: NodeSpec = ("trap:extraneous_negative_root", "wor
 TRAP_PSEUDO_PRIME_ODD_COMPOSITE: NodeSpec = ("trap:pseudo_prime_odd_composite", "number_theory", 2.2, 2)
 TRAP_PAIRWISE_PRODUCT_FOR_LCM: NodeSpec = ("trap:pairwise_product_for_lcm", "number_theory", 2.0, 2)
 TRAP_GCF_VS_LCM_CONFUSION: NodeSpec = ("trap:gcf_vs_lcm_confusion", "number_theory", 2.4, 2)
+
+TRAP_QUOTIENT_INTERNAL_ZERO: NodeSpec = ("trap:quotient_internal_zero", "whole_numbers", 2.1, 2)
+TRAP_NEGATIVE_ORDER_MAGNITUDE: NodeSpec = ("trap:negative_order_magnitude", "number_line_opposites_abs", 2.2, 2)
+TRAP_OUTSIDE_NEG_ABS_VALUE: NodeSpec = ("trap:outside_neg_abs_value", "number_line_opposites_abs", 2.3, 2)
+TRAP_SUBTRACT_NEGATIVE_SIGN: NodeSpec = ("trap:subtract_negative_sign", "signed_integers", 2.1, 3)
+TRAP_NEGATED_POWER_VS_PAREN_BASE: NodeSpec = ("trap:negated_power_vs_paren_base", "signed_integers", 2.4, 3)
+TRAP_PEMDAS_LEFT_TO_RIGHT_MD_AS: NodeSpec = ("trap:pemdas_left_to_right_md_as", "numeric_exponents_order", 2.2, 2)
+TRAP_DIVISION_BY_ZERO_ZERO: NodeSpec = ("trap:division_by_zero_zero", "signed_integers", 2.3, 3)
+TRAP_VERBAL_LESS_THAN_REVERSAL: NodeSpec = ("trap:verbal_less_than_reversal", "intro_algebraic_expressions", 2.2, 2)
+TRAP_DISTRIBUTE_FIRST_TERM_ONLY_OR_NEG_SIGN: NodeSpec = ("trap:distribute_first_term_only_or_neg_sign", "intro_algebraic_expressions", 2.3, 2)
 
 TRAP_ADD_DENOMINATORS_DIRECTLY: NodeSpec = ("trap:add_denominators_directly", "fractions", 2.1, 2)
 TRAP_MIXED_NUMBER_BORROW_OR_IMPROPER: NodeSpec = ("trap:mixed_number_borrow_or_improper", "fractions", 2.2, 2)
@@ -682,6 +791,21 @@ MOD_MIXED_NUMBERS = ModifierDef(
     "mod_mixed_numbers",
     description="Include mixed-number operands requiring improper-fraction conversion or borrowing.",
     skills_added=frozenset({"fractions"}),
+)
+MOD_RATIONAL_QUANTITIES = ModifierDef(
+    "mod_rational_quantities",
+    description="Use fractional or decimal rational operands/coefficients instead of integers.",
+    skills_added=frozenset({"fractions", "decimals"}),
+)
+MOD_NESTED_GROUPING_OR_ABS = ModifierDef(
+    "mod_nested_grouping_or_abs",
+    description="Include nested brackets/fraction-bar grouping or absolute-value grouping bars.",
+    skills_added=frozenset({"order_of_operations"}),
+)
+MOD_TWO_VARIABLES_OR_POWERS = ModifierDef(
+    "mod_two_variables_or_powers",
+    description="Include two variables or quadratic/higher-degree terms in algebraic expressions.",
+    skills_added=frozenset({"algebraic_expressions"}),
 )
 MOD_FRACTIONAL_OR_DECIMAL_QUANTITIES = ModifierDef(
     "mod_fractional_or_decimal_quantities",

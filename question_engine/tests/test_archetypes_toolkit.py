@@ -115,6 +115,9 @@ def test_roadmap_classifies_all_catalog_topics() -> None:
     assert by_dom["ratios_proportions_rates"]["migrated_catalog_topics"] == 18
     assert by_dom["ratios_proportions_rates"]["archetype_only_topics"] == 2  # pa_systems_of_measurement, pc_joint_and_combined_variation
     assert by_dom["ratios_proportions_rates"]["remaining_catalog_topics"] == 0
+    assert by_dom["arithmetic_and_expressions"]["migrated_catalog_topics"] == 35
+    assert by_dom["arithmetic_and_expressions"]["archetype_only_topics"] == 2  # pa_whole_number_place_value_and_rounding, pa_properties_of_identity_inverses_and_zero
+    assert by_dom["arithmetic_and_expressions"]["remaining_catalog_topics"] == 0
     assert classify_topic_domain("g6_least_common_multiple") == "number_theory"
     assert classify_topic_domain("quadratic_factoring") == "factoring"
     assert classify_topic_domain("pc_limits_at_infinity") == "calculus"
@@ -124,6 +127,11 @@ def test_roadmap_classifies_all_catalog_topics() -> None:
     assert classify_topic_domain("pa_markup_discount_and_tax") == "fractions_decimals_percents"
     assert classify_topic_domain("g6_converting_units") == "ratios_proportions_rates"
     assert classify_topic_domain("pa_similar_figures") == "ratios_proportions_rates"
+    assert classify_topic_domain("age_word_problems") == "linear_equations_inequalities"
+    assert classify_topic_domain("g6_points_on_the_coordinate_plane") == "linear_functions_graphing"
+    assert classify_topic_domain("g6_drawing_box_plots") == "probability_combinatorics_stats"
+    assert classify_topic_domain("g6_parallelograms") == "geometry"
+    assert classify_topic_domain("rational_simplification") == "polynomials_and_rationals"
     assert classify_topic_domain("a2_beginning_algebra_order_of_operations") == "arithmetic_and_expressions"
     assert classify_topic_domain("a2_sequences_and_series_arithmetic_and_geometric_mean") == "exponentials_logs_sequences"
     assert classify_topic_domain("geo_review_simplifying_square_roots") == "exponents_and_radicals"
@@ -253,7 +261,7 @@ def test_archetype_inventory_profiles_topic_difficulty_placements(
     for dom in GLOBAL_ARCHETYPE_REGISTRY.all_domains():
         assert f"`{dom}`" in cat_text
     all_archs = GLOBAL_ARCHETYPE_REGISTRY.all_archetypes()
-    assert len(all_archs) == 102
+    assert len(all_archs) == 131
     for arch in all_archs:
         assert f"`{arch.archetype_id}`" in cat_text
 
@@ -277,7 +285,7 @@ def test_all_archetypes_have_verified_source_exemplars() -> None:
                 )
 
     all_archs = GLOBAL_ARCHETYPE_REGISTRY.all_archetypes()
-    assert len(all_archs) == 102
+    assert len(all_archs) == 131
     for arch in all_archs:
         assert arch.source_refs, f"{arch.archetype_id} missing source_refs"
         for ref in arch.source_refs:

@@ -170,6 +170,116 @@ _CURATED_STANDARD_EXEMPLARS: dict[str, dict[str, str]] = {
             "appropriately when multiplying or dividing quantities."
         ),
     },
+    "CCSS:6.NS.B.2": {
+        "citation": "CCSS 6.NS.B.2 (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/NS/B/2/",
+        "prompt_markdown": (
+            "Fluently divide multi-digit numbers using the standard algorithm, expressing "
+            "quotients with whole-number remainders when division is not exact."
+        ),
+    },
+    "CCSS:6.NS.C.5": {
+        "citation": "CCSS 6.NS.C.5 (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/NS/C/5/",
+        "prompt_markdown": (
+            "Understand that positive and negative numbers describe quantities having opposite "
+            "directions or values (e.g., temperature, elevation, credits/debits), using signed "
+            "numbers to represent quantities in real-world contexts and explaining the meaning of $0$."
+        ),
+    },
+    "CCSS:6.NS.C.6a": {
+        "citation": "CCSS 6.NS.C.6a (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/NS/C/6/",
+        "prompt_markdown": (
+            "Recognize opposite signs of numbers as indicating locations on opposite sides of $0$ "
+            "on the number line; recognize that the opposite of the opposite of a number is the "
+            "number itself, e.g., $-(-3) = 3$."
+        ),
+    },
+    "CCSS:6.NS.C.6c": {
+        "citation": "CCSS 6.NS.C.6c (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/NS/C/6/",
+        "prompt_markdown": (
+            "Find and position integers and other rational numbers on a horizontal or vertical "
+            "number line diagram, including negative fractions and decimals between consecutive integers."
+        ),
+    },
+    "CCSS:6.NS.C.7a": {
+        "citation": "CCSS 6.NS.C.7a (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/NS/C/7/",
+        "prompt_markdown": (
+            "Interpret statements of inequality as statements about the relative position of two "
+            "numbers on a number line diagram (e.g., $-3 > -7$ means $-3$ is located to the right of $-7$)."
+        ),
+    },
+    "CCSS:6.NS.C.7b": {
+        "citation": "CCSS 6.NS.C.7b (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/NS/C/7/",
+        "prompt_markdown": (
+            "Write, interpret, and explain statements of order for rational numbers in real-world "
+            "and mathematical contexts, ordering signed integers, fractions, and decimals."
+        ),
+    },
+    "CCSS:6.NS.C.7c": {
+        "citation": "CCSS 6.NS.C.7c (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/NS/C/7/",
+        "prompt_markdown": (
+            "Understand the absolute value of a rational number as its distance from $0$ on the "
+            "number line; interpret absolute value as magnitude for a positive or negative quantity."
+        ),
+    },
+    "CCSS:6.NS.C.7d": {
+        "citation": "CCSS 6.NS.C.7d (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/NS/C/7/",
+        "prompt_markdown": (
+            "Distinguish comparisons of absolute value from statements about order "
+            "(e.g., compare $-|-5|$ and $-(-5)$, or order signed numbers mixed with absolute values)."
+        ),
+    },
+    "CCSS:6.EE.A.1": {
+        "citation": "CCSS 6.EE.A.1 (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/EE/A/1/",
+        "prompt_markdown": (
+            "Write and evaluate numerical expressions involving whole-number exponents "
+            "(e.g., $2^{4}$, $3^{2} + 5^{3}$, and multi-power numeric expressions)."
+        ),
+    },
+    "CCSS:6.EE.A.2a": {
+        "citation": "CCSS 6.EE.A.2a (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/EE/A/2/",
+        "prompt_markdown": (
+            "Write expressions that record operations with numbers and with letters standing for "
+            "numbers (e.g., express \"subtract $y$ from $5$\" as $5 - y$)."
+        ),
+    },
+    "CCSS:6.EE.A.2c": {
+        "citation": "CCSS 6.EE.A.2c (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/EE/A/2/",
+        "prompt_markdown": (
+            "Evaluate expressions at specific values of their variables, performing arithmetic "
+            "operations including whole-number exponents in the conventional order of operations."
+        ),
+    },
+    "CCSS:6.EE.A.3": {
+        "citation": "CCSS 6.EE.A.3 (Standard)",
+        "kind": "curriculum_standard",
+        "source_url": "https://www.thecorestandards.org/Math/Content/6/EE/A/3/",
+        "prompt_markdown": (
+            "Apply the properties of operations (commutative, associative, distributive, and combining "
+            "like terms) to generate equivalent numerical and algebraic expressions."
+        ),
+    },
 }
 
 _INLINE_MATH_SPLIT_RE = re.compile(r"(\$[^$]+\$)")
@@ -196,6 +306,7 @@ def clean_openstax_prompt_markdown(text: str) -> str:
                     m = m.replace(open_tok, clean_open).replace(close_tok, clean_close)
                 elif n_open or n_close:
                     m = m.replace(open_tok, plain_open).replace(close_tok, plain_close)
+            m = m.replace(r"\left]\right.", "]").replace(r"\left)\right.", ")")
             m = re.sub(r"\\left\(\(([^()]+)\)\\right\)", r"(\1)", m)
             m = re.sub(r"\\sqrt\{([^{}]+?)\s*([.,;])\s*\}", r"\\sqrt{\1}\2", m)
             m = re.sub(r"\s+", " ", m).strip()

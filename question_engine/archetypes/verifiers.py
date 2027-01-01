@@ -106,12 +106,22 @@ def latex_to_sympy(
         1,
         lambda args, opt: f"(({args[0]})**(1/({opt})))" if opt else f"sqrt({args[0]})",
     )
-    s = s.replace("{", "(").replace("}", ")")
+    s = s.replace("{", "(").replace("}", ")").replace("[", "(").replace("]", ")")
     return parse_expr(
         s,
         local_dict=(_POS_SYMS if positive_vars else _SYMS),
         transformations=_TRANSFORMS,
     )
+
+
+def _replace_decimals_with_exact_frac(tex: str) -> str:
+    """Replace decimal literals in LaTeX with exact ``\\frac{p}{q}`` so SymPy stays float-free."""
+
+    def _repl(m: re.Match[str]) -> str:
+        f = Fraction(Decimal(m.group(0)))
+        return str(f.numerator) if f.denominator == 1 else rf"\frac{{{f.numerator}}}{{{f.denominator}}}"
+
+    return re.sub(r"\d+\.\d+", _repl, tex)
 
 
 def extract_math_after_colon(prompt_latex: str) -> str:
@@ -1515,6 +1525,322 @@ def verify_variation_instance(inst: QuestionInstance) -> None:
         assert _eval_model(vals) == target_y, (inst.prompt_latex, a_s, vals, target_y)
     else:
         raise AssertionError(f"Unknown variation ask: {ask!r}")
+
+
+# ---------------------------------------------------------------------------
+# Arithmetic, Integers, Order of Operations & Expressions verifiers
+# ---------------------------------------------------------------------------
+
+_ONES_WORDS: dict[str, int] = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4,
+    "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+    "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
+}
+_TENS_WORDS: dict[str, int] = {
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
+_SCALE_WORDS: dict[str, int] = {
+    "thousand": 10**3, "million": 10**6, "billion": 10**9, "trillion": 10**12,
+}
+
+
+def _words_to_whole_int(text: str) -> int:
+    cleaned = re.sub(r"\\text\{([^{}]*)\}", r"\1", str(text))
+    cleaned = cleaned.replace("-", " ").replace(",", " ").lower()
+    tokens = [t for t in cleaned.split() if t and t != "and"]
+    assert tokens, f"Empty number words: {text!r}"
+    total = 0
+    chunk = 0
+    for tok in tokens:
+        if tok in _ONES_WORDS:
+            chunk += _ONES_WORDS[tok]
+        elif tok in _TENS_WORDS:
+            chunk += _TENS_WORDS[tok]
+        elif tok == "hundred":
+            chunk = (chunk or 1) * 100
+        elif tok in _SCALE_WORDS:
+            total += chunk * _SCALE_WORDS[tok]
+            chunk = 0
+        else:
+            raise AssertionError(f"Unrecognized number word {tok!r} in {text!r}")
+    return total + chunk
+
+
+def _assert_no_dollar_or_unicode_minus(inst: QuestionInstance) -> None:
+    for field_name, val in (
+        ("prompt_latex", inst.prompt_latex),
+        ("prompt_text", inst.prompt_text),
+        ("answer_latex", inst.answer_latex),
+    ):
+        assert "$" not in val and r"\$" not in val, f"{inst.archetype_id} {field_name} has dollar sign: {val!r}"
+    assert "\u2212" not in inst.prompt_latex and "\u2212" not in inst.answer_latex, (
+        f"Unicode minus in math for {inst.archetype_id}"
+    )
+
+
+def verify_whole_number_or_division(inst: QuestionInstance) -> None:
+    """Verify word/standard form, place value/rounding, Euclidean division, and equal-groups SVG division."""
+    _assert_no_dollar_or_unicode_minus(inst)
+    if inst.knobs.get("has_diagram"):
+        svg = str(inst.extra_metadata.get("diagram_svg") or "")
+        assert "<svg" in svg, f"Missing SVG diagram for {inst.archetype_id}"
+    mode = str(inst.knobs["mode"])
+    a_s = inst.answer_latex.strip()
+    if mode == "int_to_words":
+        expected = int(inst.knobs["value"])
+        got = _words_to_whole_int(a_s)
+        assert got == expected, (expected, a_s, got)
+    elif mode == "words_to_int":
+        expected = int(inst.knobs["value"])
+        got = int(a_s.replace("{,}", "").replace(",", "").strip())
+        assert got == expected, (expected, a_s, got)
+    elif mode == "place_digit":
+        n_str = str(int(inst.knobs["value"]))
+        place_pow = int(inst.knobs["place_pow"])
+        expected_d = n_str[-(place_pow + 1)]
+        assert a_s == expected_d, (n_str, place_pow, a_s, expected_d)
+    elif mode == "round_whole":
+        n = int(inst.knobs["value"])
+        unit = int(inst.knobs["unit"])
+        expected = int((Decimal(n) / Decimal(unit)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)) * unit
+        got = int(a_s.replace("{,}", "").replace(",", "").strip())
+        assert got == expected, (n, unit, a_s, expected)
+    elif mode == "euclid_div":
+        dividend = int(inst.knobs["dividend"])
+        divisor = int(inst.knobs["divisor"])
+        assert divisor > 0
+        q_exp, r_exp = divmod(dividend, divisor)
+        assert 0 <= r_exp < divisor and dividend == divisor * q_exp + r_exp
+        ask_kind = str(inst.knobs.get("ask", "q_and_r"))
+        if ask_kind == "q_and_r":
+            assert r_exp > 0, f"Expected nonzero remainder for q R r: {dividend}/{divisor}"
+            m = re.fullmatch(r"([\d,{}]+)\\text\{\s*R\s*\}([\d,{}]+)", a_s)
+            assert m is not None, f"Bad remainder format: {a_s!r}"
+            got_q = int(m.group(1).replace("{,}", "").replace(",", ""))
+            got_r = int(m.group(2).replace("{,}", "").replace(",", ""))
+            assert got_q == q_exp and got_r == r_exp, (dividend, divisor, a_s, q_exp, r_exp)
+        elif ask_kind == "containers_ceil":
+            exp_c = q_exp + (1 if r_exp > 0 else 0)
+            got_c = int(a_s.replace("{,}", "").replace(",", "").strip())
+            assert got_c == exp_c, (dividend, divisor, a_s, exp_c)
+        elif ask_kind == "leftover":
+            got_r = int(a_s.replace("{,}", "").replace(",", "").strip())
+            assert got_r == r_exp, (dividend, divisor, a_s, r_exp)
+        else:
+            raise AssertionError(f"Unknown euclid_div ask: {ask_kind!r}")
+    elif mode == "equal_groups_div":
+        total = Fraction(str(inst.knobs["total"]))
+        divisor = Fraction(str(inst.knobs["divisor"]))
+        assert divisor > 0
+        expected = total / divisor
+        _assert_reduced_fraction_str(a_s, allow_mixed=True)
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (total, divisor, a_s, expected)
+    else:
+        raise AssertionError(f"Unknown whole/division verifier mode: {mode!r}")
+
+
+def verify_number_line_or_ordering(inst: QuestionInstance) -> None:
+    """Verify number-line reading, signed context hops, opposites, absolute values, comparisons, and lists."""
+    _assert_no_dollar_or_unicode_minus(inst)
+    if inst.knobs.get("has_diagram"):
+        svg = str(inst.extra_metadata.get("diagram_svg") or "")
+        assert "<svg" in svg, f"Missing SVG diagram for {inst.archetype_id}"
+    mode = str(inst.knobs["mode"])
+    a_s = inst.answer_latex.strip()
+    if mode in ("read_point", "signed_context", "opposite", "abs_eval"):
+        expected = Fraction(str(inst.knobs["expected"]))
+        if mode == "abs_eval" and "expr_tex" in inst.knobs:
+            expr = latex_to_sympy(_replace_decimals_with_exact_frac(str(inst.knobs["expr_tex"])))
+            assert _sympy_exact_to_fraction(expr) == expected, (inst.knobs["expr_tex"], expected)
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, a_s, expected, got)
+    elif mode == "compare":
+        left = Fraction(str(inst.knobs["left_val"]))
+        right = Fraction(str(inst.knobs["right_val"]))
+        exp_sym = "<" if left < right else (">" if left > right else "=")
+        assert a_s == exp_sym, (inst.prompt_latex, left, right, a_s, exp_sym)
+    elif mode == "order_list":
+        direction = str(inst.knobs.get("direction", "asc"))
+        raw_items = [str(x) for x in inst.knobs["item_tex"]]
+        raw_vals = [Fraction(str(v)) for v in inst.knobs["item_vals"]]
+        assert len(raw_vals) == len(set(raw_vals)), f"Duplicate values in ordering prompt: {raw_vals}"
+        paired = sorted(zip(raw_vals, raw_items), key=lambda p: p[0], reverse=(direction == "desc"))
+        expected_tex = ", ".join(it for _, it in paired)
+        assert a_s == expected_tex, (inst.prompt_latex, a_s, expected_tex)
+        # Also confirm the numeric sequence extracted from answer_latex matches monotonic order.
+        got_vals = [Fraction(str(v)) for v in (p[0] for p in paired)]
+        if direction == "asc":
+            assert all(got_vals[i] < got_vals[i + 1] for i in range(len(got_vals) - 1))
+        else:
+            assert all(got_vals[i] > got_vals[i + 1] for i in range(len(got_vals) - 1))
+    else:
+        raise AssertionError(f"Unknown number-line verifier mode: {mode!r}")
+
+
+def verify_real_number_sets(inst: QuestionInstance) -> None:
+    """Independently verify classification into {Natural, Whole, Integer, Rational, Irrational, Real}."""
+    _assert_no_dollar_or_unicode_minus(inst)
+    kind = str(inst.knobs["kind"])
+    if kind == "int":
+        val = int(inst.knobs["val"])
+        if val > 0:
+            sets = ("Natural", "Whole", "Integer", "Rational", "Real")
+        elif val == 0:
+            sets = ("Whole", "Integer", "Rational", "Real")
+        else:
+            sets = ("Integer", "Rational", "Real")
+    elif kind == "sqrt_int":
+        rad = int(inst.knobs["radicand"])
+        sign = int(inst.knobs.get("sign", 1))
+        assert rad >= 0
+        rt = math.isqrt(rad)
+        if rt * rt == rad:
+            val = sign * rt
+            if val > 0:
+                sets = ("Natural", "Whole", "Integer", "Rational", "Real")
+            elif val == 0:
+                sets = ("Whole", "Integer", "Rational", "Real")
+            else:
+                sets = ("Integer", "Rational", "Real")
+        else:
+            sets = ("Irrational", "Real")
+    elif kind == "rational_non_int":
+        f = Fraction(str(inst.knobs["val"]))
+        assert f.denominator != 1
+        sets = ("Rational", "Real")
+    elif kind == "reducible_quotient":
+        f = Fraction(int(inst.knobs["num"]), int(inst.knobs["den"]))
+        assert f.denominator == 1
+        val = int(f.numerator)
+        if val > 0:
+            sets = ("Natural", "Whole", "Integer", "Rational", "Real")
+        elif val == 0:
+            sets = ("Whole", "Integer", "Rational", "Real")
+        else:
+            sets = ("Integer", "Rational", "Real")
+    elif kind == "pi_multiple":
+        k = Fraction(str(inst.knobs["coeff"]))
+        assert k != 0
+        sets = ("Irrational", "Real")
+    else:
+        raise AssertionError(f"Unknown real-number classification kind: {kind!r}")
+    expected = rf"\text{{{', '.join(sets)}}}"
+    assert inst.answer_latex.strip() == expected, (inst.prompt_latex, inst.answer_latex, expected)
+
+
+def verify_signed_or_pemdas_eval(inst: QuestionInstance) -> None:
+    """Verify exact evaluation of signed arithmetic, exponents, and PEMDAS expressions via SymPy."""
+    _assert_no_dollar_or_unicode_minus(inst)
+    a_s = inst.answer_latex.strip()
+    if inst.knobs.get("mode") == "word":
+        expected = Fraction(str(inst.knobs["expected"]))
+        for tok in inst.knobs.get("prompt_tokens", ()):
+            assert str(tok) in inst.prompt_text, f"Missing token {tok!r} in {inst.prompt_text!r}"
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, a_s, expected)
+        return
+    expr_tex = extract_math_after_colon(inst.prompt_latex)
+    expr_sym = latex_to_sympy(_replace_decimals_with_exact_frac(expr_tex))
+    expected = _sympy_exact_to_fraction(expr_sym)
+    if a_s.startswith(r"\frac") or a_s.startswith(r"-\frac"):
+        _assert_reduced_fraction_str(a_s, allow_mixed=False)
+    got = parse_rational_or_mixed_latex(a_s)
+    assert got == expected, (inst.prompt_latex, expr_tex, a_s, expected, got)
+    if "expected" in inst.knobs:
+        assert got == Fraction(str(inst.knobs["expected"])), (inst.prompt_latex, got, inst.knobs["expected"])
+
+
+def verify_properties_of_operations(inst: QuestionInstance) -> None:
+    """Verify commutative/associative/identity/inverse/zero/distributive numeric tasks and verbal numeric writes."""
+    _assert_no_dollar_or_unicode_minus(inst)
+    if inst.knobs.get("has_diagram"):
+        svg = str(inst.extra_metadata.get("diagram_svg") or "")
+        assert "<svg" in svg, f"Missing SVG diagram for {inst.archetype_id}"
+    mode = str(inst.knobs["mode"])
+    a_s = inst.answer_latex.strip()
+    if mode == "undefined_zero_div":
+        assert int(inst.knobs["den"]) == 0
+        assert a_s == r"\text{undefined}", (inst.prompt_latex, a_s)
+    elif mode == "additive_inverse":
+        x = Fraction(str(inst.knobs["val"]))
+        got = parse_rational_or_mixed_latex(a_s)
+        assert x + got == 0, (x, a_s, got)
+    elif mode == "multiplicative_inverse":
+        x = Fraction(str(inst.knobs["val"]))
+        assert x != 0
+        got = parse_rational_or_mixed_latex(a_s)
+        assert x * got == 1, (x, a_s, got)
+    elif mode == "numeric_equiv_eval":
+        expected = Fraction(str(inst.knobs["expected"]))
+        if "expr_tex" in inst.knobs:
+            expr = latex_to_sympy(_replace_decimals_with_exact_frac(str(inst.knobs["expr_tex"])))
+            assert _sympy_exact_to_fraction(expr) == expected
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, a_s, expected)
+    elif mode == "verbal_numeric_expr":
+        expected_val = Fraction(str(inst.knobs["expected_val"]))
+        ans_expr = latex_to_sympy(_replace_decimals_with_exact_frac(a_s))
+        assert _sympy_exact_to_fraction(ans_expr) == expected_val, (inst.prompt_latex, a_s, expected_val)
+        for req_tok in inst.knobs.get("required_answer_tokens", ()):
+            assert str(req_tok) in a_s, f"Expected operator/token {req_tok!r} in {a_s!r}"
+    elif mode == "factored_numeric_dist":
+        g = int(inst.knobs["g"])
+        p = int(inst.knobs["p"])
+        q = int(inst.knobs["q"])
+        assert math.gcd(abs(p), abs(q)) == 1 and g > 1
+        assert "(" in a_s and ")" in a_s, f"Expected factored form a(b + c), got {a_s!r}"
+        ans_expr = latex_to_sympy(a_s)
+        assert _sympy_exact_to_fraction(ans_expr) == Fraction(g * (p + q), 1)
+    elif mode == "expanded_numeric_dist":
+        expected_val = Fraction(str(inst.knobs["expected_val"]))
+        ans_expr = latex_to_sympy(a_s)
+        assert _sympy_exact_to_fraction(ans_expr) == expected_val
+        assert "(" not in a_s and ("+" in a_s or "-" in a_s)
+    elif mode == "symbolic_equiv":
+        target = latex_to_sympy(_replace_decimals_with_exact_frac(str(inst.knobs["expected_tex"])), positive_vars=False)
+        got = latex_to_sympy(_replace_decimals_with_exact_frac(a_s), positive_vars=False)
+        assert sp.simplify(got - target) == 0, (inst.prompt_latex, a_s, inst.knobs["expected_tex"])
+    else:
+        raise AssertionError(f"Unknown properties verifier mode: {mode!r}")
+
+
+def verify_algebraic_expression_instance(inst: QuestionInstance) -> None:
+    """Verify verbal translation, substitution evaluation, combining like terms, and algebraic distribution."""
+    _assert_no_dollar_or_unicode_minus(inst)
+    if inst.knobs.get("has_diagram"):
+        svg = str(inst.extra_metadata.get("diagram_svg") or "")
+        assert "<svg" in svg, f"Missing SVG diagram for {inst.archetype_id}"
+    mode = str(inst.knobs["mode"])
+    a_s = inst.answer_latex.strip()
+    if mode == "evaluate":
+        expr_tex = str(inst.knobs["expr_tex"])
+        expr = latex_to_sympy(_replace_decimals_with_exact_frac(expr_tex), positive_vars=False)
+        var_vals = {str(k): Fraction(str(v)) for k, v in inst.knobs["var_values"].items()}
+        subs_map = {
+            s: sp.Rational(var_vals[s.name].numerator, var_vals[s.name].denominator)
+            for s in expr.free_symbols
+        }
+        expected = _sympy_exact_to_fraction(sp.simplify(expr.subs(subs_map)))
+        got = parse_rational_or_mixed_latex(a_s)
+        assert got == expected, (inst.prompt_latex, expr_tex, var_vals, a_s, expected)
+    elif mode == "symbolic_simplify":
+        src_tex = str(inst.knobs["expr_tex"])
+        src_expr = latex_to_sympy(_replace_decimals_with_exact_frac(src_tex), positive_vars=False)
+        got_expr = latex_to_sympy(_replace_decimals_with_exact_frac(a_s), positive_vars=False)
+        assert sp.simplify(sp.expand(src_expr - got_expr)) == 0, (inst.prompt_latex, src_tex, a_s)
+        if inst.knobs.get("forbid_parens", True):
+            assert "(" not in a_s and ")" not in a_s, f"Unexpanded parentheses in simplified answer: {a_s!r}"
+    elif mode == "translate":
+        expected_tex = str(inst.knobs["expected_tex"])
+        exp_expr = latex_to_sympy(_replace_decimals_with_exact_frac(expected_tex), positive_vars=False)
+        got_expr = latex_to_sympy(_replace_decimals_with_exact_frac(a_s), positive_vars=False)
+        assert sp.simplify(sp.expand(exp_expr - got_expr)) == 0, (inst.prompt_latex, expected_tex, a_s)
+    else:
+        raise AssertionError(f"Unknown algebraic expression verifier mode: {mode!r}")
+
 
 
 

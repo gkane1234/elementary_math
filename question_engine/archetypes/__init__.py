@@ -2,6 +2,13 @@
 
 from __future__ import annotations
 
+from .arithmetic_and_expressions import (
+    ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES,
+    ARITHMETIC_AND_EXPRESSIONS_DOMAIN_PACK,
+    ARITHMETIC_AND_EXPRESSIONS_MODIFIERS,
+    ARITHMETIC_AND_EXPRESSIONS_TOPIC_SPECS,
+    register_arithmetic_and_expressions_archetypes,
+)
 from .calibration import (
     ArchetypeScoreProfile,
     RecommendedCutoffs,
@@ -114,6 +121,7 @@ register_number_theory_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 register_exponents_and_radicals_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 register_fractions_decimals_percents_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 register_ratios_proportions_rates_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
+register_arithmetic_and_expressions_archetypes(GLOBAL_ARCHETYPE_REGISTRY)
 
 
 def has_archetypes_for_topic(type_id: str) -> bool:
@@ -122,6 +130,10 @@ def has_archetypes_for_topic(type_id: str) -> bool:
 
 __all__ = [
     "ACTIVE_REGIONS",
+    "ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES",
+    "ARITHMETIC_AND_EXPRESSIONS_DOMAIN_PACK",
+    "ARITHMETIC_AND_EXPRESSIONS_MODIFIERS",
+    "ARITHMETIC_AND_EXPRESSIONS_TOPIC_SPECS",
     "ArchetypeAuditResult",
     "ArchetypeInventoryEntry",
     "ArchetypeRegistry",
@@ -192,6 +204,7 @@ __all__ = [
     "profile_archetype_inventory_entry",
     "profile_topic",
     "recommend_topic_cutoffs",
+    "register_arithmetic_and_expressions_archetypes",
     "register_exponents_and_radicals_archetypes",
     "register_factoring_archetypes",
     "register_fractions_decimals_percents_archetypes",

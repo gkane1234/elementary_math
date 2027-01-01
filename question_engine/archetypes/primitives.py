@@ -749,6 +749,7 @@ TRAP_SUBTRACT_INSTEAD_OF_AVERAGE_MIDPOINT: NodeSpec = ("trap:subtract_instead_of
 MOD_PULL_MONOMIAL_GCF = ModifierDef(
     "mod_pull_monomial_gcf",
     description="Multiply core by a numeric or monomial GCF so student factors GCF first.",
+    prereq_archetypes=("poly_factor_monomial_gcf",),
 )
 MOD_NEGATIVE_LEADING_COEFF = ModifierDef(
     "mod_negative_leading_coeff",
@@ -786,51 +787,61 @@ MOD_SIGNED_NUMBERS = ModifierDef(
     "mod_signed_numbers",
     description="Include negative signed rational or decimal operands requiring sign rules.",
     skills_added=frozenset({"signed_integers"}),
+    prereq_archetypes=("signed_add_subtract",),
 )
 MOD_MIXED_NUMBERS = ModifierDef(
     "mod_mixed_numbers",
     description="Include mixed-number operands requiring improper-fraction conversion or borrowing.",
     skills_added=frozenset({"fractions"}),
+    prereq_archetypes=("frac_convert_mixed_and_improper",),
 )
 MOD_RATIONAL_QUANTITIES = ModifierDef(
     "mod_rational_quantities",
     description="Use fractional or decimal rational operands/coefficients instead of integers.",
     skills_added=frozenset({"fractions", "decimals"}),
+    prereq_archetypes=("frac_add_unlike_denominators", "dec_add"),
 )
 MOD_NESTED_GROUPING_OR_ABS = ModifierDef(
     "mod_nested_grouping_or_abs",
     description="Include nested brackets/fraction-bar grouping or absolute-value grouping bars.",
     skills_added=frozenset({"order_of_operations"}),
+    prereq_archetypes=("expr_order_of_operations_numeric", "num_absolute_value_evaluate"),
 )
 MOD_TWO_VARIABLES_OR_POWERS = ModifierDef(
     "mod_two_variables_or_powers",
     description="Include two variables or quadratic/higher-degree terms in algebraic expressions.",
     skills_added=frozenset({"algebraic_expressions"}),
+    prereq_archetypes=("expr_combine_like_terms",),
 )
 MOD_FRACTIONAL_OR_DECIMAL_QUANTITIES = ModifierDef(
     "mod_fractional_or_decimal_quantities",
     description="Use decimal or fractional/mixed-number terms instead of whole numbers.",
     skills_added=frozenset({"proportions_rates"}),
+    prereq_archetypes=("frac_multiply", "dec_multiply"),
 )
 MOD_ROOT_POWER_VARIATION = ModifierDef(
     "mod_root_power_variation",
     description="Include square-root or cube-root powers in variation models.",
     skills_added=frozenset({"fractional_exponents"}),
+    prereq_archetypes=("exp_convert_radical_rational_form",),
 )
 MOD_NEGATIVE_EXPONENTS = ModifierDef(
     "mod_negative_exponents",
     description="Include negative exponents requiring reciprocal normalization.",
     skills_added=frozenset({"exponent_rules"}),
+    prereq_archetypes=("exp_product_quotient_power_laws",),
 )
 MOD_VARIABLE_RADICAND = ModifierDef(
     "mod_variable_radicand",
     description="Include positive variable powers inside the radicand.",
     skills_added=frozenset({"radicals"}),
+    prereq_archetypes=("rad_simplify_nth_root",),
 )
 MOD_HIGHER_INDEX_RADICAL = ModifierDef(
     "mod_higher_index_radical",
     description="Use cube roots or fourth roots (index n in {3, 4}) instead of square roots.",
     skills_added=frozenset({"higher_index_roots"}),
+    prereq_archetypes=("rad_simplify_nth_root",),
 )
 
 

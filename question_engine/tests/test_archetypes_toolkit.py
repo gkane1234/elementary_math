@@ -135,6 +135,14 @@ def test_roadmap_classifies_all_catalog_topics() -> None:
     assert classify_topic_domain("a2_beginning_algebra_order_of_operations") == "arithmetic_and_expressions"
     assert classify_topic_domain("a2_sequences_and_series_arithmetic_and_geometric_mean") == "exponentials_logs_sequences"
     assert classify_topic_domain("geo_review_simplifying_square_roots") == "exponents_and_radicals"
+    assert classify_topic_domain("pa_angle_relationships") == "geometry"
+    assert classify_topic_domain("pa_drawing_and_measuring_angles") == "geometry"
+    assert classify_topic_domain("pa_circles") == "geometry"
+    assert classify_topic_domain("geo_probability_combinations") == "probability_combinatorics_stats"
+    assert classify_topic_domain("geo_review_multi_step_equations") == "linear_equations_inequalities"
+    assert classify_topic_domain("geo_parallel_slope_and_lines") == "linear_functions_graphing"
+    assert classify_topic_domain("pc_projectile_motion") == "trigonometry_and_vectors"
+    assert classify_topic_domain("pc_extrema_intervals_of_increase_and_decrease") == "functions_and_conics"
 
 
 def test_single_type_id_handle_generate_supports_archetype_only_topics() -> None:

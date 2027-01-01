@@ -27,6 +27,8 @@ from ..archetypes import (
     QuestionArchetype,
     QuestionInstance,
     TopicSpec,
+    build_multi_resolution_dag,
+    infer_learner_stage_from_type_id,
     load_source_exemplars,
     profile_archetype_inventory_entry,
     score_challenge_graph,
@@ -55,6 +57,7 @@ _COURSE_PREFIXES: tuple[tuple[str, str], ...] = (
 
 _PROFILE_CACHE: dict[str, dict[str, Any]] = {}
 _CUE_STAGE_CACHE: dict[str, int] = {}
+_DAG_CACHE: dict[tuple[Any, ...], dict[str, Any]] = {}
 
 
 def _json_response(status: int, body: dict[str, Any]) -> tuple[int, dict[str, str], str]:
@@ -414,8 +417,35 @@ def handle_archetype_catalog() -> tuple[int, dict[str, str], str]:
     topics_out: dict[str, dict[str, Any]] = {}
     for tid in sorted(reg.all_topics()):
         if not reg.has_topic_spec(tid):
+            linked_archs = reg.archetypes_for_topic(tid)
+            inferred_stage = infer_learner_stage_from_type_id(tid)
+            course, name, category, is_archetype_only = _infer_course_info(tid, inferred_stage)
+            topics_out[tid] = {
+                "type_id": tid,
+                "name": name,
+                "category": category,
+                "course": course,
+                "is_archetype_only": is_archetype_only,
+                "domain": topic_domain_map.get(tid, linked_archs[0].domain if linked_archs else ""),
+                "learner_stage": inferred_stage,
+                "prompt_branching_factor": 1,
+                "cutoffs": [0.0, 0.0, 0.0, 0.0],
+                "excluded_skills": [],
+                "effective_excluded_skills": [],
+                "allowed_skills": [],
+                "excluded_modifiers": [],
+                "max_computation": None,
+                "max_concept": None,
+                "max_peak_step": None,
+                "max_modifiers": 2,
+                "auto_exclude_future_stages": True,
+                "default_live": False,
+                "status": "spec",
+                "archetype_rules": {},
+            }
             continue
         spec = reg.get_topic_spec(tid)
+        linked_archs = reg.archetypes_for_topic(tid)
         course, name, category, is_archetype_only = _infer_course_info(tid, spec.learner_stage)
         rules_out: dict[str, dict[str, Any]] = {}
         for arch_id, rule in spec.archetype_rules.items():
@@ -447,6 +477,7 @@ def handle_archetype_catalog() -> tuple[int, dict[str, str], str]:
             "max_modifiers": spec.max_modifiers,
             "auto_exclude_future_stages": spec.auto_exclude_future_stages,
             "default_live": spec.default_live,
+            "status": "live" if any(a.is_live for a in linked_archs) else "spec",
             "archetype_rules": rules_out,
         }
 
@@ -458,6 +489,7 @@ def handle_archetype_catalog() -> tuple[int, dict[str, str], str]:
             "skills_added": sorted(mod.skills_added),
             "opt_out_flag": mod.opt_out_flag,
             "default_enabled": mod.default_enabled,
+            "prereq_archetypes": list(mod.prereq_archetypes),
         }
 
     skills_out: dict[str, dict[str, Any]] = {
@@ -519,9 +551,28 @@ def handle_archetype_catalog() -> tuple[int, dict[str, str], str]:
                 "source_refs": list(arch.source_refs),
                 "source_exemplars": src_exemplars,
                 "supports_only_x": arch.domain == "factoring",
+                "status": arch.status,
+                "has_generator": arch.is_live,
+                "prereq_archetypes": list(arch.prereq_archetypes),
+                "coreq_archetypes": list(reg.coreq_archetypes(arch.archetype_id)),
+                "postreq_archetypes": list(reg.postreq_archetypes(arch.archetype_id)),
             })
 
     roadmap = summarize_migration_roadmap(QUESTION_TYPES.keys(), registry=reg)
+    dag_cache_key = (
+        len(archetypes_out),
+        len(topics_out),
+        tuple(ordered_domains),
+        sum(len(a["prereq_archetypes"]) + len(a["coreq_archetypes"]) for a in archetypes_out),
+    )
+    dag_payload = _DAG_CACHE.get(dag_cache_key)
+    if dag_payload is None:
+        dag_payload = build_multi_resolution_dag(
+            registry=reg,
+            all_catalog_type_ids=QUESTION_TYPES.keys(),
+        )
+        _DAG_CACHE[dag_cache_key] = dag_payload
+
     stages_out = [
         {
             "stage": s,
@@ -536,6 +587,8 @@ def handle_archetype_catalog() -> tuple[int, dict[str, str], str]:
         {
             "totals": {
                 "archetypes": len(archetypes_out),
+                "live_archetypes": sum(1 for a in archetypes_out if a["has_generator"]),
+                "spec_archetypes": sum(1 for a in archetypes_out if not a["has_generator"]),
                 "domains": len(domains_out),
                 "topics": len(topics_out),
                 "modifiers": len(modifiers_out),
@@ -556,6 +609,7 @@ def handle_archetype_catalog() -> tuple[int, dict[str, str], str]:
             "skills": skills_out,
             "topics": topics_out,
             "archetypes": archetypes_out,
+            "dag": dag_payload,
         },
     )
 

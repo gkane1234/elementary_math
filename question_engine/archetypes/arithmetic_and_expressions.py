@@ -3172,6 +3172,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_whole_place_value_and_rounding,
         verify_fn=verify_whole_number_or_division,
+        prereq_archetypes=("whole_word_and_standard_form",),
     ),
     QuestionArchetype(
         archetype_id="whole_long_division_quotient_remainder",
@@ -3191,6 +3192,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_whole_long_division_quotient_remainder,
         verify_fn=verify_whole_number_or_division,
+        prereq_archetypes=("whole_word_and_standard_form",),
     ),
     QuestionArchetype(
         archetype_id="arith_equal_groups_how_many_groups",
@@ -3207,6 +3209,8 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_arith_equal_groups_how_many_groups,
         verify_fn=verify_whole_number_or_division,
+        prereq_archetypes=("whole_long_division_quotient_remainder",),
+        coreq_archetypes=("arith_equal_groups_amount_per_group",),
     ),
     QuestionArchetype(
         archetype_id="arith_equal_groups_amount_per_group",
@@ -3224,6 +3228,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_arith_equal_groups_amount_per_group,
         verify_fn=verify_whole_number_or_division,
+        prereq_archetypes=("whole_long_division_quotient_remainder",),
     ),
     QuestionArchetype(
         archetype_id="numline_read_and_locate_points",
@@ -3260,6 +3265,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_numline_signed_context_and_hops,
         verify_fn=verify_number_line_or_ordering,
+        prereq_archetypes=("numline_read_and_locate_points",),
     ),
     QuestionArchetype(
         archetype_id="num_opposites_and_double_negation",
@@ -3279,6 +3285,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_num_opposites_and_double_negation,
         verify_fn=verify_number_line_or_ordering,
+        prereq_archetypes=("numline_read_and_locate_points",),
     ),
     QuestionArchetype(
         archetype_id="num_absolute_value_evaluate",
@@ -3298,6 +3305,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_num_absolute_value_evaluate,
         verify_fn=verify_number_line_or_ordering,
+        prereq_archetypes=("numline_read_and_locate_points", "num_opposites_and_double_negation"),
     ),
     QuestionArchetype(
         archetype_id="num_compare_signed_rationals",
@@ -3316,6 +3324,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_num_compare_signed_rationals,
         verify_fn=verify_number_line_or_ordering,
+        prereq_archetypes=("numline_read_and_locate_points",),
     ),
     QuestionArchetype(
         archetype_id="num_compare_with_absolute_value",
@@ -3334,6 +3343,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_num_compare_with_absolute_value,
         verify_fn=verify_number_line_or_ordering,
+        prereq_archetypes=("num_absolute_value_evaluate", "num_compare_signed_rationals"),
     ),
     QuestionArchetype(
         archetype_id="num_order_signed_rationals",
@@ -3350,6 +3360,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_num_order_signed_rationals,
         verify_fn=verify_number_line_or_ordering,
+        prereq_archetypes=("num_compare_signed_rationals",),
     ),
     QuestionArchetype(
         archetype_id="num_order_with_absolute_value",
@@ -3366,6 +3377,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_num_order_with_absolute_value,
         verify_fn=verify_number_line_or_ordering,
+        prereq_archetypes=("num_compare_with_absolute_value", "num_order_signed_rationals"),
     ),
     QuestionArchetype(
         archetype_id="real_classify_number_sets",
@@ -3385,6 +3397,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_real_classify_number_sets,
         verify_fn=verify_real_number_sets,
+        prereq_archetypes=("conv_fraction_and_decimal", "rad_evaluate_perfect_squares_and_roots"),
     ),
     QuestionArchetype(
         archetype_id="signed_add_subtract",
@@ -3404,6 +3417,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_signed_add_subtract,
         verify_fn=verify_signed_or_pemdas_eval,
+        prereq_archetypes=("numline_signed_context_and_hops", "num_opposites_and_double_negation", "num_absolute_value_evaluate"),
     ),
     QuestionArchetype(
         archetype_id="signed_multiply",
@@ -3421,6 +3435,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_signed_multiply,
         verify_fn=verify_signed_or_pemdas_eval,
+        prereq_archetypes=("signed_add_subtract",),
     ),
     QuestionArchetype(
         archetype_id="signed_divide",
@@ -3438,6 +3453,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_signed_divide,
         verify_fn=verify_signed_or_pemdas_eval,
+        prereq_archetypes=("signed_multiply", "whole_long_division_quotient_remainder"),
     ),
     QuestionArchetype(
         archetype_id="expr_numeric_whole_exponents",
@@ -3457,6 +3473,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_expr_numeric_whole_exponents,
         verify_fn=verify_signed_or_pemdas_eval,
+        prereq_archetypes=("whole_word_and_standard_form",),
     ),
     QuestionArchetype(
         archetype_id="expr_order_of_operations_numeric",
@@ -3478,6 +3495,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_expr_order_of_operations_numeric,
         verify_fn=verify_signed_or_pemdas_eval,
+        prereq_archetypes=("expr_numeric_whole_exponents", "whole_long_division_quotient_remainder"),
     ),
     QuestionArchetype(
         archetype_id="expr_translate_verbal_numeric",
@@ -3497,6 +3515,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_expr_translate_verbal_numeric,
         verify_fn=verify_properties_of_operations,
+        prereq_archetypes=("expr_order_of_operations_numeric",),
     ),
     QuestionArchetype(
         archetype_id="prop_commutative_and_associative_regroup",
@@ -3517,6 +3536,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_prop_commutative_and_associative_regroup,
         verify_fn=verify_properties_of_operations,
+        prereq_archetypes=("expr_order_of_operations_numeric",),
     ),
     QuestionArchetype(
         archetype_id="prop_identity_inverses_and_zero",
@@ -3537,6 +3557,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_prop_identity_inverses_and_zero,
         verify_fn=verify_properties_of_operations,
+        prereq_archetypes=("num_opposites_and_double_negation", "signed_add_subtract", "signed_multiply"),
     ),
     QuestionArchetype(
         archetype_id="prop_distributive_numeric",
@@ -3554,6 +3575,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_prop_distributive_numeric,
         verify_fn=verify_properties_of_operations,
+        prereq_archetypes=("prop_commutative_and_associative_regroup",),
     ),
     QuestionArchetype(
         archetype_id="prop_distributive_numeric_area_model",
@@ -3571,6 +3593,8 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_prop_distributive_numeric_area_model,
         verify_fn=verify_properties_of_operations,
+        prereq_archetypes=("whole_word_and_standard_form",),
+        coreq_archetypes=("prop_distributive_numeric",),
     ),
     QuestionArchetype(
         archetype_id="expr_translate_verbal_algebraic",
@@ -3591,6 +3615,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_expr_translate_verbal_algebraic,
         verify_fn=verify_algebraic_expression_instance,
+        prereq_archetypes=("expr_translate_verbal_numeric",),
     ),
     QuestionArchetype(
         archetype_id="expr_evaluate_algebraic_substitution",
@@ -3611,6 +3636,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_expr_evaluate_algebraic_substitution,
         verify_fn=verify_algebraic_expression_instance,
+        prereq_archetypes=("expr_order_of_operations_numeric",),
     ),
     QuestionArchetype(
         archetype_id="expr_combine_like_terms",
@@ -3630,6 +3656,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_expr_combine_like_terms,
         verify_fn=verify_algebraic_expression_instance,
+        prereq_archetypes=("prop_commutative_and_associative_regroup", "expr_evaluate_algebraic_substitution"),
     ),
     QuestionArchetype(
         archetype_id="prop_distributive_algebraic_area_model",
@@ -3646,6 +3673,7 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_prop_distributive_algebraic_area_model,
         verify_fn=verify_algebraic_expression_instance,
+        prereq_archetypes=("prop_distributive_numeric_area_model", "expr_combine_like_terms"),
     ),
     QuestionArchetype(
         archetype_id="prop_distributive_and_simplify_algebraic",
@@ -3667,6 +3695,8 @@ ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_prop_distributive_and_simplify_algebraic,
         verify_fn=verify_algebraic_expression_instance,
+        prereq_archetypes=("prop_distributive_numeric", "expr_combine_like_terms"),
+        coreq_archetypes=("prop_distributive_algebraic_area_model",),
     ),
 )
 

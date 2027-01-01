@@ -32,24 +32,27 @@ import re
 
 _KEYWORD_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("number_theory", ("divisibility", "prime_factor", "greatest_common_factor", "least_common_multiple", "gcf", "lcm")),
-    ("trigonometry_and_vectors", ("trigonometry", "trig", "radian", "coterminal", "law_of_sines", "law_of_cosines", "laws_of_sines", "polar", "parametric", "vector", "fundamental_identities", "identities", "angle", "dot_product", "cross_product", "3d_points", "sine_cosine_tangent", "missing_sides_of_triangles")),
+    ("trigonometry_and_vectors", ("trigonometry", "trig", "radian", "coterminal", "law_of_sines", "law_of_cosines", "laws_of_sines", "polar", "parametric", "vector", "fundamental_identities", "identities", "finding_angles", "angles_and_angle_measure", "multiple_angle", "double_angle", "dot_product", "cross_product", "3d_points", "sine_cosine_tangent", "missing_sides_of_triangles", "pc_projectile_motion")),
     ("factoring", ("factoring",)),
-    ("calculus", ("calc_", "limit", "deriv", "integr", "continuity", "differentiation", "area_under_a_curve", "instantaneous_rate", "extrema", "motion_along_a_line")),
+    ("calculus", ("calc_", "limit", "deriv", "integr", "continuity", "differentiation", "area_under_a_curve", "instantaneous_rate", "absolute_extrema", "relative_extrema", "motion_along_a_line")),
     ("exponentials_logs_sequences", ("exponential", "logarithm", "sequence", "series", "writing_logs", "compound_interest", "mathematical_induction")),
+    ("linear_equations_inequalities", ("geo_review_multi_step_equations",)),
+    ("linear_functions_graphing", ("geo_parallel_graphing_linear_equations", "geo_parallel_points_of_the_coordinate_plane", "geo_parallel_slope_and_lines", "geo_parallel_writing_linear_equations")),
+    ("probability_combinatorics_stats", ("probabilit", "combination", "permutation", "sample_space", "statistic", "mean", "median", "box_plot", "dot_plot", "histogram", "center_and_spread", "scatter_plot", "visualizing_data")),
+    ("geometry", ("geo_", "pa_circles", "pa_angle_relationships", "pa_drawing_and_measuring_angles", "parallelogram", "trapezoid", "kite", "polygon", "classifying_and_naming", "plane_figures", "quadrilateral", "pa_transformations", "pythagorean_theorem", "area_of_triangles", "g6_triangles", "volume_and_surface_area", "surface_area_of_a_cube", "shapes_and_perimeter")),
+    ("linear_functions_graphing", ("slope", "graphing_linear", "writing_linear", "coordinate_plane", "plotting_points", "graphing_absolute_value", "linear_relations_and_functions", "g6_equations_for_other_relationships")),
+    ("functions_and_conics", ("pc_extrema_intervals_of_increase_and_decrease", "a2_conic_sections_systems_of_quadratic_equations")),
     ("quadratics_and_complex", ("quadratic", "completing_the_square", "discriminant", "complex_number", "projectile_motion")),
     ("exponents_and_radicals", ("radical", "rational_exponent", "scientific_notation", "properties_of_exponents", "squares_and_square_roots", "square_root")),
-    ("geometry", ("geo_", "parallelogram", "trapezoid", "kite", "polygon", "classifying_and_naming", "plane_figures", "quadrilateral", "pa_transformations", "pythagorean_theorem", "area_of_triangles", "g6_triangles", "volume_and_surface_area", "surface_area_of_a_cube", "shapes_and_perimeter")),
-    ("probability_combinatorics_stats", ("probabilit", "combination", "permutation", "sample_space", "statistic", "mean", "median", "box_plot", "dot_plot", "histogram", "center_and_spread", "scatter_plot", "visualizing_data")),
     ("systems_and_matrices", ("system", "matric", "determinant")),
     ("polynomials_and_rationals", ("rational_expression", "rational_function", "rational_simplification", "pc_rational_equations", "pc_rational_inequalities", "polynomial", "binomial_theorem", "remainder_theorem", "fundamental_theorem_of_algebra", "partial_fraction")),
     ("functions_and_conics", ("conic", "circle", "ellipse", "hyperbola", "parabola", "general_functions", "relations", "functions_operations", "evaluating_graphing_functions", "piecewise_function", "power_function", "transformations_of_graphs", "inverses", "average_rates_of_change")),
     ("ratios_proportions_rates", ("ratio", "proportion", "rate", "variation", "converting_units", "similar_figures")),
     ("fractions_decimals_percents", ("fraction", "decimal", "percent", "markup", "discount")),
-    ("linear_functions_graphing", ("slope", "graphing_linear", "writing_linear", "coordinate_plane", "plotting_points")),
     ("linear_equations_inequalities", ("equation", "inequalit", "age_word_problems", "coin_word_problems", "consecutive_integers_word_problems", "mixture_word_problems", "work_word_problems")),
 )
 
-_TOKEN_BOUNDARY_KEYWORDS = frozenset({"ratio", "rate", "gcf", "lcm", "mean", "median", "polar", "trig", "limit", "series", "slope", "angle"})
+_TOKEN_BOUNDARY_KEYWORDS = frozenset({"ratio", "rate", "gcf", "lcm", "mean", "median", "polar", "trig", "limit", "series", "slope"})
 
 
 def _keyword_matches(low: str, kw: str) -> bool:

@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 from typing import Any
 
+from .primitives import get_skill_stage, infer_learner_stage_from_type_id
 from .roadmap import CANONICAL_DOMAINS, summarize_migration_roadmap
 from .schema import (
     GLOBAL_ARCHETYPE_REGISTRY,
@@ -104,6 +105,10 @@ class ArchetypeInventoryEntry:
     standalone_s_range: tuple[float, float]
     topic_placements: tuple[TopicArchetypePlacement, ...]
     source_exemplars: tuple[SourceExemplar, ...] = ()
+    status: str = "live"
+    prereq_archetypes: tuple[str, ...] = ()
+    coreq_archetypes: tuple[str, ...] = ()
+    postreq_archetypes: tuple[str, ...] = ()
 
 
 def _escape_md_cell(text: str) -> str:
@@ -155,6 +160,8 @@ def profile_archetype_inventory_entry(
                     bd = score_challenge_graph(inst.graph, learner_stage=None)
                     standalone_stage = max(standalone_stage, bd.learner_stage)
                     standalone_scores.append(bd.s_total)
+    else:
+        standalone_stage = max((get_skill_stage(s, 1) for s in arch.required_skills), default=1)
 
     standalone_range = (
         (round(min(standalone_scores), 2), round(max(standalone_scores), 2))
@@ -162,11 +169,33 @@ def profile_archetype_inventory_entry(
         else (0.0, 0.0)
     )
 
-    topic_ids = [tid for tid in arch.topics if registry.has_topic_spec(tid)]
-    topic_ids.sort(key=lambda tid: (registry.get_topic_spec(tid).learner_stage, tid))
+    topic_ids = sorted(
+        arch.topics,
+        key=lambda tid: (
+            registry.get_topic_spec(tid).learner_stage
+            if registry.has_topic_spec(tid)
+            else infer_learner_stage_from_type_id(tid),
+            tid,
+        ),
+    )
 
     placements: list[TopicArchetypePlacement] = []
     for tid in topic_ids:
+        if not registry.has_topic_spec(tid):
+            placements.append(
+                TopicArchetypePlacement(
+                    type_id=tid,
+                    learner_stage=infer_learner_stage_from_type_id(tid),
+                    prompt_branching_factor=1,
+                    topic_cutoffs=(0.0, 0.0, 0.0, 0.0),
+                    region_ranges={},
+                    region_counts={},
+                    active_regions=(),
+                    allowed_modifiers=tuple(sorted(arch.compatible_modifiers)),
+                    excluded_reason="",
+                )
+            )
+            continue
         spec = registry.get_topic_spec(tid)
         cfg: dict[str, Any] = {
             "_prompt_branching_factor": spec.prompt_branching_factor,
@@ -201,6 +230,10 @@ def profile_archetype_inventory_entry(
                         bd = score_challenge_graph(inst.graph, learner_stage=spec.learner_stage)
                         reg = spec.classify_instance(inst, bd)
                         by_reg[reg].append(bd.s_total)
+        else:
+            allowed_mod_ids.update(
+                mid for mid in arch.compatible_modifiers if mid not in spec.excluded_modifiers
+            )
 
         region_ranges = {
             r: (round(min(by_reg[r]), 2), round(max(by_reg[r]), 2))
@@ -240,6 +273,10 @@ def profile_archetype_inventory_entry(
         standalone_s_range=standalone_range,
         topic_placements=tuple(placements),
         source_exemplars=resolve_source_exemplars(arch.source_refs, exemplars),
+        status=arch.status,
+        prereq_archetypes=registry.prereq_archetypes(arch.archetype_id),
+        coreq_archetypes=registry.coreq_archetypes(arch.archetype_id),
+        postreq_archetypes=registry.postreq_archetypes(arch.archetype_id),
     )
 
 
@@ -368,9 +405,10 @@ def render_domain_inventory_markdown(
     ])
     for e in dom_entries:
         s_lo, s_hi = e.standalone_s_range
+        s_str = f"`{s_lo:.2f}–{s_hi:.2f}`" if e.status == "live" else "`pending gen`"
         arch_col = (
             f"`{e.archetype_id}`<br>**{_escape_md_cell(e.title)}**<br>"
-            f"Standalone `S`: `{s_lo:.2f}–{s_hi:.2f}` (l={e.standalone_stage})"
+            f"Status: `{e.status}` · Standalone `S`: {s_str} (l={e.standalone_stage})"
         )
         strat_col = (
             f"{_escape_md_table_cell(e.solving_strategy)}<br>"
@@ -379,7 +417,13 @@ def render_domain_inventory_markdown(
         sources_col = _format_source_exemplars_cell(e)
         mods = ", ".join(f"`{m}`" for m in e.compatible_modifiers) or "—"
         skills = ", ".join(f"`{s}`" for s in e.required_skills) or "—"
-        meta_col = f"*Mods:* {mods}<br>*Skills:* {skills}"
+        pre_s = ", ".join(f"`{x}`" for x in e.prereq_archetypes) or "—"
+        co_s = ", ".join(f"`{x}`" for x in e.coreq_archetypes) or "—"
+        post_s = ", ".join(f"`{x}`" for x in e.postreq_archetypes) or "—"
+        meta_col = (
+            f"*Mods:* {mods}<br>*Skills:* {skills}"
+            f"<br>*Prereqs:* {pre_s}<br>*Coreqs:* {co_s}<br>*Postreqs:* {post_s}"
+        )
         t_lines = [
             f"`{p.type_id}` (l={p.learner_stage}): {format_region_band_summary(p)}"
             for p in e.topic_placements

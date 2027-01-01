@@ -456,6 +456,7 @@ class ModifierDef:
     skills_added: frozenset[str] = frozenset()
     opt_out_flag: str | None = None
     default_enabled: bool = True
+    prereq_archetypes: tuple[str, ...] = ()
 
     def is_enabled(self, settings: Mapping[str, Any] | None = None) -> bool:
         cfg = settings or {}
@@ -601,8 +602,18 @@ class QuestionArchetype:
     topics: frozenset[str] = frozenset()
     source_refs: tuple[str, ...] = ()
     base_weight: float = 1.0
+    prereq_archetypes: tuple[str, ...] = ()
+    coreq_archetypes: tuple[str, ...] = ()
     generator_fn: ArchetypeGeneratorFn | None = None
     verify_fn: Callable[[QuestionInstance], None] | None = None
+
+    @property
+    def is_live(self) -> bool:
+        return self.generator_fn is not None
+
+    @property
+    def status(self) -> str:
+        return "live" if self.generator_fn is not None else "spec"
 
 
 @dataclass(frozen=True)
@@ -627,6 +638,7 @@ class DomainPack:
     opt_out_flag_variants: tuple[Mapping[str, Any], ...] = ()
     mined_sections: tuple[str, ...] = ()
     deferred_textbook_objectives: tuple[str, ...] = ()
+    blueprint_only: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -741,6 +753,32 @@ class ArchetypeRegistry:
 
     def has_topic(self, type_id: str) -> bool:
         return type_id in self._topic_specs and any(type_id in a.topics for a in self._archetypes.values())
+
+    def prereq_archetypes(self, archetype_id: str) -> tuple[str, ...]:
+        arch = self._archetypes.get(archetype_id)
+        if arch is None:
+            return ()
+        return tuple(arch.prereq_archetypes)
+
+    def coreq_archetypes(self, archetype_id: str) -> tuple[str, ...]:
+        peers: set[str] = set()
+        arch = self._archetypes.get(archetype_id)
+        if arch is not None:
+            peers.update(arch.coreq_archetypes)
+        for other in self._archetypes.values():
+            if archetype_id in other.coreq_archetypes and other.archetype_id != archetype_id:
+                peers.add(other.archetype_id)
+        peers.discard(archetype_id)
+        return tuple(sorted(peers))
+
+    def postreq_archetypes(self, archetype_id: str) -> tuple[str, ...]:
+        return tuple(
+            sorted(
+                other.archetype_id
+                for other in self._archetypes.values()
+                if archetype_id in other.prereq_archetypes and other.archetype_id != archetype_id
+            )
+        )
 
 
 GLOBAL_ARCHETYPE_REGISTRY = ArchetypeRegistry()

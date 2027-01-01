@@ -450,6 +450,7 @@ NUMBER_THEORY_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("prealgebra-2e:2-4:fs-id1842375", "prealgebra-2e:2-4:fs-id1756650"),
         generator_fn=_gen_num_divisibility_and_factor_pairs,
         verify_fn=verify_divisibility_and_factors,
+        prereq_archetypes=("whole_long_division_quotient_remainder",),
     ),
     QuestionArchetype(
         archetype_id="num_prime_factorization",
@@ -462,6 +463,7 @@ NUMBER_THEORY_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("prealgebra-2e:2-5:fs-id1528968", "prealgebra-2e:2-5:fs-id1222143"),
         generator_fn=_gen_num_prime_factorization,
         verify_fn=verify_prime_factorization,
+        prereq_archetypes=("num_divisibility_and_factor_pairs", "expr_numeric_whole_exponents"),
     ),
     QuestionArchetype(
         archetype_id="num_gcf_integers",
@@ -475,6 +477,7 @@ NUMBER_THEORY_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("prealgebra-2e:10-6:fs-id1595627", "elementary-algebra-2e:7-1:fs-id1168345255661"),
         generator_fn=_gen_num_gcf_integers,
         verify_fn=verify_int_gcf,
+        prereq_archetypes=("num_prime_factorization",),
     ),
     QuestionArchetype(
         archetype_id="num_lcm_integers",
@@ -488,6 +491,8 @@ NUMBER_THEORY_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("prealgebra-2e:2-5:fs-id1385343", "prealgebra-2e:2-5:fs-id1168927"),
         generator_fn=_gen_num_lcm_integers,
         verify_fn=verify_int_lcm,
+        prereq_archetypes=("num_prime_factorization",),
+        coreq_archetypes=("num_gcf_integers",),
     ),
     QuestionArchetype(
         archetype_id="num_gcf_lcm_word_problem",
@@ -505,6 +510,7 @@ NUMBER_THEORY_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_num_gcf_lcm_word_problem,
         verify_fn=verify_gcf_lcm_word_problem,
+        prereq_archetypes=("num_gcf_integers", "num_lcm_integers"),
     ),
 )
 

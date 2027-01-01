@@ -26,12 +26,17 @@ def test_catalog_endpoint_is_fast_and_complete():
 
     data = json.loads(body)
     assert data["totals"]["archetypes"] == 131
+    assert data["totals"]["live_archetypes"] == 131
+    assert data["totals"]["spec_archetypes"] == 0
     assert data["totals"]["domains"] == 6
     assert data["totals"]["topics"] == 145
     assert data["totals"]["source_exemplars"] == 370
     assert len(data["archetypes"]) == 131
     assert len(data["stages"]) == 7
     assert len(data["roadmap"]) == 17
+    assert "dag" in data
+    assert data["dag"]["summary"]["archetypes"] == 131
+    assert data["dag"]["summary"]["archetype_prereq_edges"] >= 180
 
     for tid, topic in data["topics"].items():
         assert topic["course"], f"{tid} missing course"

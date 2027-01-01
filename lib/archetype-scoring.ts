@@ -112,6 +112,7 @@ export type ModifierInfo = {
   skills_added: string[];
   opt_out_flag: string | null;
   default_enabled: boolean;
+  prereq_archetypes?: string[];
 };
 
 export type SkillInfo = {
@@ -149,6 +150,7 @@ export type TopicSpecInfo = {
   max_modifiers: number;
   auto_exclude_future_stages: boolean;
   default_live: boolean;
+  status?: "live" | "spec";
   archetype_rules: Record<string, ArchetypeTopicRuleInfo>;
 };
 
@@ -158,6 +160,137 @@ export type SourceExemplarInfo = {
   prompt_markdown: string;
   source_url: string;
   kind: string;
+};
+
+export type ArchetypeLinkPair = {
+  source_id: string;
+  target_id: string;
+  relation: "prereq" | "coreq" | "same_archetype_progression" | "transitive_prereq";
+};
+
+export type DagArchetypeNode = {
+  id: string;
+  title: string;
+  domain: string;
+  status: "live" | "spec";
+  min_stage: number;
+  max_stage: number;
+  topo_layer: number;
+  topics: string[];
+  required_skills: string[];
+  compatible_modifiers: string[];
+  source_refs: string[];
+  prereq_count: number;
+  coreq_count: number;
+  postreq_count: number;
+};
+
+export type DagTopicNode = {
+  id: string;
+  title: string;
+  course: string;
+  domain: string;
+  stage: number;
+  status: "live" | "spec" | "unmigrated";
+  archetype_ids: string[];
+  archetype_count: number;
+};
+
+export type DagDomainNode = {
+  id: string;
+  title: string;
+  order_index: number;
+  archetype_count: number;
+  live_archetype_count: number;
+  spec_archetype_count: number;
+  migrated_topics: number;
+  total_topics: number;
+  status: "live" | "spec" | "unmigrated";
+  min_stage: number;
+  archetype_ids: string[];
+};
+
+export type DagSectionNode = {
+  id: string;
+  title: string;
+  book: string;
+  course: string;
+  section_ref: string;
+  domain: string;
+  stage: number;
+  archetype_ids: string[];
+  archetype_count: number;
+};
+
+export type DagNodeBase = {
+  id: string;
+  title: string;
+  domain?: string;
+  status?: "live" | "spec" | "unmigrated";
+  stage?: number;
+  min_stage?: number;
+  max_stage?: number;
+  order_index?: number;
+  topo_layer?: number;
+  course?: string;
+  book?: string;
+  section_ref?: string;
+  archetype_ids?: string[];
+  archetype_count?: number;
+  live_archetype_count?: number;
+  spec_archetype_count?: number;
+  migrated_topics?: number;
+  total_topics?: number;
+  topics?: string[];
+  required_skills?: string[];
+  compatible_modifiers?: string[];
+  source_refs?: string[];
+  prereq_count?: number;
+  coreq_count?: number;
+  postreq_count?: number;
+};
+
+export type DagEdge = {
+  id: string;
+  source: string;
+  target: string;
+  kind: "prereq" | "coreq" | "progression";
+  reason?: string;
+  bridging_skills?: string[];
+  bridging_modifiers?: string[];
+  section_links_count?: number;
+  source_archetype_ids?: string[];
+  target_archetype_ids?: string[];
+  link_count: number;
+  archetype_links: ArchetypeLinkPair[];
+};
+
+export type DagGraph<TNode extends DagNodeBase = DagNodeBase> = {
+  nodes: TNode[];
+  edges: DagEdge[];
+};
+
+export type DagPayload = {
+  version: number;
+  summary: {
+    archetypes: number;
+    live_archetypes: number;
+    spec_archetypes: number;
+    archetype_prereq_edges: number;
+    archetype_coreq_edges: number;
+    topics: number;
+    topic_edges: number;
+    domains: number;
+    domain_edges: number;
+    sections: number;
+    section_edges: number;
+  };
+  postreqs_by_archetype: Record<string, string[]>;
+  coreqs_by_archetype: Record<string, string[]>;
+  archetype_graph: DagGraph<DagArchetypeNode>;
+  topic_graph: DagGraph<DagTopicNode>;
+  domain_graph: DagGraph<DagDomainNode>;
+  section_graph: DagGraph<DagSectionNode>;
 };
 
 export type ArchetypeCatalogItem = {
@@ -176,11 +309,18 @@ export type ArchetypeCatalogItem = {
   source_refs: string[];
   source_exemplars: SourceExemplarInfo[];
   supports_only_x: boolean;
+  status?: "live" | "spec";
+  has_generator?: boolean;
+  prereq_archetypes?: string[];
+  coreq_archetypes?: string[];
+  postreq_archetypes?: string[];
 };
 
 export type ArchetypeCatalogResponse = {
   totals: {
     archetypes: number;
+    live_archetypes?: number;
+    spec_archetypes?: number;
     domains: number;
     topics: number;
     modifiers: number;
@@ -194,6 +334,7 @@ export type ArchetypeCatalogResponse = {
   skills: Record<string, SkillInfo>;
   topics: Record<string, TopicSpecInfo>;
   archetypes: ArchetypeCatalogItem[];
+  dag?: DagPayload;
 };
 
 export type TopicClassification = {

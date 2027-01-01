@@ -1,8 +1,10 @@
 # Question Engine Frameworks & Settings
 
-Companion to [ARCHITECTURE.md](ARCHITECTURE.md). Frameworks are the **primary
+Companion to [ARCHITECTURE.md](ARCHITECTURE.md). On the legacy catalog path, frameworks are the **primary
 producers**; settings profiles compose the UI schema; difficulty presets fill
 Easy/Medium/Hard values.
+
+New curriculum discovery follows the [blueprint guide](../docs/curriculum/blueprint-guide.md). Use this reference to maintain existing framework producers.
 
 ## QuestionFramework
 

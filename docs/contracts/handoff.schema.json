@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Current project handoff",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "phase",
+    "scope",
+    "state",
+    "guide",
+    "evidence",
+    "next_action",
+    "open_questions",
+    "stop_when"
+  ],
+  "properties": {
+    "version": {"const": 1},
+    "phase": {
+      "enum": ["organization", "discovery", "graph", "generation", "difficulty", "evaluation", "improvement"]
+    },
+    "scope": {"type": "string", "pattern": "\\S"},
+    "state": {"enum": ["ready", "in_progress", "blocked", "review", "complete"]},
+    "guide": {"type": "string", "pattern": "\\S"},
+    "evidence": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "\\S"},
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "next_action": {"type": "string", "pattern": "\\S"},
+    "open_questions": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "\\S"},
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "stop_when": {"type": "string", "pattern": "\\S"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"state": {"const": "blocked"}}},
+      "then": {"properties": {"open_questions": {"minItems": 1}}}
+    }
+  ]
+}

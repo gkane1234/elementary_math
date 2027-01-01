@@ -11,6 +11,7 @@ flowchart LR
     API --> Engine["Question Engine (question_engine/)"]
     Engine --> Catalog["615-Type Curriculum Catalog"]
     Engine --> Gen["Framework & Primitive Generators"]
+    Engine --> Arch["Archetype registry and solution scoring"]
     Engine --> Diagrams["SVG Diagrams & Coordinate Graphs"]
     Engine --> ML["Effort Scorers & Forward/Inverse Models"]
     UI --> Auth["Auth.js (Google OAuth)"]
@@ -27,9 +28,10 @@ flowchart LR
 2. **Python Question Engine (`question_engine/`, `backend/main.py`, `packages/polynomial_core/`)**
    - See [`question_engine/ARCHITECTURE.md`](question_engine/ARCHITECTURE.md) for detailed internals of the framework/primitive hierarchy, catalog metadata, progressive topic planner, and layout engine.
    - **Catalog (`question_engine/catalogs/`)**: 615 problem types spanning 7 courses (Grade 6, Pre-Algebra, Algebra 1, Algebra 2, Geometry, Precalculus, Calculus).
-   - **ML Difficulty Calibration (`question_engine/ml/`)**: Every catalog type carries an effort scorer. Forward models predict student effort from generator parameters (`r ≈ 0.91–0.94`), and inverse search selects generator parameters to hit a requested continuous difficulty $D \in [0, 25]$.
+   - **Question generation** — [The handler](question_engine/api/handler.py) selects a framework or registered archetype path per type and settings. [Challenge-Graph scoring](docs/generation/difficulty-model.md) models work at a learner stage. The experimental effort scorers and forward/inverse models in `question_engine/ml/` are separate.
+   - **Curriculum discovery** — [Domain packs](question_engine/archetypes/) describe strategies and edges. Spec-only entries support planning without changing default generation. The dev explorer consumes the catalog API.
 
-3. **Eval-Driven Agentic QA Loop**
-   - `BACKLOG.md` tracks scoped single-topic quality improvements with explicit acceptance criteria.
-   - `QUALITY_RUBRIC.md` and `DISAGREEMENT_LOG.md` define human-calibrated grading criteria for generated math items.
-   - `.github/workflows/pr-verify.yml` runs `pytest`, `tsc --noEmit`, and `scripts/ci_pr_samples.py` to post fresh rendered sample questions directly onto pull requests for review.
+3. **Offline quality and curriculum work**
+   - [Project map](docs/index.md) lists authoring, QA, human review, legacy integrations and the artifacts each produces.
+   - [Evaluation](docs/evaluation/evaluation-guide.md) runs separately from worksheet serving. A worksheet request requires no external judge.
+   - [CI](.github/workflows/pr-verify.yml) runs Python tests, typechecking, web tests and a production build. Include the sample marker described in [BACKLOG.md](BACKLOG.md) on generation PRs so CI can render affected examples.

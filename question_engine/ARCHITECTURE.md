@@ -1,6 +1,8 @@
 # Question Engine Architecture
 
-## What generation is
+This page describes the catalog and legacy producer path. For Challenge-Graph v2 see [generation and difficulty](../docs/generation/difficulty-model.md). For spec-only packs see the [blueprint guide](../docs/curriculum/blueprint-guide.md).
+
+## Catalog path
 
 A **curriculum topic** resolves to a **registered question type**, which uses a
 **settings schema** (profile + difficulty) to call a **producer family** that
@@ -57,8 +59,10 @@ Each catalog entry exposes `intent`:
 UI / CLI / scripts
   → handle_generate (api/handler.py)
   → apply_difficulty_presets + schema defaults
-  → QUESTION_TYPES[type_id].generate(settings)
-  → producer (framework / GENERATORS[key] / hand-written)
+  → _generate_for_type
+      → registered archetype route when selected
+      → otherwise QUESTION_TYPES[type_id].generate(settings)
+          → producer (framework / GENERATORS[key] / hand-written)
   → QuestionSet.to_dict()
 ```
 
@@ -69,6 +73,7 @@ local Python API, CLI, and `scripts/topic_fit_sample.py`.
 
 ```
 question_engine/
+  archetypes/         # Strategy registry, skill graph, solution scoring and audits
   catalogs/           # Per-course TypeCatalogEntry rows (no cross-imports)
   core/
     base.py           # QuestionType, QUESTION_TYPES, @register

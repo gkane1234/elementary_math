@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "case_id": "example-001",
+  "rubric_version": "example-r1",
+  "prompt_version": "example-p1",
+  "reviewer": {
+    "kind": "model",
+    "id": "synthetic-judge",
+    "revision": "example-v1"
+  },
+  "verdict": "PASS",
+  "findings": [
+    {
+      "criterion": "Prerequisite boundaries",
+      "sample_indices": [
+        1
+      ],
+      "evidence": "Subtracting 7 and dividing 15 by 3 uses only the stated inverse operations."
+    }
+  ]
+}

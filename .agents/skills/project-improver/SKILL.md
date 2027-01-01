@@ -13,8 +13,9 @@ description: >-
 
 Autonomous, human-gated iterative improver for `gkane1234/elementary_math` using Antigravity's native `run_workflow` orchestration (zero external LLM API keys required).
 
-> **CRITICAL BOUNDARY — overrides `AGENTS.md`:**
-> `AGENTS.md` instructs interactive local edits to commit directly to `main`.
+For the portable review procedure see the [evaluation guide](../../../docs/evaluation/evaluation-guide.md). This file specifies Antigravity commands and existing record formats. The separate [curriculum handoff](../../../docs/work/next.json) does not select a maintenance ticket.
+
+> **Project Improver delivery exception in [AGENTS.md](../../../AGENTS.md)**
 > When running **Project Improver**, ALWAYS work on an `agent/<short-slug>` branch and open a **DRAFT pull request** as the human gate. NEVER commit code changes directly to `main`, NEVER open a non-draft PR, NEVER merge a PR, NEVER force-push, and NEVER delete files you did not create in the current task.
 
 ---
@@ -84,7 +85,7 @@ When the user overrides a quality verdict on a generated question (e.g. *"Disagr
    - **Hard cap:** at most **10 criteria** in `QUALITY_RUBRIC.md` (verify deterministically with `python .agents/skills/project-improver/scripts/manage_calibration.py --rubric <proposed_rubric.md> validate-rubric`).
    - Every criterion added or updated after seeding must cite the real disagreement case (`YYYY-MM-DD` or `cal_XXXX`) in `DISAGREEMENT_LOG.md` / `calibration.jsonl` that motivated it.
    - Prefer **MERGE** into an existing criterion, **GENERALIZE** an existing criterion, or **REPLACE** a redundant one. Never append past 10.
-3. **Executable regression-test of the proposed rubric:** Invoke `run_workflow` with `ScriptPath: "<workspace_root>/.agents/skills/project-improver/scripts/eval_rubric_workflow.py"` and `Args: {"candidate_rubric_path": "<proposed_rubric.md>", "baseline_rubric_path": "QUALITY_RUBRIC.md"}` to re-grade EVERY case in `calibration.jsonl` (both `FAIL` disagreements and `PASS` anchors, across `train` and `holdout`). Narrow the edit until there are zero regressions and 100% agreement on logged failures.
+3. **Executable regression-test of the proposed rubric:** Invoke `run_workflow` with `ScriptPath: "<workspace_root>/.agents/skills/project-improver/scripts/eval_rubric_workflow.py"` and `Args: {"candidate_rubric_path": "<proposed_rubric.md>", "baseline_rubric_path": "QUALITY_RUBRIC.md"}` to re-grade EVERY case in `calibration.jsonl` (both `FAIL` disagreements and `PASS` anchors, across `train` and `holdout`). Require zero regressions and 100% agreement on logged failures. Treat this bank as regression evidence, including any historical `holdout` cases used to refine criteria. Keep genuinely unseen evaluation cases separate and out of tuning.
 4. **Distillation every 10 disagreements:** Whenever `manage_calibration.py summary` reports `distillation_due: true` (multiples of 10 disagreement cases), rewrite the proposed `QUALITY_RUBRIC.md` into its most compact equivalent form and verify 100% agreement via `eval_rubric_workflow.py`.
 5. **Human gate:** Present the proposed `QUALITY_RUBRIC.md` diff and the `eval_rubric_workflow.py` scorecard (train/holdout accuracy, PASS anchor preservation, FAIL recall) to the user and commit ONLY after they approve.
 

@@ -2852,6 +2852,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_exp_product_quotient_power_laws,
         verify_fn=verify_positive_var_symbolic_equivalence,
+        prereq_archetypes=("expr_numeric_whole_exponents", "signed_multiply", "expr_combine_like_terms"),
     ),
     QuestionArchetype(
         archetype_id="exp_convert_radical_rational_form",
@@ -2871,6 +2872,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_exp_convert_radical_rational_form,
         verify_fn=verify_radical_rational_conversion,
+        prereq_archetypes=("exp_product_quotient_power_laws", "rad_simplify_nth_root", "frac_add_unlike_denominators"),
     ),
     QuestionArchetype(
         archetype_id="exp_evaluate_numerical_rational_exponent",
@@ -2889,6 +2891,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_exp_evaluate_numerical_rational_exponent,
         verify_fn=verify_exact_numeric_evaluation,
+        prereq_archetypes=("exp_convert_radical_rational_form", "rad_evaluate_perfect_squares_and_roots"),
     ),
     QuestionArchetype(
         archetype_id="exp_rational_exponent_laws",
@@ -2908,6 +2911,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_exp_rational_exponent_laws,
         verify_fn=verify_positive_var_symbolic_equivalence,
+        prereq_archetypes=("exp_convert_radical_rational_form", "exp_evaluate_numerical_rational_exponent"),
     ),
     QuestionArchetype(
         archetype_id="sci_convert_standard_and_scientific",
@@ -2924,6 +2928,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_sci_convert_standard_and_scientific,
         verify_fn=verify_scientific_notation_value,
+        prereq_archetypes=("dec_multiply", "exp_product_quotient_power_laws"),
     ),
     QuestionArchetype(
         archetype_id="sci_add_subtract",
@@ -2936,6 +2941,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("CCSS:8.EE.A.4",),
         generator_fn=_gen_sci_add_subtract,
         verify_fn=verify_scientific_notation_value,
+        prereq_archetypes=("sci_convert_standard_and_scientific", "dec_add"),
     ),
     QuestionArchetype(
         archetype_id="sci_multiply_divide",
@@ -2951,6 +2957,8 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_sci_multiply_divide,
         verify_fn=verify_scientific_notation_value,
+        prereq_archetypes=("sci_convert_standard_and_scientific", "dec_divide_decimal_by_decimal"),
+        coreq_archetypes=("sci_add_subtract",),
     ),
     QuestionArchetype(
         archetype_id="rad_evaluate_perfect_squares_and_roots",
@@ -2974,6 +2982,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_rad_evaluate_perfect_squares_and_roots,
         verify_fn=verify_exact_numeric_evaluation,
+        prereq_archetypes=("expr_numeric_whole_exponents", "signed_multiply"),
     ),
     QuestionArchetype(
         archetype_id="rad_simplify_nth_root",
@@ -2995,6 +3004,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_rad_simplify_nth_root,
         verify_fn=verify_radical_expression_equivalence,
+        prereq_archetypes=("rad_evaluate_perfect_squares_and_roots", "num_prime_factorization"),
     ),
     QuestionArchetype(
         archetype_id="rad_add_subtract_like_and_reducible",
@@ -3016,6 +3026,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_rad_add_subtract_like_and_reducible,
         verify_fn=verify_radical_expression_equivalence,
+        prereq_archetypes=("rad_simplify_nth_root", "expr_combine_like_terms"),
     ),
     QuestionArchetype(
         archetype_id="rad_multiply_monomial_and_binomial",
@@ -3037,6 +3048,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_rad_multiply_monomial_and_binomial,
         verify_fn=verify_radical_expression_equivalence,
+        prereq_archetypes=("rad_simplify_nth_root", "prop_distributive_and_simplify_algebraic"),
     ),
     QuestionArchetype(
         archetype_id="rad_divide_and_rationalize",
@@ -3058,6 +3070,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_rad_divide_and_rationalize,
         verify_fn=verify_rationalized_radical_quotient,
+        prereq_archetypes=("rad_multiply_monomial_and_binomial", "frac_simplify_and_equivalent"),
     ),
     QuestionArchetype(
         archetype_id="eq_solve_single_radical",
@@ -3079,6 +3092,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_eq_solve_single_radical,
         verify_fn=verify_real_radical_equation_roots,
+        prereq_archetypes=("rad_evaluate_perfect_squares_and_roots", "prop_distributive_and_simplify_algebraic"),
     ),
     QuestionArchetype(
         archetype_id="eq_solve_two_radicals",
@@ -3094,6 +3108,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_eq_solve_two_radicals,
         verify_fn=verify_real_radical_equation_roots,
+        prereq_archetypes=("eq_solve_single_radical", "rad_multiply_monomial_and_binomial"),
     ),
     QuestionArchetype(
         archetype_id="eq_solve_rational_exponent",
@@ -3111,6 +3126,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_eq_solve_rational_exponent,
         verify_fn=verify_real_radical_equation_roots,
+        prereq_archetypes=("eq_solve_single_radical", "exp_rational_exponent_laws"),
     ),
     QuestionArchetype(
         archetype_id="fn_radical_domain_and_range",
@@ -3127,6 +3143,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_fn_radical_domain_and_range,
         verify_fn=verify_radical_domain_range,
+        prereq_archetypes=("fn_evaluate_radical_function", "num_compare_signed_rationals"),
     ),
     QuestionArchetype(
         archetype_id="fn_graph_radical_function",
@@ -3144,6 +3161,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_fn_graph_radical_function,
         verify_fn=verify_radical_graph_instance,
+        prereq_archetypes=("fn_radical_domain_and_range",),
     ),
     QuestionArchetype(
         archetype_id="coord_distance_two_points",
@@ -3159,6 +3177,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_coord_distance_two_points,
         verify_fn=verify_coordinate_distance,
+        prereq_archetypes=("rad_simplify_nth_root", "signed_add_subtract"),
     ),
     QuestionArchetype(
         archetype_id="coord_midpoint_and_endpoint",
@@ -3174,6 +3193,8 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_coord_midpoint_and_endpoint,
         verify_fn=verify_coordinate_midpoint,
+        prereq_archetypes=("signed_add_subtract", "frac_divide"),
+        coreq_archetypes=("coord_distance_two_points",),
     ),
     QuestionArchetype(
         archetype_id="rad_estimate_between_consecutive_integers",
@@ -3194,6 +3215,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_rad_estimate_between_consecutive_integers,
         verify_fn=verify_consecutive_integer_root_bound,
+        prereq_archetypes=("rad_evaluate_perfect_squares_and_roots", "num_compare_signed_rationals"),
     ),
     QuestionArchetype(
         archetype_id="rad_simplify_variable_root_abs_value",
@@ -3215,6 +3237,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_rad_simplify_variable_root_abs_value,
         verify_fn=verify_real_variable_root_abs_value,
+        prereq_archetypes=("rad_simplify_nth_root", "num_absolute_value_evaluate"),
     ),
     QuestionArchetype(
         archetype_id="eq_radical_application_word_problem",
@@ -3234,6 +3257,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_eq_radical_application_word_problem,
         verify_fn=verify_radical_word_problem,
+        prereq_archetypes=("eq_solve_single_radical",),
     ),
     QuestionArchetype(
         archetype_id="fn_evaluate_radical_function",
@@ -3253,6 +3277,7 @@ EXPONENTS_RADICALS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_fn_evaluate_radical_function,
         verify_fn=verify_radical_function_evaluation,
+        prereq_archetypes=("rad_evaluate_perfect_squares_and_roots", "expr_evaluate_algebraic_substitution"),
     ),
 )
 

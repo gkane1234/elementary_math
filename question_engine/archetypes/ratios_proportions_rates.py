@@ -2897,6 +2897,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_ratio_write_and_simplify,
         verify_fn=verify_ratio_or_part_whole,
+        prereq_archetypes=("num_gcf_integers", "frac_simplify_and_equivalent"),
     ),
     QuestionArchetype(
         archetype_id="ratio_part_part_whole_tape_model",
@@ -2914,6 +2915,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_ratio_part_part_whole_tape_model,
         verify_fn=verify_ratio_or_part_whole,
+        prereq_archetypes=("ratio_write_and_simplify", "arith_equal_groups_amount_per_group"),
     ),
     QuestionArchetype(
         archetype_id="ratio_equivalent_table_and_double_number_line",
@@ -2930,6 +2932,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_ratio_equivalent_table_and_double_number_line,
         verify_fn=verify_ratio_or_part_whole,
+        prereq_archetypes=("ratio_write_and_simplify",),
     ),
     QuestionArchetype(
         archetype_id="ratio_compare_two_ratios",
@@ -2946,6 +2949,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_ratio_compare_two_ratios,
         verify_fn=verify_ratio_or_part_whole,
+        prereq_archetypes=("ratio_equivalent_table_and_double_number_line", "frac_divide"),
     ),
     QuestionArchetype(
         archetype_id="rate_unit_rate_and_unit_price",
@@ -2965,6 +2969,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_rate_unit_rate_and_unit_price,
         verify_fn=verify_rate_or_unit_conversion,
+        prereq_archetypes=("ratio_write_and_simplify", "dec_divide_by_whole_number"),
     ),
     QuestionArchetype(
         archetype_id="rate_compare_unit_rates_visual_and_verbal",
@@ -2981,6 +2986,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_rate_compare_unit_rates_visual_and_verbal,
         verify_fn=verify_rate_or_unit_conversion,
+        prereq_archetypes=("rate_unit_rate_and_unit_price", "ratio_compare_two_ratios"),
     ),
     QuestionArchetype(
         archetype_id="rate_constant_rate_equation_y_eq_kx",
@@ -2997,6 +3003,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_rate_constant_rate_equation_y_eq_kx,
         verify_fn=verify_rate_or_unit_conversion,
+        prereq_archetypes=("rate_unit_rate_and_unit_price", "expr_translate_verbal_algebraic"),
     ),
     QuestionArchetype(
         archetype_id="unit_convert_single_step_customary_and_metric",
@@ -3016,6 +3023,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_unit_convert_single_step_customary_and_metric,
         verify_fn=verify_rate_or_unit_conversion,
+        prereq_archetypes=("ratio_equivalent_table_and_double_number_line", "rate_unit_rate_and_unit_price"),
     ),
     QuestionArchetype(
         archetype_id="unit_convert_multi_step_rates_and_temperature",
@@ -3035,6 +3043,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_unit_convert_multi_step_rates_and_temperature,
         verify_fn=verify_rate_or_unit_conversion,
+        prereq_archetypes=("unit_convert_single_step_customary_and_metric", "frac_multiply", "expr_evaluate_algebraic_substitution"),
     ),
     QuestionArchetype(
         archetype_id="prop_verify_true_or_false",
@@ -3052,6 +3061,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_prop_verify_true_or_false,
         verify_fn=verify_proportion_or_similar_figures,
+        prereq_archetypes=("ratio_compare_two_ratios", "frac_simplify_and_equivalent"),
     ),
     QuestionArchetype(
         archetype_id="prop_solve_monomial_variable",
@@ -3070,6 +3080,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_prop_solve_monomial_variable,
         verify_fn=verify_proportion_or_similar_figures,
+        prereq_archetypes=("ratio_equivalent_table_and_double_number_line", "prop_verify_true_or_false"),
     ),
     QuestionArchetype(
         archetype_id="prop_solve_binomial_rational",
@@ -3088,6 +3099,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_prop_solve_binomial_rational,
         verify_fn=verify_proportion_or_similar_figures,
+        prereq_archetypes=("prop_solve_monomial_variable", "prop_distributive_and_simplify_algebraic"),
     ),
     QuestionArchetype(
         archetype_id="prop_word_problem_dosage_exchange_scale",
@@ -3106,6 +3118,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_prop_word_problem_dosage_exchange_scale,
         verify_fn=verify_proportion_or_similar_figures,
+        prereq_archetypes=("prop_solve_monomial_variable", "rate_unit_rate_and_unit_price"),
     ),
     QuestionArchetype(
         archetype_id="prop_similar_figures_missing_side",
@@ -3122,6 +3135,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_prop_similar_figures_missing_side,
         verify_fn=verify_proportion_or_similar_figures,
+        prereq_archetypes=("prop_solve_monomial_variable",),
     ),
     QuestionArchetype(
         archetype_id="prop_similar_triangles_indirect_measurement",
@@ -3139,6 +3153,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_prop_similar_triangles_indirect_measurement,
         verify_fn=verify_proportion_or_similar_figures,
+        prereq_archetypes=("prop_similar_figures_missing_side", "prop_word_problem_dosage_exchange_scale"),
     ),
     QuestionArchetype(
         archetype_id="drt_single_trip_and_two_leg_average",
@@ -3156,6 +3171,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_drt_single_trip_and_two_leg_average,
         verify_fn=verify_uniform_motion,
+        prereq_archetypes=("rate_constant_rate_equation_y_eq_kx", "expr_evaluate_algebraic_substitution"),
     ),
     QuestionArchetype(
         archetype_id="drt_linear_opposite_and_toward_meeting",
@@ -3173,6 +3189,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_drt_linear_opposite_and_toward_meeting,
         verify_fn=verify_uniform_motion,
+        prereq_archetypes=("drt_single_trip_and_two_leg_average", "prop_distributive_and_simplify_algebraic"),
     ),
     QuestionArchetype(
         archetype_id="drt_linear_equal_distance_and_two_leg_rates",
@@ -3191,6 +3208,8 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_drt_linear_equal_distance_and_two_leg_rates,
         verify_fn=verify_uniform_motion,
+        prereq_archetypes=("drt_single_trip_and_two_leg_average", "prop_distributive_and_simplify_algebraic"),
+        coreq_archetypes=("drt_linear_opposite_and_toward_meeting",),
     ),
     QuestionArchetype(
         archetype_id="drt_rational_wind_current_and_total_time",
@@ -3209,6 +3228,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_drt_rational_wind_current_and_total_time,
         verify_fn=verify_uniform_motion,
+        prereq_archetypes=("drt_linear_equal_distance_and_two_leg_rates", "prop_solve_binomial_rational"),
     ),
     QuestionArchetype(
         archetype_id="var_direct_linear",
@@ -3226,6 +3246,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_var_direct_linear,
         verify_fn=verify_variation_instance,
+        prereq_archetypes=("rate_constant_rate_equation_y_eq_kx", "prop_solve_monomial_variable"),
     ),
     QuestionArchetype(
         archetype_id="var_inverse_hyperbolic",
@@ -3244,6 +3265,8 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_var_inverse_hyperbolic,
         verify_fn=verify_variation_instance,
+        prereq_archetypes=("prop_solve_monomial_variable", "signed_divide"),
+        coreq_archetypes=("var_direct_linear",),
     ),
     QuestionArchetype(
         archetype_id="var_power_joint_and_combined",
@@ -3263,6 +3286,7 @@ RATIOS_PROPORTIONS_RATES_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_var_power_joint_and_combined,
         verify_fn=verify_variation_instance,
+        prereq_archetypes=("var_direct_linear", "var_inverse_hyperbolic", "exp_product_quotient_power_laws"),
     ),
 )
 

@@ -2629,6 +2629,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=lambda i, m, r, s: _gen_frac_simplify_and_equivalent(i, m, r, s),
         verify_fn=verify_fraction_simplification_or_equivalence,
+        prereq_archetypes=("num_gcf_integers",),
     ),
     QuestionArchetype(
         archetype_id="frac_convert_mixed_and_improper",
@@ -2646,6 +2647,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_frac_convert_mixed_and_improper,
         verify_fn=verify_mixed_improper_conversion,
+        prereq_archetypes=("whole_long_division_quotient_remainder", "frac_simplify_and_equivalent"),
     ),
     QuestionArchetype(
         archetype_id="frac_add_like_denominators",
@@ -2663,6 +2665,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=lambda i, m, r, s: _gen_frac_add_sub("frac_add_like_denominators", is_add=True, unlike=False, intensity=i, modifiers=m, rng=r, settings=s),
         verify_fn=verify_reduced_fraction_arithmetic,
+        prereq_archetypes=("frac_simplify_and_equivalent",),
     ),
     QuestionArchetype(
         archetype_id="frac_subtract_like_denominators",
@@ -2680,6 +2683,8 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=lambda i, m, r, s: _gen_frac_add_sub("frac_subtract_like_denominators", is_add=False, unlike=False, intensity=i, modifiers=m, rng=r, settings=s),
         verify_fn=verify_reduced_fraction_arithmetic,
+        prereq_archetypes=("frac_simplify_and_equivalent",),
+        coreq_archetypes=("frac_add_like_denominators",),
     ),
     QuestionArchetype(
         archetype_id="frac_add_unlike_denominators",
@@ -2697,6 +2702,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=lambda i, m, r, s: _gen_frac_add_sub("frac_add_unlike_denominators", is_add=True, unlike=True, intensity=i, modifiers=m, rng=r, settings=s),
         verify_fn=verify_reduced_fraction_arithmetic,
+        prereq_archetypes=("frac_add_like_denominators", "num_lcm_integers"),
     ),
     QuestionArchetype(
         archetype_id="frac_subtract_unlike_denominators",
@@ -2714,6 +2720,8 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=lambda i, m, r, s: _gen_frac_add_sub("frac_subtract_unlike_denominators", is_add=False, unlike=True, intensity=i, modifiers=m, rng=r, settings=s),
         verify_fn=verify_reduced_fraction_arithmetic,
+        prereq_archetypes=("frac_subtract_like_denominators", "num_lcm_integers"),
+        coreq_archetypes=("frac_add_unlike_denominators",),
     ),
     QuestionArchetype(
         archetype_id="frac_multiply",
@@ -2731,6 +2739,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_frac_multiply,
         verify_fn=verify_reduced_fraction_arithmetic,
+        prereq_archetypes=("frac_simplify_and_equivalent",),
     ),
     QuestionArchetype(
         archetype_id="frac_divide",
@@ -2748,6 +2757,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_frac_divide,
         verify_fn=verify_reduced_fraction_arithmetic,
+        prereq_archetypes=("frac_multiply", "arith_equal_groups_how_many_groups"),
     ),
     QuestionArchetype(
         archetype_id="frac_part_of_whole_comparison",
@@ -2765,6 +2775,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_frac_part_of_whole_comparison,
         verify_fn=verify_fraction_word_or_geometry,
+        prereq_archetypes=("arith_equal_groups_amount_per_group", "frac_multiply"),
     ),
     QuestionArchetype(
         archetype_id="frac_simplify_complex_numeric",
@@ -2782,6 +2793,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_frac_simplify_complex_numeric,
         verify_fn=verify_reduced_fraction_arithmetic,
+        prereq_archetypes=("frac_add_unlike_denominators", "frac_divide", "expr_order_of_operations_numeric"),
     ),
     QuestionArchetype(
         archetype_id="frac_geometry_rectangle_area",
@@ -2799,6 +2811,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_frac_geometry_rectangle_area,
         verify_fn=verify_fraction_word_or_geometry,
+        prereq_archetypes=("frac_multiply",),
     ),
     QuestionArchetype(
         archetype_id="frac_geometry_triangle_area",
@@ -2816,6 +2829,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_frac_geometry_triangle_area,
         verify_fn=verify_fraction_word_or_geometry,
+        prereq_archetypes=("frac_geometry_rectangle_area",),
     ),
     QuestionArchetype(
         archetype_id="frac_geometry_prism_volume",
@@ -2832,6 +2846,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_frac_geometry_prism_volume,
         verify_fn=verify_fraction_word_or_geometry,
+        prereq_archetypes=("frac_geometry_rectangle_area",),
     ),
     QuestionArchetype(
         archetype_id="dec_place_value_and_rounding",
@@ -2849,6 +2864,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_dec_place_value_and_rounding,
         verify_fn=verify_decimal_place_value_or_rounding,
+        prereq_archetypes=("whole_place_value_and_rounding",),
     ),
     QuestionArchetype(
         archetype_id="dec_add",
@@ -2866,6 +2882,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=lambda i, m, r, s: _gen_dec_add_sub("dec_add", is_add=True, with_diagram=False, intensity=i, modifiers=m, rng=r, settings=s),
         verify_fn=verify_exact_decimal_arithmetic,
+        prereq_archetypes=("whole_place_value_and_rounding",),
     ),
     QuestionArchetype(
         archetype_id="dec_subtract",
@@ -2883,6 +2900,8 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=lambda i, m, r, s: _gen_dec_add_sub("dec_subtract", is_add=False, with_diagram=False, intensity=i, modifiers=m, rng=r, settings=s),
         verify_fn=verify_exact_decimal_arithmetic,
+        prereq_archetypes=("whole_place_value_and_rounding",),
+        coreq_archetypes=("dec_add",),
     ),
     QuestionArchetype(
         archetype_id="dec_add_visual_model",
@@ -2899,6 +2918,8 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=lambda i, m, r, s: _gen_dec_add_sub("dec_add_visual_model", is_add=True, with_diagram=True, intensity=i, modifiers=m, rng=r, settings=s),
         verify_fn=verify_exact_decimal_arithmetic,
+        prereq_archetypes=("whole_word_and_standard_form",),
+        coreq_archetypes=("dec_add",),
     ),
     QuestionArchetype(
         archetype_id="dec_subtract_visual_model",
@@ -2915,6 +2936,8 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=lambda i, m, r, s: _gen_dec_add_sub("dec_subtract_visual_model", is_add=False, with_diagram=True, intensity=i, modifiers=m, rng=r, settings=s),
         verify_fn=verify_exact_decimal_arithmetic,
+        prereq_archetypes=("whole_word_and_standard_form",),
+        coreq_archetypes=("dec_subtract",),
     ),
     QuestionArchetype(
         archetype_id="dec_multiply",
@@ -2932,6 +2955,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_dec_multiply,
         verify_fn=verify_exact_decimal_arithmetic,
+        prereq_archetypes=("dec_add", "dec_subtract"),
     ),
     QuestionArchetype(
         archetype_id="dec_multiply_area_model",
@@ -2948,6 +2972,8 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_dec_multiply_area_model,
         verify_fn=verify_exact_decimal_arithmetic,
+        prereq_archetypes=("prop_distributive_numeric_area_model",),
+        coreq_archetypes=("dec_multiply",),
     ),
     QuestionArchetype(
         archetype_id="dec_multiply_via_equivalent_fractions",
@@ -2965,6 +2991,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_dec_multiply_via_equivalent_fractions,
         verify_fn=verify_exact_decimal_arithmetic,
+        prereq_archetypes=("frac_multiply", "dec_multiply"),
     ),
     QuestionArchetype(
         archetype_id="dec_divide_by_whole_number",
@@ -2981,6 +3008,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_dec_divide_by_whole_number,
         verify_fn=verify_exact_decimal_arithmetic,
+        prereq_archetypes=("whole_long_division_quotient_remainder", "dec_multiply"),
     ),
     QuestionArchetype(
         archetype_id="dec_divide_whole_by_decimal",
@@ -2997,6 +3025,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_dec_divide_whole_by_decimal,
         verify_fn=verify_exact_decimal_arithmetic,
+        prereq_archetypes=("dec_divide_by_whole_number",),
     ),
     QuestionArchetype(
         archetype_id="dec_divide_decimal_by_decimal",
@@ -3014,6 +3043,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_dec_divide_decimal_by_decimal,
         verify_fn=verify_exact_decimal_arithmetic,
+        prereq_archetypes=("dec_divide_whole_by_decimal",),
     ),
     QuestionArchetype(
         archetype_id="dec_divide_wholes_to_decimal",
@@ -3030,6 +3060,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_dec_divide_wholes_to_decimal,
         verify_fn=verify_exact_decimal_arithmetic,
+        prereq_archetypes=("dec_divide_by_whole_number",),
     ),
     QuestionArchetype(
         archetype_id="conv_fraction_and_decimal",
@@ -3047,6 +3078,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_conv_fraction_and_decimal,
         verify_fn=verify_fraction_decimal_conversion,
+        prereq_archetypes=("dec_divide_wholes_to_decimal", "frac_simplify_and_equivalent", "dec_place_value_and_rounding"),
     ),
     QuestionArchetype(
         archetype_id="conv_percent_fraction_decimal",
@@ -3064,6 +3096,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_conv_percent_fraction_decimal,
         verify_fn=verify_percent_conversion_or_model,
+        prereq_archetypes=("conv_fraction_and_decimal",),
     ),
     QuestionArchetype(
         archetype_id="pct_visual_grid_and_bar_model",
@@ -3080,6 +3113,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_pct_visual_grid_and_bar_model,
         verify_fn=verify_percent_conversion_or_model,
+        prereq_archetypes=("conv_percent_fraction_decimal",),
     ),
     QuestionArchetype(
         archetype_id="pct_via_equivalent_fractions",
@@ -3097,6 +3131,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_pct_via_equivalent_fractions,
         verify_fn=verify_percent_conversion_or_model,
+        prereq_archetypes=("frac_simplify_and_equivalent", "pct_visual_grid_and_bar_model"),
     ),
     QuestionArchetype(
         archetype_id="pct_basic_equation_part_rate_base",
@@ -3114,6 +3149,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_pct_basic_equation_part_rate_base,
         verify_fn=verify_percent_application,
+        prereq_archetypes=("conv_percent_fraction_decimal", "pct_via_equivalent_fractions"),
     ),
     QuestionArchetype(
         archetype_id="pct_increase_and_decrease",
@@ -3131,6 +3167,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_pct_increase_and_decrease,
         verify_fn=verify_percent_application,
+        prereq_archetypes=("pct_basic_equation_part_rate_base",),
     ),
     QuestionArchetype(
         archetype_id="pct_markup_discount_tax_commission",
@@ -3148,6 +3185,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_pct_markup_discount_tax_commission,
         verify_fn=verify_percent_application,
+        prereq_archetypes=("pct_increase_and_decrease",),
     ),
     QuestionArchetype(
         archetype_id="pct_simple_interest",
@@ -3165,6 +3203,7 @@ FRACTIONS_DECIMALS_PERCENTS_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_pct_simple_interest,
         verify_fn=verify_percent_application,
+        prereq_archetypes=("pct_basic_equation_part_rate_base", "expr_evaluate_algebraic_substitution"),
     ),
 )
 

@@ -24,8 +24,10 @@ if str(ROOT) not in sys.path:
 import question_engine.types  # noqa: F401
 from question_engine.api.handler import QUESTION_TYPES
 from question_engine.archetypes import (
+    ARCHETYPE_GRAPH_PATH,
     GLOBAL_ARCHETYPE_REGISTRY,
     SOURCE_EXEMPLARS_PATH,
+    audit_blueprint_dag,
     audit_domain,
     build_archetype_inventory,
     generate_for_topic_from_archetypes,
@@ -34,6 +36,7 @@ from question_engine.archetypes import (
     render_domain_inventory_markdown,
     render_master_archetype_catalog_markdown,
     summarize_migration_roadmap,
+    write_archetype_graph_json,
 )
 from scripts.ci_pr_samples import render_latex_for_gfm
 
@@ -427,6 +430,15 @@ def _run_audit(domains: list[str]) -> int:
     failed = 0
     for dom in domains:
         dres = audit_domain(dom, draws_per_region=5)
+        if dres.blueprint_errors:
+            print(f"=== Domain {dom!r}: Blueprint/DAG errors ({len(dres.blueprint_errors)}) ===")
+            for err in dres.blueprint_errors:
+                failed += 1
+                print(f"  [FAIL] {err}")
+        if dres.blueprint_only:
+            tag = "PASS" if dres.passed else "FAIL"
+            print(f"=== Domain {dom!r} (blueprint_only): [{tag}] ===\n")
+            continue
         print(f"=== Domain {dom!r}: {len(dres.archetype_results)} archetypes ===")
         for res in dres.archetype_results:
             status = "PASS" if res.passed else "FAIL"
@@ -592,12 +604,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=2026, help="Base seed.")
     parser.add_argument("--no-prime", action="store_true", help="Disable mod_prime_irreducible opt-out.")
     parser.add_argument("--audit", action="store_true", help="Run full DomainPack audit harness.")
+    parser.add_argument("--audit-blueprint", action="store_true", help="Run blueprint metadata and global DAG audit.")
+    parser.add_argument("--export-dag", action="store_true", help="Export multi-resolution archetype_graph.json.")
     parser.add_argument("--calibrate", action="store_true", help="Profile S(q;l) and recommend cutoffs.")
     parser.add_argument("--catalog", action="store_true", help="Render master Archetype Inventory & Difficulty Placement markdown.")
     parser.add_argument("--sync-sources", action="store_true", help="Extract verbatim OpenStax source questions into source_exemplars.json.")
     parser.add_argument("--no-inventory", action="store_true", help="Omit archetype inventory tables from --markdown-report.")
     parser.add_argument("--markdown-report", action="store_true", help="Render GFM LaTeX PR report.")
-    parser.add_argument("--out", default="", help="Optional output file path for --markdown-report, --catalog, or --sync-sources.")
+    parser.add_argument("--out", default="", help="Optional output file path for --markdown-report, --catalog, --export-dag, or --sync-sources.")
     parser.add_argument("--roadmap", action="store_true", help="Print 615-topic domain migration roadmap.")
     args = parser.parse_args(argv)
 
@@ -607,6 +621,27 @@ def main(argv: list[str] | None = None) -> int:
         out_path = Path(args.out) if args.out else SOURCE_EXEMPLARS_PATH
         synced = sync_source_exemplars(out_path=out_path)
         print(f"Synced {len(synced)} source exemplars to {out_path}")
+        return 0
+    if args.audit_blueprint:
+        doms = _resolve_domains(args.domain, default_all=True) if args.domain else None
+        bp = audit_blueprint_dag(domains=doms)
+        status = "PASS" if bp.passed else "FAIL"
+        print(
+            f"=== Blueprint & DAG Audit [{status}]: {bp.archetype_count} archetypes "
+            f"(live={bp.live_count}, spec={bp.spec_count}), "
+            f"prereq_edges={bp.prereq_edge_count}, coreq_edges={bp.coreq_edge_count} ==="
+        )
+        for err in bp.errors:
+            print(f"  [FAIL] {err}")
+        if args.export_dag and bp.passed:
+            out_path = Path(args.out) if args.out else ARCHETYPE_GRAPH_PATH
+            payload = write_archetype_graph_json(out_path, all_catalog_type_ids=QUESTION_TYPES.keys())
+            print(f"Wrote {out_path} (summary={payload['summary']})")
+        return 0 if bp.passed else 1
+    if args.export_dag:
+        out_path = Path(args.out) if args.out else ARCHETYPE_GRAPH_PATH
+        payload = write_archetype_graph_json(out_path, all_catalog_type_ids=QUESTION_TYPES.keys())
+        print(f"Wrote {out_path} (summary={payload['summary']})")
         return 0
     if args.catalog:
         md = render_master_archetype_catalog_markdown(

@@ -29,6 +29,16 @@ from .catalog import (
     render_master_archetype_catalog_markdown,
     resolve_source_exemplars,
 )
+from .dag import (
+    ARCHETYPE_GRAPH_PATH,
+    DEFAULT_ROOT_ARCHETYPES,
+    BlueprintAuditResult,
+    audit_blueprint_dag,
+    build_multi_resolution_dag,
+    normalize_section_id_to_ref,
+    normalize_section_ref_to_id,
+    write_archetype_graph_json,
+)
 from .exponents_and_radicals import (
     EXPONENTS_RADICALS_ARCHETYPES,
     EXPONENTS_RADICALS_DOMAIN_PACK,
@@ -130,6 +140,7 @@ def has_archetypes_for_topic(type_id: str) -> bool:
 
 __all__ = [
     "ACTIVE_REGIONS",
+    "ARCHETYPE_GRAPH_PATH",
     "ARITHMETIC_AND_EXPRESSIONS_ARCHETYPES",
     "ARITHMETIC_AND_EXPRESSIONS_DOMAIN_PACK",
     "ARITHMETIC_AND_EXPRESSIONS_MODIFIERS",
@@ -139,6 +150,7 @@ __all__ = [
     "ArchetypeRegistry",
     "ArchetypeScoreProfile",
     "ArchetypeTopicRule",
+    "BlueprintAuditResult",
     "CANONICAL_DOMAINS",
     "CHUNKING_DECAY_LAMBDA",
     "CHUNKING_FLOOR_DELTA_MIN",
@@ -148,6 +160,7 @@ __all__ = [
     "ChallengeGraph",
     "ChallengeNode",
     "CrossTopicShiftPair",
+    "DEFAULT_ROOT_ARCHETYPES",
     "DomainAuditResult",
     "DomainPack",
     "EXPONENTS_RADICALS_ARCHETYPES",
@@ -189,10 +202,12 @@ __all__ = [
     "TopicScoreProfile",
     "TopicSpec",
     "audit_archetype",
+    "audit_blueprint_dag",
     "audit_cross_topic_region_shift",
     "audit_domain",
     "audit_topic_regions",
     "build_archetype_inventory",
+    "build_multi_resolution_dag",
     "chunking_discount",
     "classify_topic_domain",
     "generate_for_topic_from_archetypes",
@@ -200,6 +215,8 @@ __all__ = [
     "has_archetypes_for_topic",
     "infer_learner_stage_from_type_id",
     "load_source_exemplars",
+    "normalize_section_id_to_ref",
+    "normalize_section_ref_to_id",
     "profile_archetype",
     "profile_archetype_inventory_entry",
     "profile_topic",
@@ -218,4 +235,5 @@ __all__ = [
     "skills_above_stage",
     "summarize_migration_roadmap",
     "validate_latex_basic",
+    "write_archetype_graph_json",
 ]

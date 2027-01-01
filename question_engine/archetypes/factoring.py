@@ -2253,6 +2253,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("prealgebra-2e:10-6:fs-id2108364", "elementary-algebra-2e:7-1:fs-id1168341863655"),
         generator_fn=_gen_poly_gcf_monomial_list,
         verify_fn=verify_monomial_list_gcf,
+        prereq_archetypes=("num_gcf_integers", "exp_product_quotient_power_laws"),
     ),
     QuestionArchetype(
         archetype_id="poly_factor_monomial_gcf",
@@ -2270,6 +2271,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("prealgebra-2e:10-6:fs-id1508203", "elementary-algebra-2e:7-1:fs-id1168345669988"),
         generator_fn=_gen_poly_factor_monomial_gcf,
         verify_fn=verify_polynomial_factoring,
+        prereq_archetypes=("poly_gcf_monomial_list", "prop_distributive_and_simplify_algebraic"),
     ),
     QuestionArchetype(
         archetype_id="poly_factor_common_binomial",
@@ -2287,6 +2289,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("elementary-algebra-2e:7-1:fs-id1168345414768", "intermediate-algebra-2e:6-1:fs-id1167834308954"),
         generator_fn=_gen_poly_factor_common_binomial,
         verify_fn=verify_polynomial_factoring,
+        prereq_archetypes=("poly_factor_monomial_gcf",),
     ),
     QuestionArchetype(
         archetype_id="poly_factor_grouping_2x2",
@@ -2311,6 +2314,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("elementary-algebra-2e:7-1:fs-id1168345423458", "intermediate-algebra-2e:6-1:fs-id1167835321886"),
         generator_fn=_gen_poly_factor_grouping_2x2,
         verify_fn=verify_polynomial_factoring,
+        prereq_archetypes=("poly_factor_common_binomial",),
     ),
     QuestionArchetype(
         archetype_id="poly_factor_grouping_3x1_diff_squares",
@@ -2327,6 +2331,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("intermediate-algebra-2e:6-3:fs-id1167835377553", "intermediate-algebra-2e:6-4:fs-id1167833369923"),
         generator_fn=_gen_poly_factor_grouping_3x1_diff_squares,
         verify_fn=verify_polynomial_factoring,
+        prereq_archetypes=("poly_factor_grouping_2x2", "poly_factor_diff_squares", "poly_factor_perfect_square_trinomial"),
     ),
     # --- Tier C: Quadratic & Special-Product Factoring (6) ---
     QuestionArchetype(
@@ -2352,6 +2357,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("elementary-algebra-2e:7-2:fs-id1168344333319", "intermediate-algebra-2e:6-2:fs-id1167836732680"),
         generator_fn=_gen_poly_factor_trinomial_monic,
         verify_fn=verify_polynomial_factoring,
+        prereq_archetypes=("poly_factor_monomial_gcf", "expr_combine_like_terms"),
     ),
     QuestionArchetype(
         archetype_id="poly_factor_trinomial_nonmonic",
@@ -2376,6 +2382,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("elementary-algebra-2e:7-3:fs-id1168345473320", "intermediate-algebra-2e:6-2:fs-id1167829812485"),
         generator_fn=_gen_poly_factor_trinomial_nonmonic,
         verify_fn=verify_polynomial_factoring,
+        prereq_archetypes=("poly_factor_trinomial_monic", "poly_factor_grouping_2x2"),
     ),
     QuestionArchetype(
         archetype_id="poly_factor_diff_squares",
@@ -2401,6 +2408,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("elementary-algebra-2e:7-4:fs-id1168341852477", "intermediate-algebra-2e:6-3:fs-id1167832042561"),
         generator_fn=_gen_poly_factor_diff_squares,
         verify_fn=verify_polynomial_factoring,
+        prereq_archetypes=("poly_factor_monomial_gcf", "rad_evaluate_perfect_squares_and_roots"),
     ),
     QuestionArchetype(
         archetype_id="poly_factor_perfect_square_trinomial",
@@ -2423,6 +2431,8 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("elementary-algebra-2e:7-4:fs-id1168345414926", "intermediate-algebra-2e:6-3:fs-id1167832056529"),
         generator_fn=_gen_poly_factor_perfect_square_trinomial,
         verify_fn=verify_polynomial_factoring,
+        prereq_archetypes=("poly_factor_trinomial_monic",),
+        coreq_archetypes=("poly_factor_diff_squares",),
     ),
     QuestionArchetype(
         archetype_id="poly_factor_sum_diff_cubes",
@@ -2445,6 +2455,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("intermediate-algebra-2e:6-3:fs-id1167830963362", "intermediate-algebra-2e:6-3:fs-id1167835417027"),
         generator_fn=_gen_poly_factor_sum_diff_cubes,
         verify_fn=verify_polynomial_factoring,
+        prereq_archetypes=("poly_factor_diff_squares", "exp_product_quotient_power_laws"),
     ),
     QuestionArchetype(
         archetype_id="poly_factor_quadratic_form_sub",
@@ -2465,6 +2476,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("intermediate-algebra-2e:6-2:fs-id1167829908071", "intermediate-algebra-2e:6-2:fs-id1167836320647"),
         generator_fn=_gen_poly_factor_quadratic_form_sub,
         verify_fn=verify_polynomial_factoring,
+        prereq_archetypes=("poly_factor_trinomial_nonmonic", "exp_product_quotient_power_laws"),
     ),
     # --- Tier D: Higher-Degree, Complex & Fractional-Exponent (4) ---
     QuestionArchetype(
@@ -2482,6 +2494,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         ),
         generator_fn=_gen_poly_factor_over_complex_conjugates,
         verify_fn=verify_complex_factoring,
+        prereq_archetypes=("poly_factor_diff_squares", "poly_factor_trinomial_nonmonic"),
     ),
     QuestionArchetype(
         archetype_id="poly_factor_given_factor_theorem",
@@ -2497,6 +2510,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("precalculus-2e:3-6:Example_03_06_02",),
         generator_fn=_gen_poly_factor_given_factor_theorem,
         verify_fn=verify_given_factor_theorem,
+        prereq_archetypes=("poly_factor_trinomial_nonmonic", "expr_evaluate_algebraic_substitution"),
     ),
     QuestionArchetype(
         archetype_id="poly_factor_rational_zero_synthetic",
@@ -2509,6 +2523,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("precalculus-2e:3-6:Example_03_06_03", "precalculus-2e:3-6:Example_03_06_05"),
         generator_fn=_gen_poly_factor_rational_zero_synthetic,
         verify_fn=verify_polynomial_factoring,
+        prereq_archetypes=("poly_factor_given_factor_theorem", "num_divisibility_and_factor_pairs"),
     ),
     QuestionArchetype(
         archetype_id="expr_factor_fractional_negative_exponents",
@@ -2521,6 +2536,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("college-algebra-2e:1-5:Example_01_05_08",),
         generator_fn=_gen_expr_factor_fractional_negative_exponents,
         verify_fn=verify_numeric_point_equivalence,
+        prereq_archetypes=("poly_factor_monomial_gcf", "exp_rational_exponent_laws"),
     ),
     # --- Tier E: Equations & Word Problems (4) ---
     QuestionArchetype(
@@ -2537,6 +2553,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("elementary-algebra-2e:7-6:fs-id1168341961578", "intermediate-algebra-2e:6-5:fs-id1167836619617"),
         generator_fn=_gen_eq_zero_product_already_factored,
         verify_fn=verify_univariate_equation_roots,
+        prereq_archetypes=("prop_identity_inverses_and_zero", "poly_factor_monomial_gcf"),
     ),
     QuestionArchetype(
         archetype_id="eq_solve_quadratic_by_factoring",
@@ -2557,6 +2574,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("elementary-algebra-2e:7-6:fs-id1168345251303", "intermediate-algebra-2e:6-5:fs-id1167836625705"),
         generator_fn=_gen_eq_solve_quadratic_by_factoring,
         verify_fn=verify_univariate_equation_roots,
+        prereq_archetypes=("eq_zero_product_already_factored", "poly_factor_trinomial_monic", "poly_factor_diff_squares"),
     ),
     QuestionArchetype(
         archetype_id="eq_solve_higher_degree_by_factoring",
@@ -2570,6 +2588,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("elementary-algebra-2e:7-6:fs-id1168345633340", "intermediate-algebra-2e:6-5:fs-id1167829644842"),
         generator_fn=_gen_eq_solve_higher_degree_by_factoring,
         verify_fn=verify_univariate_equation_roots,
+        prereq_archetypes=("eq_solve_quadratic_by_factoring", "poly_factor_grouping_2x2"),
     ),
     QuestionArchetype(
         archetype_id="eq_factoring_word_problem",
@@ -2585,6 +2604,7 @@ FACTORING_ARCHETYPES: tuple[QuestionArchetype, ...] = (
         source_refs=("elementary-algebra-2e:7-6:fs-id1168345374678", "intermediate-algebra-2e:6-5:fs-id1167833022018"),
         generator_fn=_gen_eq_factoring_word_problem,
         verify_fn=verify_factoring_word_problem,
+        prereq_archetypes=("eq_solve_quadratic_by_factoring",),
     ),
 )
 

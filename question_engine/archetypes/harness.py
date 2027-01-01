@@ -160,6 +160,8 @@ class DomainAuditResult:
     archetype_results: list[ArchetypeAuditResult] = field(default_factory=list)
     topic_results: list[TopicRegionAuditResult] = field(default_factory=list)
     shift_results: list[dict[str, Any]] = field(default_factory=list)
+    blueprint_only: bool = False
+    blueprint_errors: list[str] = field(default_factory=list)
 
 
 def audit_archetype(
@@ -517,7 +519,19 @@ def audit_domain(
     registry: ArchetypeRegistry = GLOBAL_ARCHETYPE_REGISTRY,
     draws_per_region: int = 5,
 ) -> DomainAuditResult:
-    """Audit all archetypes, topics (plus opt-out variants), and shift pairs in ``domain``."""
+    """Audit all archetypes, topics (plus opt-out variants), shift pairs, and DAG invariants in ``domain``."""
+    from .dag import audit_blueprint_dag
+
+    pack = registry.get_domain_pack(domain) if registry.has_domain_pack(domain) else None
+    bp_res = audit_blueprint_dag(registry=registry, domains=[domain])
+    if pack is not None and pack.blueprint_only:
+        return DomainAuditResult(
+            domain=domain,
+            passed=bp_res.passed,
+            blueprint_only=True,
+            blueprint_errors=list(bp_res.errors),
+        )
+
     arch_results = [
         audit_archetype(arch, registry=registry)
         for arch in registry.all_archetypes(domain=domain)
@@ -525,12 +539,8 @@ def audit_domain(
     topic_results: list[TopicRegionAuditResult] = []
     shift_results: list[dict[str, Any]] = []
 
-    variants: tuple[Mapping[str, Any], ...] = ()
-    shift_pairs = ()
-    if registry.has_domain_pack(domain):
-        pack = registry.get_domain_pack(domain)
-        variants = pack.opt_out_flag_variants
-        shift_pairs = pack.shift_pairs
+    variants: tuple[Mapping[str, Any], ...] = pack.opt_out_flag_variants if pack is not None else ()
+    shift_pairs = pack.shift_pairs if pack is not None else ()
 
     for tid in registry.all_topics(domain=domain):
         topic_results.append(
@@ -557,7 +567,8 @@ def audit_domain(
         )
 
     passed = (
-        all(r.passed for r in arch_results)
+        bp_res.passed
+        and all(r.passed for r in arch_results)
         and all(r.passed for r in topic_results)
         and all(bool(r["passed"]) for r in shift_results)
     )
@@ -567,4 +578,6 @@ def audit_domain(
         archetype_results=arch_results,
         topic_results=topic_results,
         shift_results=shift_results,
+        blueprint_only=False,
+        blueprint_errors=list(bp_res.errors),
     )

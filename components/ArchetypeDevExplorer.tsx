@@ -2,10 +2,12 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArchetypeDagVisualizer } from "@/components/ArchetypeDagVisualizer";
 import { QuestionDiagramFromMetadata } from "@/components/QuestionDiagram";
 import { QuestionGraphFromMetadata } from "@/components/QuestionGraph";
 import { InlineLatex, QuestionPrompt } from "@/components/QuestionPrompt";
 import { fetchArchetypeCatalog, generateArchetypeSamples } from "@/lib/archetype-api";
+import type { DagLevel } from "@/lib/archetype-dag";
 import { hasAnswerDiagram, hasRenderableDiagram } from "@/lib/diagram-metadata";
 import {
   DEFAULT_SCORING_CONSTANTS,
@@ -171,6 +173,17 @@ export function ArchetypeDevExplorer() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const urlId = searchParams.get("id");
+  const urlView = searchParams.get("view") === "dag" ? "dag" : "workbench";
+  const rawLevel = searchParams.get("level");
+  const urlLevel: DagLevel =
+    rawLevel === "archetype" || rawLevel === "topic" || rawLevel === "section"
+      ? rawLevel
+      : "domain";
+  const urlFocus = searchParams.get("focus");
+
+  const [viewMode, setViewMode] = useState<"workbench" | "dag">(urlView);
+  const [dagLevel, setDagLevel] = useState<DagLevel>(urlLevel);
+  const [dagFocusId, setDagFocusId] = useState<string | null>(urlFocus);
 
   const [catalog, setCatalog] = useState<ArchetypeCatalogResponse | null>(null);
   const [catalogError, setCatalogError] = useState("");
@@ -347,6 +360,12 @@ export function ArchetypeDevExplorer() {
   const runGenerate = useCallback(
     async (overrides?: { seed?: number; forceProfile?: boolean }) => {
       if (!selectedArchetype) return;
+      if (selectedArchetype.has_generator === false) {
+        setQuestions([]);
+        setGenerateError("");
+        setGenerating(false);
+        return;
+      }
       const seq = ++requestSeqRef.current;
       const useSeed = overrides?.seed ?? seed;
       const cachedProfile = profileCacheRef.current.get(selectedArchetype.archetype_id);
@@ -397,7 +416,13 @@ export function ArchetypeDevExplorer() {
   // Debounced auto-generate when generation knobs or selected archetype change
   const modsKey = selectedMods.slice().sort().join(",");
   useEffect(() => {
-    if (!selectedArchetype) return;
+    if (!selectedArchetype || viewMode !== "workbench") return;
+    if (selectedArchetype.has_generator === false) {
+      setQuestions([]);
+      setGenerateError("");
+      setGenerating(false);
+      return;
+    }
     const timer = window.setTimeout(() => {
       void runGenerate();
     }, 180);
@@ -405,6 +430,8 @@ export function ArchetypeDevExplorer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     selectedArchetype?.archetype_id,
+    selectedArchetype?.has_generator,
+    viewMode,
     intensityMode,
     intensity,
     count,
@@ -413,6 +440,52 @@ export function ArchetypeDevExplorer() {
     branchingFactor,
     onlyX,
   ]);
+
+  const switchView = (nextView: "workbench" | "dag", nextLevel?: DagLevel, nextFocus?: string | null) => {
+    setViewMode(nextView);
+    const params = new URLSearchParams(searchParams.toString());
+    if (nextView === "dag") {
+      params.set("view", "dag");
+      const effLevel = nextLevel ?? dagLevel;
+      params.set("level", effLevel);
+      setDagLevel(effLevel);
+      const effFocus = nextFocus === undefined ? dagFocusId : nextFocus;
+      setDagFocusId(effFocus);
+      if (effFocus) params.set("focus", effFocus);
+      else params.delete("focus");
+    } else {
+      params.delete("view");
+      params.delete("level");
+      params.delete("focus");
+    }
+    const qs = params.toString();
+    router.replace(qs ? `/dev/archetypes?${qs}` : "/dev/archetypes", { scroll: false });
+  };
+
+  const openArchetypeFromDag = (archetypeId: string) => {
+    setSelectedId(archetypeId);
+    setViewMode("workbench");
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("id", archetypeId);
+    params.delete("view");
+    params.delete("level");
+    params.delete("focus");
+    router.replace(`/dev/archetypes?${params.toString()}`, { scroll: false });
+  };
+
+  const syncDagUrl = useCallback(
+    (level: DagLevel, focusId: string | null) => {
+      setDagLevel(level);
+      setDagFocusId(focusId);
+      const params = new URLSearchParams(searchParams.toString());
+      params.set("view", "dag");
+      params.set("level", level);
+      if (focusId) params.set("focus", focusId);
+      else params.delete("focus");
+      router.replace(`/dev/archetypes?${params.toString()}`, { scroll: false });
+    },
+    [router, searchParams],
+  );
 
   const handleSelectArchetype = (archetypeId: string) => {
     if (archetypeId === selectedId) return;
@@ -624,19 +697,39 @@ export function ArchetypeDevExplorer() {
               cross-course difficulty placement, and tune scoring or topic-lens knobs locally.
             </p>
           </div>
-          <div className="arch-stats-strip">
-            <span className="arch-stat-pill">
-              <strong>{catalog.totals.archetypes}</strong> archetypes
-            </span>
-            <span className="arch-stat-pill">
-              <strong>{catalog.totals.domains}</strong> domains
-            </span>
-            <span className="arch-stat-pill">
-              <strong>{catalog.totals.topics}</strong> topics
-            </span>
-            <span className="arch-stat-pill">
-              <strong>{catalog.totals.source_exemplars}</strong> source exemplars
-            </span>
+          <div className="arch-header-right">
+            <div className="arch-view-switcher" role="group" aria-label="Explorer view mode">
+              <button
+                id="arch-view-workbench-btn"
+                type="button"
+                className={`arch-view-btn${viewMode === "workbench" ? " is-active" : ""}`}
+                onClick={() => switchView("workbench")}
+              >
+                Difficulty Workbench
+              </button>
+              <button
+                id="arch-view-dag-btn"
+                type="button"
+                className={`arch-view-btn${viewMode === "dag" ? " is-active" : ""}`}
+                onClick={() => switchView("dag")}
+              >
+                Curriculum &amp; Archetype DAG
+              </button>
+            </div>
+            <div className="arch-stats-strip">
+              <span className="arch-stat-pill">
+                <strong>{catalog.totals.archetypes}</strong> archetypes
+              </span>
+              <span className="arch-stat-pill">
+                <strong>{catalog.totals.domains}</strong> domains
+              </span>
+              <span className="arch-stat-pill">
+                <strong>{catalog.totals.topics}</strong> topics
+              </span>
+              <span className="arch-stat-pill">
+                <strong>{catalog.totals.source_exemplars}</strong> source exemplars
+              </span>
+            </div>
           </div>
         </div>
 
@@ -676,6 +769,15 @@ export function ArchetypeDevExplorer() {
         </details>
       </header>
 
+      {viewMode === "dag" ? (
+        <ArchetypeDagVisualizer
+          catalog={catalog}
+          initialLevel={dagLevel}
+          initialFocusId={dagFocusId}
+          onOpenInWorkbench={openArchetypeFromDag}
+          onUrlSync={syncDagUrl}
+        />
+      ) : (
       <div className="archetype-dev-shell">
         {/* LEFT RAIL — Catalog Browser */}
         <aside className="arch-panel arch-rail-left" aria-label="Archetype catalog browser">
@@ -840,8 +942,101 @@ export function ArchetypeDevExplorer() {
                     );
                   })}
                 </ul>
+
+                <div className="arch-dag-strip">
+                  <div className="arch-dag-strip-head">
+                    <div className="arch-meta-label">DAG Connectivity</div>
+                    <button
+                      id="arch-focus-in-dag-btn"
+                      type="button"
+                      className="arch-btn arch-btn-sm"
+                      onClick={() =>
+                        switchView("dag", "archetype", selectedArchetype.archetype_id)
+                      }
+                    >
+                      Focus in DAG Visualizer →
+                    </button>
+                  </div>
+                  <div className="arch-dag-groups">
+                    <div className="arch-dag-group">
+                      <span className="arch-dag-group-label is-pre">
+                        Prereqs ({selectedArchetype.prereq_archetypes?.length ?? 0})
+                      </span>
+                      <div className="dag-pill-list">
+                        {(selectedArchetype.prereq_archetypes ?? []).length > 0 ? (
+                          (selectedArchetype.prereq_archetypes ?? []).map((pid) => (
+                            <button
+                              key={pid}
+                              type="button"
+                              className="dag-link-pill"
+                              onClick={() => handleSelectArchetype(pid)}
+                            >
+                              {pid}
+                            </button>
+                          ))
+                        ) : (
+                          <span className="arch-field-hint">Entry root</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="arch-dag-group">
+                      <span className="arch-dag-group-label is-co">
+                        Coreqs ({selectedArchetype.coreq_archetypes?.length ?? 0})
+                      </span>
+                      <div className="dag-pill-list">
+                        {(selectedArchetype.coreq_archetypes ?? []).length > 0 ? (
+                          (selectedArchetype.coreq_archetypes ?? []).map((cid) => (
+                            <button
+                              key={cid}
+                              type="button"
+                              className="dag-link-pill"
+                              onClick={() => handleSelectArchetype(cid)}
+                            >
+                              {cid}
+                            </button>
+                          ))
+                        ) : (
+                          <span className="arch-field-hint">None</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="arch-dag-group">
+                      <span className="arch-dag-group-label is-post">
+                        Postreqs / Unlocks ({selectedArchetype.postreq_archetypes?.length ?? 0})
+                      </span>
+                      <div className="dag-pill-list">
+                        {(selectedArchetype.postreq_archetypes ?? []).length > 0 ? (
+                          (selectedArchetype.postreq_archetypes ?? []).map((pid) => (
+                            <button
+                              key={pid}
+                              type="button"
+                              className="dag-link-pill"
+                              onClick={() => handleSelectArchetype(pid)}
+                            >
+                              {pid}
+                            </button>
+                          ))
+                        ) : (
+                          <span className="arch-field-hint">Terminal in current set</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </article>
 
+              {selectedArchetype.has_generator === false ? (
+                <article className="arch-panel">
+                  <div className="arch-spec-notice">
+                    <strong>Blueprint Spec (<code>status=spec</code>) — Generator Pending Phase 2.</strong>{" "}
+                    This archetype&apos;s solving strategy, disjointness rule, verbatim source
+                    exemplar(s), linked topics, and DAG edges are finalized. Live question
+                    generation and cutoff calibration will be enabled once Phase 2 implements its
+                    generator and verifier.
+                  </div>
+                </article>
+              ) : (
+              <>
               {/* Cross-Course Difficulty & Topic Placement */}
               <article className="arch-panel">
                 <div className="arch-section-head">
@@ -1349,6 +1544,8 @@ export function ArchetypeDevExplorer() {
                   })}
                 </div>
               </article>
+              </>
+              )}
             </>
           ) : (
             <div className="arch-panel">Select an archetype to inspect.</div>
@@ -1814,6 +2011,7 @@ export function ArchetypeDevExplorer() {
           </section>
         </aside>
       </div>
+      )}
     </div>
   );
 }

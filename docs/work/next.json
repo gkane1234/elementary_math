@@ -2,9 +2,12 @@
   "version": 1,
   "phase": "discovery",
   "scope": "linear_equations_inequalities",
-  "state": "ready",
+  "state": "review",
   "guide": "docs/curriculum/blueprint-guide.md",
   "evidence": [
+    "docs/curriculum/linear-equations.md",
+    "docs/curriculum/linear-equations.objectives.jsonl",
+    "docs/curriculum/linear-equations.topics.jsonl",
     "question_engine/archetypes/roadmap.py",
     "scripts/example_mining/openstax_cnxml_parse.py",
     "scripts/example_mining/prerequisites/topic_leaves.json",
@@ -12,11 +15,11 @@
     "question_engine/frameworks/primitives/equation_skeleton.py",
     "question_engine/tests/test_equation_skeleton.py"
   ],
-  "next_action": "Trace one_step_add_sub, one_step_mul_div, two_step and vars_both_sides from the existing catalog to their candidate builder and Elementary Algebra 2e sections 2.1–2.5. Check local CNXML and College Algebra coverage, mine relevant sections across courses and compare worked strategies.",
+  "next_action": "Review the four proposed linear-equation strategies and six topic placements against the linked evidence. Reproduce the additive-form counterexample. Record decisions before expanding discovery.",
   "open_questions": [
-    "Which apparent siblings are distinct strategies after normalization?",
-    "Which legacy IDs should merge, split, change names or retire?",
-    "Which skills are practice targets, which are needed only by certain variants, and what does the header reveal?"
+    "Should additive isolation and scaling be peers despite the textbook teaching order?",
+    "Which preprocessing steps are optional, and which must the prompt require?",
+    "Should verification and classification be separate targets with identity and contradiction as classification outcomes?"
   ],
-  "stop_when": "Present one row per proposed strategy with prior IDs and candidate builders, supporting or conflicting source items, reuse or revision rationale and remaining gaps. Include objective dispositions, boundaries, overlaps and legacy topic decisions for review before generation work."
+  "stop_when": "Record accepted boundaries, disputed items and remaining source gaps. Leave builder corrections, registration and calibration for later work."
 }

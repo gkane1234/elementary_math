@@ -34,7 +34,7 @@ Group by the reasoning a student must perform. Split when the method changes or 
 
 Use disjoint predicates when siblings partition the same pool. Check both that each eligible case has a home and that it has exactly one home within that partition. Elsewhere, document permitted overlap in `disjointness_rule`. A broad category can contain narrower strategies, and one question can exercise several skills. Specify the input form, allowed domain, normalization, positive examples and excluded boundary cases. Preserve instructional steps during normalization. For example, collecting variables across the equals sign would erase the very strategy being tested.
 
-**Illustrative partition, pending mining.** For real linear equations with numeric coefficients, simplify within each side and swap sides if needed to put the sole variable term on the left. Exclude distribution, unsimplified like terms, identities with no variable terms, and prompts already in solved form from this cluster.
+**Illustrative partition, pending review.** See the [linear equations pilot](linear-equations.md) for the source evidence and proposed revisions. For real linear equations with numeric coefficients, simplify within each side and swap sides if needed to put the sole variable term on the left. Exclude distribution, unsimplified like terms, identities with no variable terms, and prompts already in solved form from this cluster.
 
 | Form | Predicate | Example | Excluded neighbor |
 |---|---|---|---|

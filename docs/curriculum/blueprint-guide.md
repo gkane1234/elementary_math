@@ -32,7 +32,7 @@ Record every mined `book:chapter-section` in `DomainPack.mined_sections`. Mirror
 
 Group by the reasoning a student must perform. Split when the method changes or the textbook teaches a subset as a separate method (such as monic vs nonmonic factoring). Reuse one course-independent archetype across lessons. Coefficients, signs, order, notation, literal parameters and stories are modifiers only while the underlying strategy stays the same. An inequality that requires reversing direction or a parameter that introduces cases deserves a fresh strategy check.
 
-Each sibling pair needs an explicit mathematical boundary. Specify the input form, allowed domain, normalization, positive examples and excluded boundary cases. Preserve instructional steps during normalization. For example, collecting variables across the equals sign would erase the very strategy being tested.
+Use disjoint predicates when siblings partition the same pool. Check both that each eligible case has a home and that it has exactly one home within that partition. Elsewhere, document permitted overlap in `disjointness_rule`. A broad category can contain narrower strategies, and one question can exercise several skills. Specify the input form, allowed domain, normalization, positive examples and excluded boundary cases. Preserve instructional steps during normalization. For example, collecting variables across the equals sign would erase the very strategy being tested.
 
 **Illustrative partition, pending mining.** For real linear equations with numeric coefficients, simplify within each side and swap sides if needed to put the sole variable term on the left. Exclude distribution, unsimplified like terms, identities with no variable terms, and prompts already in solved form from this cluster.
 
@@ -45,7 +45,7 @@ Each sibling pair needs an explicit mathematical boundary. Specify the input for
 | Inconsistent | same form, a = c ≠ 0, b ≠ d | 3x + 4 = 3x + 9 | equal constants |
 | Identity | same form, a = c ≠ 0, b = d | 3x + 4 = 3x + 4 | unequal constants |
 
-The last two rows may be outcomes of one taught strategy. Decide from the sources. Test boundaries again after modifiers and simplification. For prompts admitting several valid methods, include explicit task instructions or a canonical selection rule in the partition.
+The last two rows may be outcomes of one taught strategy. Decide from the sources. Test boundaries again after modifiers and simplification. For open prompts record the intended route and valid alternatives. A final answer alone cannot identify the method used. Give method selection its own archetype when the task explicitly assesses that choice.
 
 ## 4. Reconcile topics and edges
 
@@ -57,6 +57,34 @@ Do not delete an endpoint during discovery. Before a later migration, check work
 - Use `coreq_archetypes` for same-unit peers with no directed ancestry in either direction. Derive postrequisites by inversion. Check [curated prerequisites and topic leaves](../../scripts/example_mining/prerequisites/) against the proposed paths and explain conflicts.
 - Put optional dependencies on `ModifierDef.prereq_archetypes` with matching `skills_added`. Verify that the base remains accessible without the modifier. Current stage/skill filtering alone cannot prove downstream graph gating.
 - Map the strategy across courses through `topics`. Record intended stages, branching, allowed complexity, excluded skills/modifiers and cross-topic shifts for later placement checks. Keep measured cutoffs pending until calibration.
+
+### Select practice for a class
+
+Use this design when specifying a topic. Automatic class tracking and teacher controls are future product work.
+
+1. Start with the topic’s candidate archetypes. Containment describes which strategies belong in a collection. A prerequisite orders learning, a corequisite identifies a peer, and a solution step records work used in one instance. Keep these relations distinct.
+2. Choose practice targets using the lesson goal, class position and teacher selections. Removing a target still permits it as supporting work if taught. Excluding a required skill removes every variant that needs it. Check the intended solution and any modifiers. Flag an empty pool for review.
+3. Choose the worksheet header separately. Record the resolved targets, skill restrictions and header with the worksheet for replay. Count an instance reached through several groups only once in the candidate pool.
+
+**Worked example.** For a class familiar with elementary trig derivatives, compare these illustrative prompts.
+
+| Function | Before learning the chain rule | After learning it, with only product rule targeted |
+|---|---|---|
+| x sin(x) | Eligible for product practice | Eligible |
+| x sin(x²) | Exclude because differentiating the inner composition requires the chain rule | Eligible with the chain rule as supporting work |
+| sin(x²) | Exclude | Exclude because it targets the chain rule alone |
+
+A cumulative review can also include x sin(x²) once both methods are available. “Use the product rule” supplies a method cue. “Differentiate” in mixed practice asks the student to recognize the product. Keep the underlying task reusable and [evaluate the cue separately](../generation/difficulty-model.md#review-a-graph-change).
+
+### Show what the cluster reuses
+
+Before mining, locate prior classifications and their cited sections. After inspecting the source items, produce one row per proposed strategy. Keep the topic decisions separate.
+
+| Prior form or archetype and candidate builder | Source items and objective | Decision and rationale | Remaining gap |
+|---|---|---|---|
+| Stable IDs, existing settings and code path where available | Edition, section and item IDs from each source, including counterexamples | Reuse, revise, add or defer. State the boundary and any split or merge lineage. | Missing evidence, unsupported variants or unresolved conflicts |
+
+For example, the [derivative catalog](../../question_engine/frameworks/primitives/openstax_form_catalogs/derivatives.json) lists `product_two_poly` with `derivative_product_rule` and `derivative_general`. Its example ID list is empty. Use it to locate prior work and recover item references. Mark a builder as a candidate until construction and boundary checks establish which intended variants it can produce. A shared builder may serve several rows.
 
 ## 5. Register and review
 

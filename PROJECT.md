@@ -16,13 +16,15 @@ Discover question strategies from curriculum evidence, then calibrate generators
 | Skill | Reusable knowledge or operation | Applying the additive inverse |
 | Archetype | One teachable solving strategy, with an explicit boundary | Undo an additive step, then a multiplicative step |
 | Modifier | Independent change that preserves the strategy and may add skills | Decimal coefficients |
-| Topic | Instructional grouping in a course | Pre-Algebra practice with equations |
+| Topic | Instructional goal with a rule for selecting eligible practice from class progress and teacher choices | Cumulative review of derivatives taught so far |
 | Placement | Association between a strategy and a topic | Two-step equations in Pre-Algebra and Algebra 1 |
 | Generator | Code producing instances from settings and randomness | An archetype's `generator_fn` |
 | Instance | One concrete prompt, answer and supporting metadata | Solve 3x + 7 = 22 |
 | Judge | Evaluator applying a versioned criterion to evidence | Independent reviewer of a difficulty sweep |
 
 A UI topic ID, catalog `type_id`, shared generator key and `archetype_id` have different meanings. A topic can contain multiple archetypes and a single archetype can serve multiple topics. The **curriculum DAG** describes dependencies between strategies. A **ChallengeGraph** describes work inside one solution. Requested difficulty D, computed score S and perceived difficulty are three separate observations.
+
+The [topic selection design](docs/curriculum/blueprint-guide.md#select-practice-for-a-class) treats placements as candidates. A teacher can specify what to practice, which supporting skills are available and how much of the method the header reveals. Future class progress tracking can supply defaults. The current registry records placements and topic constraints.
 
 ## Development sequence
 

@@ -17,7 +17,8 @@ Read [PROJECT.md](PROJECT.md) for the shared vocabulary, current direction and p
 ## Invariants
 
 - Generation, preview, worksheet, variety and formatting changes apply to **all topics** unless the user names a subset. An example alone does not narrow scope.
-- For each new domain migration, follow the textbook-first workflow in the blueprint guide. Mine all relevant OpenStax CNXML sections, inspect actual items and objectives, record provenance, disjoint strategies, modifiers and deferrals, then reconcile the legacy inventory. Never derive the blueprint by translating old generators.
+- For each new domain migration, follow the textbook-first workflow in the blueprint guide. Mine all relevant OpenStax CNXML sections, inspect actual items and objectives, record provenance, strategy boundaries, permitted overlaps, modifiers and deferrals, then reconcile the legacy inventory. Never derive the blueprint by translating old generators.
+- For each discovery cluster, trace prior forms and builders to source evidence. Record reuse decisions and gaps. Distinguish practice targets, supporting skills and worksheet cues. Require disjointness within explicit partitions.
 - Keep new blueprints spec-only pending review. Preserve live behavior, seeded reproducibility and existing user work. Do not invent difficulty costs, pad scores or relax tests to meet a target. Report real shortfalls.
 - Keep rubric edits separate and obtain human approval before committing them. Do not change human labels to improve a score.
 

@@ -24,6 +24,14 @@ Like-kind couplings go into their own subtotal. Mixed couplings go into the thir
 
 **Perceived difficulty** is an independent human or model judgment. Record the learner context. For blind rankings withhold D, S and labels until after judging. Investigate mismatches before changing either the metric or generator. The [ML effort and inverse-search tools](../../question_engine/ml/) and pairwise human preference campaigns have separate scales and data.
 
+## Review a graph change
+
+A builder can serve multiple archetypes through different mathematical constraints. Keep construction reproducible at a fixed builder revision, seed and options. For a split or merge, retain the old IDs in the decision record and compare the union of supported forms and parameter ranges before and after. Review affected placements, edges, modifiers, evaluation cases and cutoffs.
+
+- Replay the same prompts and answers at fixed learner stages. A label change alone should preserve raw effort. For a finer solution trace, identify the skills actually used and any coordination between them. Replace the old contribution once and check for double counting across steps and interactions.
+- Explain score changes through actual work, familiarity discounts or coupling. Curriculum links alone carry no automatic cost. Test whether a method cue changes recognition effort with matched questions before assigning a numerical effect. The current scorer uses the supplied trace and stage.
+- Compare worksheet frequencies separately at fixed targets. Changed eligibility or score bands may alter the mix. Check for accidental extra sampling weight when one strategy becomes two or a question belongs to overlapping groups.
+
 ## Placement and verification
 
 A `TopicSpec` uses a learner stage, prompt branching factor and increasing cutoffs. Check skill exclusions (including future stages and explicit allowances), modifier restrictions, computation, concept and peak limits first. An `ArchetypeTopicRule` can further restrict or override the placement. For eligible instances the nominal bands are below c1, [c1,c2), [c2,c3), [c3,c4], and above c4. Only the middle three bands are requested. See `classify_instance` for tolerances and overrides.
